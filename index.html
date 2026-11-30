@@ -582,7 +582,7 @@ let _dashSeq=0;async function vDashboard(){
 // They get their own tab and stay off Seller Deals and the dashboard counts until they become real conversations.
 const isDuetStage=s=>/^Duet - /.test((s&&s.name)||'');
 async function vBoard(board,mode){
-  $('actions').innerHTML=`<input id="bf" placeholder="Filter name / address / APN" style="width:210px"><select id="bp" style="width:auto"><option value="">Any priority</option><option>hot</option><option>warm</option><option>cold</option></select><button class="btn" onclick="newDeal('${board}')">+ Add Deal</button>${mode==='duet'?`<select id="bc" style="width:auto"><option value="">All counties</option>${DUET_COUNTIES.slice(0,7).map(c=>`<option>${c}</option>`).join('')}</select>`:`<button class="btn ghost" onclick="addStage('${board}')">+ Stage</button>`}`;
+  $('actions').innerHTML=`<input id="bf" placeholder="Filter name / address / APN" style="width:210px"><select id="bp" style="width:auto"><option value="">Any priority</option><option>hot</option><option>warm</option><option>cold</option></select><button class="btn" onclick="newDeal('${board}')">+ Add Deal</button>${mode==='duet'?`<select id="bc" style="width:auto"><option value="">All counties</option>${DUET_COUNTIES.slice(0,7).map(c=>`<option>${c}</option>`).join('')}</select>`:`<button class="btn ghost" onclick="addStage('${board}')">+ Stage</button>`}${board==='buyer'?`<select id="by" style="width:auto" title="Which year the Closed column counts"><option value="${new Date().getFullYear()}">Closed in ${new Date().getFullYear()}</option>${[1,2,3].map(k=>new Date().getFullYear()-k).map(y=>`<option value="${y}">Closed in ${y}</option>`).join('')}<option value="all">Closed - all years</option></select>`:''}`;
   let data=[],error=null;for(let f=0;;f+=1000){const r=await sb.from('deals').select('*, leads(id,full_name,first_name,last_name,phone), properties(apn,address,city,zip,county,county_state,acres,fields)').eq('board',board).order('position').order('id').range(f,f+999);if(r.error){error=r.error;break}data.push(...r.data);if(r.data.length<1000)break}
   if(error){$('view').innerHTML=`<div class="card">${esc(error.message)}</div>`;return}
   window._deals=data||[];
@@ -591,12 +591,17 @@ async function vBoard(board,mode){
     const list=_deals.filter(d=>(!pr||d.priority===pr)&&(!f||[d.property_label,leadName(d.leads),d.properties?.address,d.properties?.apn].join(' ').toLowerCase().includes(f)));
     if(mode==='duet')return drawDuet(list);
     const st=STAGES.filter(s=>s.board===board&&(board!=='seller'||(mode==='duet'?isDuetStage(s):!isDuetStage(s))));
-    $('view').innerHTML=`<div class="board">${st.map(s=>{const ds=list.filter(d=>d.stage_id===s.id),tot=ds.reduce((a,d)=>a+(+d.value||0),0);
-      return `<div class="col" data-stage="${s.id}"><div class="hd" draggable="true" title="Drag to move this stage" style="cursor:grab;display:flex;justify-content:space-between;align-items:center;gap:6px"><span>${esc(s.name)}</span><span style="white-space:nowrap"><button class="btn ghost sm" title="Rename stage" onclick="renameStage(${s.id},'${board}')">✎</button><button class="btn ghost sm" title="Delete stage" onclick="deleteStage(${s.id},'${board}')">🗑</button></span></div>${colVerse(st.indexOf(s),board==='buyer'?29:5)}<div class="meta">${ds.length} deal${ds.length===1?'':'s'}${tot?' / '+money(tot):''}</div>
+    // BUYER DEALS (Nov 30, 2026): the Closed column counts and totals only the deals closed in the chosen year (default: this year).
+    // Close date = the assignment's close date, else the deal's closing date, else when it was last updated.
+    const yr=board==='buyer'&&$('by')?$('by').value:'all';
+    const closedYr=d=>String(d.as_meta?.close_date||d.closing_date||d.updated_at||'').slice(0,4);
+    const isClosedSt=s=>!!(s&&(s.closed||/^closed$/i.test(s.name)));
+    $('view').innerHTML=`<div class="board">${st.map(s=>{const ds=list.filter(d=>d.stage_id===s.id&&(yr==='all'||!isClosedSt(s)||closedYr(d)===yr)),tot=ds.reduce((a,d)=>a+(+d.value||0),0);
+      return `<div class="col" data-stage="${s.id}"><div class="hd" draggable="true" title="Drag to move this stage" style="cursor:grab;display:flex;justify-content:space-between;align-items:center;gap:6px"><span>${esc(s.name)}</span><span style="white-space:nowrap"><button class="btn ghost sm" title="Rename stage" onclick="renameStage(${s.id},'${board}')">✎</button><button class="btn ghost sm" title="Delete stage" onclick="deleteStage(${s.id},'${board}')">🗑</button></span></div>${colVerse(st.indexOf(s),board==='buyer'?29:5)}<div class="meta">${board==='buyer'&&isClosedSt(s)&&yr!=='all'?yr+': ':''}${ds.length} deal${ds.length===1?'':'s'}${tot?' / '+money(tot):''}</div>
       <div class="cards">${ds.map(card).join('')}</div><button class="addcard" onclick="newDeal('${board}',${s.id})">+ Add Deal</button></div>`}).join('')}</div>`;
     wireDnD(board);};
   if(mode==='duet'){const cs=$('bc');if(cs)cs.onchange=draw}
-  $('bf').oninput=draw;$('bp').onchange=draw;draw();
+  $('bf').oninput=draw;$('bp').onchange=draw;if($('by'))$('by').onchange=draw;draw();
 }
 // DUET BOARD - 5 columns (Nov 27, 2026, Damien: too many county columns). The stages underneath stay the same
 // (the caller list, the lead machine and the re-skip job keep using them); the board just groups them on screen.
