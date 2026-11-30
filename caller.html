@@ -122,7 +122,6 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
     <h1>DLG Caller</h1><span class="small" id="meName"></span>
     <div class="kpis" id="kpis" aria-label="Today"></div>
     <span class="clock" id="clock" aria-label="Time clock"></span>
-    <span class="avail hidden" id="availTag" role="status">Damien is available: hold &amp; transfer hot sellers</span>
     <button class="hbtn" id="guideBtn" type="button">Guide</button>
     <button class="hbtn hot" id="textBtn" type="button">Text Damien</button>
     <button class="btn ghost" id="outBtn" type="button">Sign out</button>
@@ -143,15 +142,6 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
    <label for="tMsg">Message</label><textarea id="tMsg" style="min-height:90px;font-family:inherit" placeholder="e.g. Ms. Johnson's daughter wants to talk to Damien today, best number (704) 555-0101"></textarea>
    <p class="small muted" id="tLead"></p>
    <button class="btn wide" type="submit" id="tSend">Send text to Damien</button><div class="err" id="tErr" role="alert"></div></form></dialog>
-<dialog id="hotDlg" aria-labelledby="hTitle" style="width:min(520px,calc(100vw - 24px))"><div class="dh"><h2 id="hTitle">Hot seller - hold &amp; transfer</h2><button class="x" type="button" aria-label="Close" data-close>×</button></div>
-  <div class="tf"><form id="hotForm"><p class="small" style="margin:8px 0 0">Put the seller on hold in Quo first. Then fill this in and send. Damien gets a text with the whole lead.</p>
-   <label for="hWho">Who is on hold? (name and relationship)</label><input id="hWho" type="text" placeholder="e.g. Rachel Dixon - daughter">
-   <label for="hPrice">Price in mind</label><input id="hPrice" type="text" placeholder="e.g. $40,000, or not given">
-   <label for="hHeirs">Heirs - how many, and do they all agree?</label><input id="hHeirs" type="text" placeholder="e.g. 3 heirs, all agree / not asked yet">
-   <button class="btn wide" type="submit" id="hSend">Send to Damien and start the hold timer</button><div class="err" id="hErr" role="alert"></div></form>
-   <div id="hotWait" class="hidden"><div class="holdst" id="hotSt" role="status" aria-live="assertive">Waiting for Damien… 0s</div>
-    <p class="small" id="hotTip" style="margin:10px 0 0">Every 30 seconds, go back to the seller: "Thanks for holding, just a few more seconds."</p>
-    <button class="btn wide ghost" type="button" id="hotDone">Close</button></div></div></dialog>
 
 <script>
 const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
@@ -166,8 +156,7 @@ const invite=new URLSearchParams(location.search).get('invite');
 const OUTCOMES={appointment:['Appointment set','Owner/heir agreed to a call with Damien'],follow_up:['Follow up','Call back on a date they gave you'],
   not_interested:['Not interested','Said no / does not want to sell'],no_answer:['No answer','Rang out, no voicemail'],
   voicemail:['Left voicemail','Tries again in 2 days'],wrong_number:['Bad number','Wrong person, disconnected or not in service'],
-  skip_trace:['All numbers bad','Every number is bad, or there are none. Sends it back to research for new numbers.'],
-  transferred:['Live transfer to Damien','You transferred them to Damien in Quo']};
+  skip_trace:['All numbers bad','Every number is bad, or there are none. Sends it back to research for new numbers.']};
 const LBL={appointment:'Appointment set',follow_up:'Follow up',not_interested:'Not interested',no_answer:'No answer',voicemail:'Left voicemail',wrong_number:'Bad number',skip_trace:'All numbers bad - back to research',skip_done:'Skip trace: new numbers',skip_none:'Skip trace: none found',transferred:'Live transfer'};
 const SKIP_STAGE='Duet - Needs Skip Trace';
 // Scripture (KJV) - shown only on Damien's own login, never on another caller's screen
@@ -227,7 +216,7 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
    <li>Some owners have more than one lot. Their notes say <b>SAME OWNER - OTHER LOTS</b>. Ask about every lot on the same call: "I see your family also has the lot on ___. Would you look at an offer on that one too?" Log the call once, on the lead you opened.</li>
    <li>At the end of your shift, send Damien your end-of-day report (template in the SOP tab).</li></ol>
   <h3>When to text Damien</h3><p>Use the <b>Text Damien</b> button at the top, only for:</p><ul>
-   <li><b>Hot lead you can't hold:</b> the seller has another offer or wants an answer today but can't stay on the line. (Sellers who can hold go through the red Hot seller button instead.)</li>
+   <li><b>Hot lead you can't hold:</b> the seller has another offer or wants an answer today but can't stay on the line.</li>
    <li><b>Emergency:</b> someone is threatening, mentions a lawyer, or this screen stops working so you can't call.</li></ul>
   <p>Everything else goes in your call note or your end-of-day report.</p>
   <h3>Never say</h3><ul>
@@ -242,17 +231,17 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
  ['sop','SOP',`
   <h3>Your day</h3><p>You call owners and heirs of vacant land in North and South Carolina and book calls for Damien. You never make offers.</p><ol>
    <li>Make every call from your Quo line ${window.LINE||'(704) 275-5457'}. Every call is recorded.</li>
-   <li>Work your list from the top down. It is already in order: follow-ups due today, then Call First, then the county columns, then Low Priority.</li>
+   <li>Work your list from the top down. It is already in order: follow-ups due today first, then the leads that owe the most in back taxes.</li>
    <li>For each lead: read the lead card, dial, say the opening line, then log the call before you open the next lead.</li>
    <li>No answer: hang up and call right back, up to 3 times in a row. On the 3rd try leave the voicemail. If the number is a mobile, send the text right after. Log it once as Left voicemail and tick "I sent the text".</li>
-   <li>Call between 10am and 7pm Eastern, weekdays only.</li></ol>
+   <li>Call during your shift, 11am to 7:30pm Eastern.</li></ol>
   <h3>Which number to call</h3><p>Call the person under "Call first" on the lead card. If the owner has died, that is an heir, never the owner.</p><ol>
    <li>Start with the MAIN contact's mobile numbers, then their landlines, top to bottom.</li>
    <li>If none of the main contact's numbers reach them, move to the next person in the notes.</li>
    <li>Pick the exact number you dialed on this screen before you save.</li></ol>
   <p>Never call a number marked DO NOT USE, a number belonging to someone who has died, a number struck through in red, or anyone who asked not to be called again.</p>
-  <p>If the person who answers isn't the person you asked for, ask if they know how to reach them. If not, log <b>Bad number</b> and try the next number. When the last number is marked bad, the lead goes for a new skip trace on its own. Damien's team finds new numbers and the lead comes back to your list.</p>
-  <h3>Keep hammering</h3><ul><li>Call every heir on the card, not just the first one. Try each person's mobile first, then their other numbers.</li><li>Ask everyone who answers: "How are you related to [owner]?" Write the answer in "Who did you talk to" (e.g. "Gloria Smith - daughter"). If they aren't family, ask who in the family you should talk to and get that number.</li><li>A lead that gets 3 no-answers or voicemails in a row rests for 7 days, then comes back to your list. It leaves your list only after 10 tries with no answer.</li></ul>
+  <p>If the person who answers isn't the person you asked for, ask if they know how to reach them. If not, log <b>Bad number</b> and try the next number. When the last number is marked bad, the lead goes back to research on its own. When new numbers or other heirs are found, it comes back to your list.</p>
+  <h3>Keep hammering</h3><ul><li>Call every heir on the card, not just the first one. Try each person's mobile first, then their other numbers.</li><li>Ask everyone who answers: "How are you related to [owner]?" Write the answer in "Who did you talk to" (e.g. "Gloria Smith - daughter"). If they aren't family, ask who in the family you should talk to and get that number.</li><li>A lead that gets 3 no-answers or voicemails in a row rests for 7 days, then comes back to your list. After 10 tries with no answer it goes back to research.</li></ul>
   <h3>Call script</h3><p>Use Mr. or Ms. and their last name, and name the property. The opening line at the top of each lead is filled in for you.</p>
   <table><tr><th>They say</th><th>You say</th><th>Log it as</th></tr>
    <tr><td>Yes or maybe</td><td>"Great. Do you have a price in mind?" Write it down, then: "Damien handles the details and the offer himself. What's a good time this week for a quick call with him?" Then ask about the heirs: how many there are, their names, whether they all agree, whether an estate was opened and who the executor is, and whether everyone is willing and able to sign. Get the other heirs' numbers. Write it all in the heir check.</td><td>Appointment set</td></tr>
@@ -261,28 +250,22 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
    <tr><td>No</td><td>"Understood. Thank you for your time, have a good day."</td><td>Not interested</td></tr>
    <tr><td>Wrong person</td><td>"Do you know how I can reach [name]?"</td><td>Bad number (if no help)</td></tr>
    <tr><td>Voicemail (3rd try)</td><td>"Hi Ms. Johnson, this is ${me} with Dominion Land Group. I was inquiring about your vacant lot at 2364 Main Street, Monroe. We wanted to see if you had any interest in selling. If so, give us a call back or send a text to ${window.LINE||'(704) 275-5457'}. Thank you." It's filled in for you on every lead. When there's no street address it names the county instead, like "your 2 vacant lots in Cabarrus County."</td><td>Left voicemail</td></tr></table>
-  <h3>Hot seller: hold and live transfer</h3><p>Anyone who wants to talk to Damien today (wants to sell, gave a price, asks for an offer, or has another offer):</p><ol>
-   <li>Say: "Damien may be free right now. Can I place you on a quick hold while I grab him?"</li>
-   <li>Put them on hold in Quo. Then press the red <b>Hot seller - hold &amp; transfer</b> button on the lead and fill in who is on hold, their price in mind, and the heirs. Damien gets a text with the whole lead.</li>
-   <li>Every 30 seconds, go back to the seller: "Thanks for holding, just a few more seconds."</li>
-   <li>When your screen says <b>Damien is ready - transfer now</b>, transfer the call to Damien in Quo. Tell him who it is, the property and their price in mind, then connect them. Log it as <b>Live transfer to Damien</b> and fill in the heir check.</li>
-   <li>If 90 seconds pass and Damien hasn't answered, go back to the seller: "Damien just stepped into another call. Let's set a time for him to call you." Book it as <b>Appointment set</b>.</li></ol>
-  <p>Never leave anyone on hold more than about 90 seconds.</p>
+  <h3>Booking the call with Damien</h3><p>Every appointment is booked on Damien's booking link: <a href="https://calendar.app.google/otxsWEAwyFtbEQaR6" target="_blank" rel="noopener">calendar.app.google/otxsWEAwyFtbEQaR6</a> (also the green button on every lead). Keep it open in a tab.</p><ol><li>While the seller is on the phone, open the link and pick a time they agree to. Times show in your own time zone.</li><li>Enter the seller's first name, last name and phone number.</li><li>Email: if they give one, enter it and they get a confirmation email. If they don't have one, enter <b>dominionlandgroup+booking@gmail.com</b>.</li><li>Tell them: "You're all set. Damien will call you at [day and time]."</li><li>Log <b>Appointment set</b> here with the same day and time and fill in the heir check. Damien gets a text with the lead.</li></ol><p>Hot seller (wants to sell now, gave a price, or has another offer): book the soonest open time and write HOT and why at the top of your note. If they have another offer or need an answer today, also press <b>Text Damien</b> and pick Hot lead.</p>
   <h3>Texting</h3><ul>
    <li>Only text a number marked <b>mobile</b> (or Wireless on a search site). Never text a landline, a DO NOT USE number, or a deceased owner's number.</li>
    <li>Send it right after the voicemail. Pick the mobile number in step 1, check Mr./Ms. and the last name at the top, and click <b>Send text</b>. It goes out from your Quo line and shows in your Quo inbox. (<b>Copy text</b> is there if you ever need to paste it yourself.)</li>
    <li>The text: "Hi Ms. Johnson, this is ${me} with Dominion Land Group. I just tried calling about your vacant lot at 2364 Main Street, Monroe. Do you have any interest in selling? Reply STOP to unsubscribe." Don't change the opening or the STOP line.</li>
    <li>Send at most 2 texts per person: one after your first voicemail, one more on your next try if they still haven't answered. Never text after they say no or reply STOP.</li>
    <li>Replies come into your Quo inbox. Answer them like a call: ask "Do you have a price in mind?" and book the call with Damien. If they reply STOP, log Not interested and write "Replied STOP".</li>
-   <li>Text between 10am and 7pm Eastern only.</li></ul>
+   <li>Text only during your shift, 11am to 7:30pm Eastern. Never text a landline, VoIP or "type unknown" number.</li></ul>
   <h3>Outcome boxes</h3><table><tr><th>Box</th><th>Pick it when</th><th>What happens</th></tr>
-   <tr><td>Appointment set</td><td>They agreed to a call with Damien</td><td>Pick the day and time in your own time zone. Damien gets a text and a task.</td></tr>
+   <tr><td>Appointment set</td><td>They agreed to a call with Damien</td><td>Book it on the booking link first, then pick the same day and time here (your own time zone). Damien gets a text and a task.</td></tr>
    <tr><td>Follow up</td><td>They want a call back later</td><td>Comes back to your list on the date you pick.</td></tr>
    <tr><td>Not interested</td><td>They said no</td><td>Leaves your list. Don't call again.</td></tr>
-   <tr><td>No answer</td><td>It rang out, no voicemail</td><td>Comes back in 2 days. After 3 tries with nobody answering, it leaves your list.</td></tr>
+   <tr><td>No answer</td><td>It rang out, no voicemail</td><td>Comes back in 2 days. After 3 misses in a row it rests 7 days; after 10 tries it goes back to research.</td></tr>
    <tr><td>Left voicemail</td><td>You called 3 times and left the voicemail (and texted, if mobile)</td><td>Comes back in 2 days.</td></tr>
-   <tr><td>Bad number</td><td>Wrong person, disconnected or not in service</td><td>The number is marked bad. Try the next number on the same lead. When the last number is marked bad, the lead goes to Damien for a new skip trace on its own.</td></tr>
-   <tr><td>Needs skip trace</td><td>Every number is wrong, or there are none</td><td>Leaves your list. Damien's team finds new numbers and it comes back to you.</td></tr></table>
+   <tr><td>Bad number</td><td>Wrong person, disconnected or not in service</td><td>The number is marked bad. Try the next number on the same lead. When the last number is marked bad, the lead goes back to research on its own.</td></tr>
+   <tr><td>All numbers bad</td><td>Every number is wrong, or there are none</td><td>Goes back to research for new numbers or other heirs, and comes back to you when they're found.</td></tr></table>
   <h3>Note template</h3><pre>Spoke with: Gloria Johnson - daughter
 Relationship to owner: daughter, owner passed in 2021
 What they said: Open to selling, wants to talk to her brother first
@@ -293,7 +276,7 @@ Next step: Call with Damien Thu Dec 3, 2:00pm ET</pre>
 Hours worked:
 Calls: | Reached: | Appointments: | Follow-ups: | Not interested: | Bad numbers: | Texts sent:
 Appointments booked: [owner - day and time ET]
-Sent to skip trace: [how many]
+Sent back to research (all numbers bad): [how many]
 Problems or questions:</pre>
   <h3>Your targets</h3><table><tr><th>KPI</th><th>What counts</th><th>Starting target</th></tr>
    <tr><td>Calls</td><td>Every call you log</td><td>15+ per hour</td></tr>
@@ -315,8 +298,7 @@ Problems or questions:</pre>
   <ul><li><b>Appointment held:</b> the seller shows up for the call with Damien, owns the land or is an heir, and is open to selling. A no-show, or someone who says they never wanted to sell, doesn't count.</li>
    <li><b>Closed deal:</b> the deal came from an appointment you set and closes within 6 months of that appointment.</li>
    <li><b>No bonus</b> for an appointment set by misleading the seller in any way.</li></ul>
-  <p>Example month: about 25 hours a week (~$650) + 4 appointments held ($40) + 1 closed deal (at least $250) = ~$940 or more.</p>
-  <p>Pay goes out through Wise, Payoneer or Deel.</p>`],
+  <p>Example month: about 25 hours a week (~$650) + 4 appointments held ($40) + 1 closed deal (at least $250) = ~$940 or more.</p>`],
  ['notes','Notes from Damien',(window.REVIEWS||[]).length?(window.REVIEWS).map(r=>`<div class="rv"><div class="small muted">Week of ${esc(new Date(r.week_of+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}</div>
    ${r.did_well?`<p><b>Did well:</b> ${esc(r.did_well)}</p>`:''}${r.fix?`<p><b>To fix:</b> ${esc(r.fix)}</p>`:''}${r.focus?`<p><b>Focus next week:</b> ${esc(r.focus)}</p>`:''}</div>`).join(''):'<p class="muted">Damien\'s weekly notes to you will show here.</p>']]}
 function openGuide(tab){const T=guideTabs();const cur=tab||store.get('dlgGuideTab')||'start';
@@ -338,30 +320,6 @@ $('textForm').onsubmit=async e=>{e.preventDefault();$('tErr').textContent='';
   $('tSend').disabled=true;try{await rpc('caller_text_owner',{tok:TOK,did:CUR?CUR.deal_id:null,p_kind:TKIND,p_msg:$('tMsg').value});$('texter').close();toast('Sent - Damien gets a text')}
   catch(err){$('tErr').textContent=err.message}finally{$('tSend').disabled=false}};
 
-// ---------- Hot seller: hold & transfer ----------
-let HOT=null,HOTT=null;
-function hotStop(){if(HOTT)clearInterval(HOTT);HOTT=null}
-document.addEventListener('click',e=>{if(e.target&&e.target.id==='hotBtn'){if(!CUR)return;hotStop();HOT=null;
-  $('hotForm').classList.remove('hidden');$('hotWait').classList.add('hidden');$('hErr').textContent='';
-  $('hWho').value=($('talk')&&$('talk').value)||callPerson(CUR)||'';$('hPrice').value='';$('hHeirs').value='';$('hotDlg').showModal()}});
-$('hotDone').onclick=()=>{hotStop();$('hotDlg').close()};
-$('hotDlg').addEventListener('close',hotStop);
-$('hotForm').onsubmit=async e=>{e.preventDefault();$('hErr').textContent='';
-  if(PREVIEW)return $('hErr').textContent='Preview only - nothing was sent.';
-  const phone=($('other')&&$('other').value.trim())||(document.querySelector('input[name=ph]:checked')||{}).value||'';
-  $('hSend').disabled=true;
-  try{const r=await rpc('caller_hot_start',{tok:TOK,did:CUR.deal_id,p_who:$('hWho').value,p_phone:phone,p_price:$('hPrice').value,p_heirs:$('hHeirs').value});HOT=r.id;
-    $('hotForm').classList.add('hidden');$('hotWait').classList.remove('hidden');
-    const st=$('hotSt'),t0=Date.now();let last=-9;
-    const tick=async()=>{const sec=Math.round((Date.now()-t0)/1000);let ready=false;
-      if(sec-last>=3){last=sec;try{ready=(await rpc('caller_hot_status',{tok:TOK,hid:HOT})).ready}catch(_){}}
-      if(!HOTT&&sec>0)return;
-      if(ready){hotStop();st.className='holdst ready';st.textContent='Damien is ready - transfer now in Quo';$('hotTip').textContent='Transfer the call to Damien, then log it as Live transfer to Damien and fill in the heir check.';try{navigator.vibrate&&navigator.vibrate(300)}catch(_){}return}
-      if(sec>=90){hotStop();st.className='holdst late';st.textContent="Damien isn't free - book the appointment";$('hotTip').textContent='Go back to the seller: "Damien just stepped into another call. Let\'s set a time for him to call you." Then log Appointment set.';return}
-      st.className='holdst';st.textContent=`Waiting for Damien… ${sec}s`+(sec>=30&&sec%30<5?' - check back with the seller':'')};
-    HOTT=setInterval(tick,1000);tick()}
-  catch(err){$('hErr').textContent=err.message}finally{$('hSend').disabled=false}};
-
 // ---------- app ----------
 setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
 async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
@@ -381,7 +339,7 @@ async function clockDo(k){if(k==='out'&&!confirm('Clock out for the day?'))retur
   try{const c=await rpc('caller_clock',{tok:TOK,p_kind:k});await loadClock(c);toast({in:'Clocked in',out:'Clocked out',break_start:'Break started (paid, 15 min)',break_end:'Back from break',lunch_start:'Lunch started (unpaid)',lunch_end:'Back from lunch'}[k])}catch(e){toast(e.message)}}
 setInterval(drawClock,30000);
 async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e){return}
-  window.REVIEWS=s.reviews||[];window.MENAME=s.name||'';$('availTag').classList.toggle('hidden',!s.damien_available);$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
+  window.REVIEWS=s.reviews||[];window.MENAME=s.name||'';$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
   $('kpis').innerHTML=[['calls','Logged'],['reached','Reached'],['appointments','Appts'],['follow_ups','Follow-ups'],['not_interested','Not int.'],['bad_numbers','Bad #']]
     .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo()}
 // Quo: every dial/text from this caller's line (sql/caller_quo.sql) - counts all dials and marks numbers already called
@@ -472,7 +430,7 @@ async function openLead(id){OUT=null;$('main').innerHTML='<div class="empty">Loa
      <div class="faqq" aria-label="If the seller asks"><span class="small muted" style="align-self:center">If they ask:</span>${FAQ.map(([q],i)=>`<button type="button" class="fq" data-f="${i}" aria-pressed="false">${esc(q)}</button>`).join('')}</div>
      <div class="fa hidden" id="faqA" aria-live="polite"></div>
      <details class="heirq" open><summary>Interested? Ask these, then book the call</summary><ol>${HEIRQ.map(q=>`<li>${esc(q)}</li>`).join('')}</ol></details>
-     <button type="button" class="hotbtn" id="hotBtn">Wants to talk today? Hot seller - hold &amp; transfer</button></div>
+     <a class="hotbtn" id="bookBtn" href="https://calendar.app.google/otxsWEAwyFtbEQaR6" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Book the call on Damien's booking link</a></div>
   <div class="cols">
    <div>
     <div class="card"><h2>${esc(niceName(L.owner)||'Owner')}</h2>${callPerson(L)?`<div class="small"><b>Call:</b> ${esc(callPerson(L))}</div>`:''}<div class="muted small">${esc(String(L.label||'').replace(/^\S+\s+/,''))}</div>
