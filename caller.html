@@ -41,6 +41,7 @@ header h1{font-size:17px}
 header .btn.ghost{color:#fff;border-color:rgba(255,255,255,.4);padding:6px 12px}
 .wrap{display:grid;grid-template-columns:280px 1fr;min-height:calc(100% - 52px)}
 aside{border-right:1px solid var(--line);background:#fff;overflow:auto;max-height:calc(100vh - 52px)}
+.qsearch{position:sticky;top:0;background:#fff;padding:10px 12px;border-bottom:1px solid var(--line);z-index:1}.qsearch input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit}#sres h3{margin-top:6px}
 aside h3{font-size:13px;padding:12px 14px 6px;color:var(--muted)}
 .q{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:9px 14px}
 .q:hover{background:var(--chip)}.q.on{background:#efe7fb;box-shadow:inset 3px 0 0 var(--brand)}
@@ -128,7 +129,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -381,6 +382,16 @@ async function loadQueue(){try{Q=await rpc('caller_queue',{tok:TOK})||[]}catch(e
   $('queue').innerHTML=(calls.map(item).join('')||'<p class="small muted" style="padding:14px">No leads to call right now.</p>')
     +(skips.length?`<h3>Skip trace (${skips.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">Find new numbers when your calling is done.</p>`+skips.map(item).join(''):'');
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openLead(+b.dataset.id))}
+// search any Duet lead by name, phone (missed calls) or address
+let STIMER=null,SSEQ=0;
+$('qSearch').addEventListener('input',()=>{clearTimeout(STIMER);STIMER=setTimeout(runSearch,350)});
+async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++SSEQ;
+  if(q.length<3){box.innerHTML='';return}
+  box.innerHTML='<p class="small muted" style="padding:10px 14px;margin:0">Searching…</p>';
+  let R;try{R=await rpc('caller_search',{tok:TOK,q})||[]}catch(e){if(my===SSEQ)box.innerHTML=`<p class="small muted" style="padding:10px 14px;margin:0">${esc(e.message)}</p>`;return}
+  if(my!==SSEQ)return;
+  box.innerHTML=`<h3>Search results (${R.length})</h3>`+(R.map(x=>`<button type="button" class="q" data-id="${x.deal_id}"><div class="o">${esc(niceName(x.owner)||'Owner')}</div><div class="s">${esc(String(x.label||'').replace(/^\S+\s+/,'').slice(0,60))}</div><div class="s">${esc(String(x.stage||'').replace('Duet - ',''))}</div></button>`).join('')||'<p class="small muted" style="padding:6px 14px 12px;margin:0">No lead found. Try the last 4 digits of the number, or the owner\'s last name.</p>');
+  box.querySelectorAll('.q').forEach(b=>b.onclick=()=>openLead(+b.dataset.id))}
 function renderEmpty(){$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No leads to call right now. Follow-ups come back here on their date.</p></div>'}
 
 // pull every phone number out of the notes, with the words around it, so she picks the exact number she dialed
