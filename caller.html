@@ -97,6 +97,8 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
 .fa{margin-top:8px;font-size:15px;font-weight:600;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px}
 .tf{padding:6px 18px 20px}.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;z-index:9}
+.nudge{position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100% - 32px));background:#b42318;color:#fff;padding:12px 16px;border-radius:10px;font-size:15px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center}
+.nudge button{background:#fff;color:#b42318;border:0;border-radius:7px;padding:6px 12px;font-weight:600;cursor:pointer}
 @media (max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}main{max-height:none}.kpis{margin-left:0}}
 </style>
 </head>
@@ -334,7 +336,16 @@ setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
 async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
 // time clock: clock in / break / clock out. Damien sees hours, pay and activity under Callers in DLG HQ.
 let CLK=null,CLKAT=0;
-async function loadClock(c){try{c=c||await rpc('caller_clock_status',{tok:TOK})}catch(e){return}CLK=c;CLKAT=Date.now();drawClock()}
+// idle nudge: 15+ min clocked in and working with no call logged
+const IDLE_NUDGE_MIN=15;let LASTACT=Date.now(),PREVST=null;
+function markActive(){LASTACT=Date.now();const n=document.getElementById('idleNudge');if(n)n.remove()}
+function checkIdle(){if(PREVIEW||!CLK||CLK.state!=='working'){const n=document.getElementById('idleNudge');if(n)n.remove();return}
+  const m=(Date.now()-LASTACT)/60000;if(m<IDLE_NUDGE_MIN||document.getElementById('idleNudge'))return;
+  const d=document.createElement('div');d.id='idleNudge';d.className='nudge';d.setAttribute('role','alert');
+  d.innerHTML=`<span>No call logged in ${Math.round(m)} minutes. Make your next call and log the result, or start a break if you're stepping away.</span><button type="button">On it</button>`;
+  d.querySelector('button').onclick=markActive;document.body.appendChild(d)}
+setInterval(checkIdle,30000);
+async function loadClock(c){try{c=c||await rpc('caller_clock_status',{tok:TOK})}catch(e){return}if(c&&c.state==='working'&&PREVST!=='working')markActive();PREVST=c&&c.state;CLK=c;CLKAT=Date.now();drawClock();checkIdle()}
 function hm(m){m=Math.max(0,Math.round(m));return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
 function drawClock(){const c=CLK;if(!c||!$('clock'))return;const el=(Date.now()-CLKAT)/60000;
   // paid time: working always counts; breaks count up to 30 min a day; lunch never counts
@@ -571,7 +582,7 @@ async function saveLog(e){e.preventDefault();$('logErr').textContent='';
   let when=null;if(OUT==='appointment'||OUT==='follow_up'){if(!$('when').value)return $('logErr').textContent='Pick the date and time.';when=new Date($('when').value).toISOString()}
   $('saveBtn').disabled=true;
   try{const s=await rpc('caller_log',{tok:TOK,did:CUR.deal_id,p_outcome:OUT,p_phone:phone,p_talked_to:$('talk').value,p_note:note||$('note').value,p_when:when});
-    loadStats(s);toast(OUT==='skip_trace'?'Sent back to research for new numbers':OUT==='appointment'?'Appointment saved - Damien gets a text':OUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
+    markActive();loadStats(s);toast(OUT==='skip_trace'?'Sent back to research for new numbers':OUT==='appointment'?'Appointment saved - Damien gets a text':OUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
     const id=CUR.deal_id;await loadQueue();
     if(OUT==='wrong_number'){
       // every number on this lead is now bad: send it for a new skip trace on its own
