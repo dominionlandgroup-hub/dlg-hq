@@ -564,7 +564,7 @@ let _dashSeq=0;async function vDashboard(){
      return `<tr><td>${esc(d.property_label||'(no address)')}</td><td>${st}</td><td class="right num">${money(bp)}</td><td class="right num">${sp!=null?money(sp):'—'}</td><td class="right num" style="color:#1a9e5a">${fee!=null?money(fee):'—'}${d.as_meta?.jv_cut?`<div class="small muted">after ${money(+d.as_meta.jv_cut)} to ${esc(d.as_meta.jv_partner||'JV')}</div>`:''}</td><td class="right">${du!=null?du+' days':(st!=='Closed'&&closeOf(d)?'closes '+closeOf(d).slice(5).replace('-','/'):'—')}</td></tr>`}).join('')||'<tr><td colspan="6" class="muted">No deals on the Buyer Deals board.</td></tr>'}
    ${dRows.length?`<tr class="tot"><td colspan="2"><b>Total closed</b></td><td class="right num"><b>${money(contractTotal)}</b></td><td></td><td class="right num"><b>${money(feeTotal)}</b></td><td class="right"><b>${avgDur} days avg</b></td></tr>${underD.length?`<tr><td colspan="4" class="muted">Pending (under contract, not counted above)</td><td class="right num muted">${money(pendingFee)}</td><td></td></tr>`:''}`:''}</table></div>`;
   poolNotice('dashboard');
-  deepDiveCard(_my);
+  // Damien Deep Dive card removed from the Dashboard (Dec 3, 2026): leads Claude cannot crack go to Dead Lead instead.
   // charts
   CHARTS.forEach(c=>c.destroy());CHARTS=[];if(!window.Chart)return;
   const bk=buckets(a,b),L=bk.map(x=>lbl(x[0]));
