@@ -429,7 +429,11 @@ function labelOwner(L){const parts=String(L.label||'').replace(/^[^A-Za-z]+/,'')
 function ownerShown(L,who,passed){const lo=niceName(labelOwner(L).replace(/,/g,' '));return passed&&lo?lo:niceName(L.owner)}
 function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER NOTES/)[0];
   const head=String(L.owner||'')+' '+String(L.label||'')+' '+cut.slice(0,2500);
-  const passed=/\b(heirs?|estate|deceased|died|passed away|hrs)\b|\best\b/i.test(head);
+  // Owner passed only when the tax record says HEIRS/ESTATE/DECD, or the summary says the owner died and does not
+  // say the owner is living ("no obituary or estate file found" must not mark a living owner as passed).
+  const sum=cut.slice(0,700);
+  const passed=/\b(heirs?|estate|est|decd|deceased|hrs)\b/i.test(String(L.owner||'')+' '+String(L.label||''))||
+    (/\b(deceased|died|passed away)\b/i.test(sum.replace(/no (obituary|death record)[^.\n]*/ig,''))&&!/\bliving owner\b|owner[^\n.]{0,80}\bliving\b|-\s*living\b/i.test(sum));
   const yrs=taxYears(L),who=callPerson(L);
   const bad=new Set(P.filter(p=>p.bad).map(p=>p.d));
   const C=phonesFrom({...L,notes:cut}).filter(p=>!/^On the contact record/.test(p.ctx)||true);
