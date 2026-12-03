@@ -432,7 +432,7 @@ function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER N
   // Owner passed only when the tax record says HEIRS/ESTATE/DECD, or the summary says the owner died and does not
   // say the owner is living ("no obituary or estate file found" must not mark a living owner as passed).
   const sum=cut.slice(0,700);
-  const passed=/\b(heirs?|estate|est|decd|deceased|hrs)\b/i.test(String(L.owner||'')+' '+String(L.label||''))||
+  const passed=/\b(heirs?|estate|est|decd|deceased|hrs)\b/i.test((String(L.owner||'')+' '+String(L.label||'')).replace(/\blife estate\b/ig,' '))||
     (/\b(deceased|died|passed away)\b/i.test(sum.replace(/no (obituary|death record)[^.\n]*/ig,''))&&!/\bliving owner\b|owner[^\n.]{0,80}\bliving\b|-\s*living\b/i.test(sum));
   const yrs=taxYears(L),who=callPerson(L);
   const bad=new Set(P.filter(p=>p.bad).map(p=>p.d));
