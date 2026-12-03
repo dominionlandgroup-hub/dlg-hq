@@ -31,7 +31,9 @@ const ST='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/Feat
 // APN spellings to try on NC OneMap; also the first 10 digits (Forsyth 6882-46-0712.000 is altparno 6882460712 there)
 const vars=a=>{a=a.trim();const s=a.replace(/[^0-9A-Za-z.]/g,''),s2=a.replace(/[^0-9A-Za-z]/g,''),d=a.replace(/\D/g,'');// old LandPortal data: Wake = 'PIN REID' (REID is the state map's altparno); Pasquotank parno has two spaces ('7996  711915')
  const reid=(/\s(\d{6,8})$/.exec(a)||[])[1]||'',dbl=/^\d{4} \d{6}$/.test(a)?a.replace(' ','  '):'';
- return [...new Set([a,s,s2,d.length>10?d.slice(0,10):'',reid,dbl])].filter(Boolean)};
+ // Iredell parno is the 10-digit PIN + '.000'; Cabarrus altparno has a space before the 2nd dash ('12-038 -0225.00')
+ const ire=/^\d{10}$/.test(d)&&d===a.replace(/\D/g,'')&&!/\./.test(a)?d+'.000':'',cab=/^\d{2}-\d{3}-\d{4}\.\d{2}$/.test(a)?a.replace(/^(\d{2}-\d{3})-/,'$1 -'):'';
+ return [...new Set([a,s,s2,d.length>10?d.slice(0,10):'',reid,dbl,ire,cab])].filter(Boolean)};
 const SC_CO=/^(york|chester|lancaster|spartanburg|greenville|anderson|pickens|oconee|union|laurens|newberry|fairfield|kershaw|richland|lexington|charleston|berkeley|dorchester|horry|aiken|sumter|florence)$/i;
 const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const wh=w(a);if(!wh)throw 0;const j=await P(u,{where:wh,outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}catch(e){}}
  if(!g&&!SC_ONLY.test(c||'')&&!sc){const vs=vars(a).map(v=>`'${esc(v)}'`).join(',');const j=await P(ST,{where:`cntyname='${c}' AND (parno IN (${vs}) OR altparno IN (${vs}))`,outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}
@@ -93,7 +95,7 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  const E=grid(rings,5);const es=await P('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{geometry:JSON.stringify({points:E,spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'});
  const S=(es.samples||[]).map(s=>[...pj.f([s.location.x,s.location.y]),parseFloat(s.value)]).filter(s=>isFinite(s[2]));
  if(S.length>=3){const n=S.length,mx=S.reduce((t,s)=>t+s[0],0)/n,my=S.reduce((t,s)=>t+s[1],0)/n,mz=S.reduce((t,s)=>t+s[2],0)/n;let sxx=0,syy=0,sxy=0,sxz=0,syz=0;for(const [x,y,z] of S){const dx=x-mx,dy=y-my,dz=z-mz;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;sxz+=dx*dz;syz+=dy*dz}const D=sxx*syy-sxy*sxy;if(D>1e-6){const A=(sxz*syy-syz*sxy)/D,B=(syz*sxx-sxz*sxy)/D;out.slope=Math.round(100*Math.hypot(A,B))}}
- if(out.slope>=15)return {...out,fail:'steep slope 15%+'};
+ if(out.slope>=10)return {...out,fail:'steep slope 10%+'};
  return {...out,pass:true}};
 let pg={done:0,err:0,total:0};
 const save=()=>{try{localStorage.setItem('rc_res',JSON.stringify(window._RC.res))}catch(e){}};
