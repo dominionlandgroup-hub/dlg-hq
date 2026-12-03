@@ -421,6 +421,12 @@ function phonesFrom(L){const seen=new Map();const add=(raw,ctx)=>{const d=String
 function taxYears(L){const t=(String(L.notes||'').match(/BACK TAXES[^\n]*/)||[''])[0];if(!t)return 0;
   let y=+(t.match(/(\d+) years? (?:past due|delinquent)/)||[])[1]||+(t.match(/on (\d+) past bills/)||[])[1]||0;
   if(!y){const r=t.match(/((?:19|20)\d\d)\s*-\s*(20\d\d)/);if(r)y=+r[2]-+r[1]+1}return Math.min(y,10)}
+// On heir deals the deal's contact is often the heir (e.g. the estate administrator), not the owner.
+// Show the owner from the deal label ("NEW Rowan - BASINGER AUDREY HILL ESTATE - Gold Knob Rd") so a
+// living heir is never shown as the person who passed away.
+function labelOwner(L){const parts=String(L.label||'').replace(/^[^A-Za-z]+/,'').split(' - ');if(parts.length<3)return '';
+  return parts[1].replace(/\b(HEIRS?|ESTATE( OF)?|EST|ETAL|ET AL)\b/gi,' ').replace(/\s+/g,' ').trim()}
+function ownerShown(L,who,passed){const lo=niceName(labelOwner(L).replace(/,/g,' '));return passed&&lo?lo:niceName(L.owner)}
 function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER NOTES/)[0];
   const head=String(L.owner||'')+' '+String(L.label||'')+' '+cut.slice(0,2500);
   const passed=/\b(heirs?|estate|deceased|died|passed away|hrs)\b|\best\b/i.test(head);
@@ -433,7 +439,7 @@ function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER N
   const prop=String(L.property||'').trim()||placeOf(L).replace(/^at |^in /,'');
   return `<div class="facts" style="margin-top:10px">
      ${who?`<div>Call first</div><div><b>${esc(who)}</b></div>`:''}
-     <div>Owner</div><div>${esc(niceName(L.owner)||'—')}${passed?' <span class="small muted">(has passed away - you are calling the family)</span>':''}</div>
+     <div>Owner</div><div>${esc(ownerShown(L,who,passed)||'—')}${passed?' <span class="small muted">(has passed away - you are calling the family)</span>':''}</div>
      <div>Property</div><div>${esc(prop||'—')}${lotCount(L)>1?` <span class="small muted">(${lotCount(L)} lots)</span>`:''}</div>
      <div>County</div><div>${esc(L.county||'—')}${L.acres?` · ${esc(L.acres)} ac`:''}</div>
      ${yrs?`<div>Taxes</div><div>${yrs} years behind on property taxes</div>`:''}</div>
