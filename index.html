@@ -2733,15 +2733,19 @@ async function callerTimesheet(A,wk){
   const [{data:sh,error:se},{data:cl},{data:acc2}]=await Promise.all([
     sb.from('caller_shifts').select('caller_id,kind,at').gte('at',new Date(t0.getTime()-86400000).toISOString()).lt('at',t1.toISOString()).order('at').order('id'),
     sb.from('caller_calls').select('caller_id,deal_id,outcome,created_at,appt_at').gte('created_at',t0.toISOString()).lt('created_at',t1.toISOString()).order('created_at').then(r=>ccWithDeals(r,'property_label,stage_id')),
-    sb.from('caller_accounts').select('id,hourly_rate'),sb.from('board_stages').select('id,name')]).then(r=>(window._BSN=Object.fromEntries((r[3].data||[]).map(b=>[b.id,b.name])),r));
+    sb.from('caller_accounts').select('id,hourly_rate,quo_line'),sb.from('board_stages').select('id,name')]).then(r=>(window._BSN=Object.fromEntries((r[3].data||[]).map(b=>[b.id,b.name])),r));
   if(se)return `<div class="card"><b>Time clock: one-time setup needed.</b><p class="small">Run <code>sql/caller_timeclock.sql</code> in Supabase (SQL Editor, paste, Run), then reload.</p></div>`;
   const rate=id=>Number((acc2||[]).find(a=>a.id===id)?.hourly_rate||0);
   const dayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(t));
   const days=[...Array(7)].map((_,i)=>dayOf(t0.getTime()+i*86400000+12*3600000));
-  const IDLE=20; // minutes clocked in with no call logged
+  const IDLE=20; // minutes clocked in with no call logged and no dial from the caller's Quo line
+  // dials from each caller's Quo line count as activity too (she may call several numbers on a card before saving)
+  const {data:dials}=await sb.from('messages').select('our_number,created_at').eq('channel','call').eq('direction','out').gte('created_at',t0.toISOString()).lt('created_at',t1.toISOString()).limit(10000);
+  const d10=x=>String(x||'').replace(/\D/g,'').slice(-10);
+  const dialsOf=id=>{const ln=d10((acc2||[]).find(a=>a.id===id)?.quo_line||'7042755457');return (dials||[]).filter(m=>d10(m.our_number)===ln).map(m=>new Date(m.created_at))};
   const prev=new Date(etMidnight(wk).getTime()-7*86400000+12*3600000),next=new Date(t0.getTime()+7*86400000+12*3600000);
   const out=A.filter(a=>a.active||(sh||[]).some(x=>x.caller_id===a.id)).map(a=>{
-    const S=(sh||[]).filter(x=>x.caller_id===a.id),K=(cl||[]).filter(x=>x.caller_id===a.id);
+    const S=(sh||[]).filter(x=>x.caller_id===a.id),K=(cl||[]).filter(x=>x.caller_id===a.id),DL=dialsOf(a.id);
     // working blocks: in/break_end opens, break_start/out closes
     const blocks=[],breaks=[],lunches=[];let open=null,bopen=null,lopen=null;
     for(const x of S){const t=new Date(x.at);if(x.kind==='in'||x.kind==='break_end'||x.kind==='lunch_end'){open=t;if(x.kind==='break_end'&&bopen){breaks.push([bopen,t]);bopen=null}if(x.kind==='lunch_end'&&lopen){lunches.push([lopen,t]);lopen=null}}
@@ -2751,7 +2755,7 @@ async function callerTimesheet(A,wk){
     const W=blocks.map(clip).filter(([s,e])=>e>s),B=breaks.map(clip).filter(([s,e])=>e>s),LU=lunches.map(clip).filter(([s,e])=>e>s);
     const per={};days.forEach(d=>per[d]={work:0,brk:0,lunch:0,calls:0,reached:0,appt:0,idle:0,idleList:[]});
     for(const [s,e] of W){per[dayOf(s)]&&(per[dayOf(s)].work+=(e-s)/60000);
-      const ev=[s,...K.map(c=>new Date(c.created_at)).filter(t=>t>=s&&t<=e),e];
+      const ev=[s,...[...K.map(c=>new Date(c.created_at)),...DL].filter(t=>t>=s&&t<=e).sort((x,y)=>x-y),e];
       for(let i=1;i<ev.length;i++){const g=(ev[i]-ev[i-1])/60000;if(g>=IDLE&&per[dayOf(s)]){per[dayOf(s)].idle+=g;per[dayOf(s)].idleList.push(ev[i-1].toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ('+Math.round(g)+' min)')}}}
     for(const [s,e] of B)per[dayOf(s)]&&(per[dayOf(s)].brk+=(e-s)/60000);
     for(const [s,e] of LU)per[dayOf(s)]&&(per[dayOf(s)].lunch+=(e-s)/60000);

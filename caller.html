@@ -337,7 +337,7 @@ setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
 async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
 // time clock: clock in / break / clock out. Damien sees hours, pay and activity under Callers in DLG HQ.
 let CLK=null,CLKAT=0;
-// idle nudge: 15+ min clocked in and working with no call logged
+// idle nudge: 15+ min clocked in and working with no call logged and no dial from her Quo line
 const IDLE_NUDGE_MIN=15;let LASTACT=Date.now(),PREVST=null;
 function markActive(){LASTACT=Date.now();const n=document.getElementById('idleNudge');if(n)n.remove()}
 function checkIdle(){if(PREVIEW||!CLK||CLK.state!=='working'){const n=document.getElementById('idleNudge');if(n)n.remove();return}
@@ -365,7 +365,9 @@ async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e
     .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo()}
 // Quo: every dial/text from this caller's line (sql/caller_quo.sql) - counts all dials and marks numbers already called
 let QUO={},QUOT={calls:0,texts:0};
-async function loadQuo(){if(PREVIEW)return;try{const q=await rpc('caller_quo',{tok:TOK});QUO={};(q.dialed||[]).forEach(x=>QUO[x.num]=x);QUOT={calls:q.calls_today||0,texts:q.texts_today||0}}catch(e){return}
+async function loadQuo(){if(PREVIEW)return;try{const q=await rpc('caller_quo',{tok:TOK});QUO={};(q.dialed||[]).forEach(x=>QUO[x.num]=x);QUOT={calls:q.calls_today||0,texts:q.texts_today||0};
+    // a dial from her Quo line counts as activity, so calling several numbers on one card before saving doesn't show as idle
+    const lastDial=Math.max(0,...(q.dialed||[]).map(x=>Date.parse(x.last_at)||0));if(lastDial>LASTACT){markActive();LASTACT=lastDial}}catch(e){return}
   const k=$('kpis');if(k){k.querySelector('.qk')?.remove();k.insertAdjacentHTML('afterbegin',`<span class="kpi qk" title="Every call and text from your Quo line today"><b>${QUOT.calls}</b>Dials <b style="margin-left:6px">${QUOT.texts}</b>Texts</span>`)}
   markCalled()}
 const etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(t));
@@ -373,7 +375,7 @@ function markCalled(){const today=etDayOf(Date.now());document.querySelectorAll(
   const t=new Date(q.last_at),when=etDayOf(t)===today?t.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}):t.toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'});
   el.textContent='✓ Called '+when+(q.n>1?' · '+q.n+'x':'');el.title='Called '+q.n+' time'+(q.n>1?'s':'')+' in the last 14 days'})}
 // after a Call tap, refresh marks once Quo has logged it
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.callb'))[20000,60000].forEach(ms=>setTimeout(loadQuo,ms))});
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.callb')){markActive();[20000,60000].forEach(ms=>setTimeout(loadQuo,ms))}});
 async function loadQueue(){try{Q=await rpc('caller_queue',{tok:TOK})||[]}catch(e){Q=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
   Q=Q.filter(x=>!x.skip);const calls=Q,skips=[],due=calls.filter(x=>x.due).length;
   $('qHead').textContent=`Your leads (${calls.length})${due?` · ${due} follow-up${due>1?'s':''} due`:''}`;
