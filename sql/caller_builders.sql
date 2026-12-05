@@ -36,7 +36,7 @@ create or replace function public.caller_builder_queue_core() returns json langu
     select b.*, l.outcome, l.follow_up_at, coalesce(t.n, 0) tries, (l.follow_up_at is not null and l.follow_up_at <= now()) due
       from b left join l on l.buyer_id = b.id left join t on t.buyer_id = b.id
      where l.outcome is null
-        or (l.outcome not in ('filled_bb', 'not_interested', 'not_builder', 'all_bad', 'hot') and (l.follow_up_at is null or l.follow_up_at <= now())))
+        or (l.outcome not in ('filled_bb', 'lookup_none', 'not_interested', 'not_builder', 'all_bad', 'hot') and (l.follow_up_at is null or l.follow_up_at <= now())))
   select coalesce(json_agg(json_build_object('id', id, 'name', name, 'county', array_to_string(counties, ', '), 'homes', homes,
            'tries', tries, 'last_outcome', outcome, 'due', due) order by due desc, tries, homes desc, name), '[]'::json)
     from (select * from q order by due desc, tries, homes desc, name limit 150) z
@@ -63,18 +63,18 @@ create or replace function public.caller_builder_log(tok text, bid bigint, p_out
 returns json language plpgsql security definer set search_path = public as $$
 declare cid bigint := caller_auth(tok); cname text; b buyers; nxt timestamptz; lbl text; et text; line text;
 begin
-  if p_outcome not in ('filled_bb','sent_link','hot','follow_up','voicemail','no_answer','not_interested','not_builder','wrong_number','all_bad') then raise exception 'Pick an outcome'; end if;
+  if p_outcome not in ('filled_bb','lookup_none','sent_link','hot','follow_up','voicemail','no_answer','not_interested','not_builder','wrong_number','all_bad') then raise exception 'Pick an outcome'; end if;
   select * into b from buyers where id = bid and bb_group = 'Building buyers list';
   if b.id is null then raise exception 'This builder is not on the prospect list anymore'; end if;
   if length(trim(coalesce(p_note,''))) < 5 then raise exception 'Write a short note before saving'; end if;
-  if coalesce(p_phone,'') = '' and p_outcome <> 'all_bad' then raise exception 'Pick the number you called'; end if;
+  if coalesce(p_phone,'') = '' and p_outcome not in ('all_bad','lookup_none') then raise exception 'Pick the number you called'; end if;
   if p_outcome = 'follow_up' and (p_when is null or p_when < now() - interval '5 minutes') then raise exception 'Pick the callback date and time (in the future)'; end if;
   select name into cname from caller_accounts where id = cid;
   nxt := case p_outcome when 'follow_up' then p_when when 'sent_link' then now() + interval '3 days'
            when 'no_answer' then now() + interval '2 days' when 'voicemail' then now() + interval '2 days' else null end;
   insert into builder_calls (caller_id, buyer_id, outcome, phone, talked_to, note, follow_up_at)
   values (cid, bid, p_outcome, nullif(p_phone,''), nullif(trim(p_talked_to),''), trim(p_note), nxt);
-  lbl := case p_outcome when 'filled_bb' then 'FILLED OUT BUY BOX ON THE CALL' when 'sent_link' then 'SENT BUY BOX LINK' when 'hot' then 'HOT - WANTS TO TALK TO DAMIEN' when 'follow_up' then 'FOLLOW UP'
+  lbl := case p_outcome when 'filled_bb' then 'FILLED OUT BUY BOX ON THE CALL' when 'lookup_none' then 'LOOKUP - NO NUMBER FOUND' when 'sent_link' then 'SENT BUY BOX LINK' when 'hot' then 'HOT - WANTS TO TALK TO DAMIEN' when 'follow_up' then 'FOLLOW UP'
            when 'voicemail' then 'LEFT VOICEMAIL' when 'no_answer' then 'NO ANSWER' when 'not_interested' then 'NOT INTERESTED'
            when 'not_builder' then 'NOT A BUILDER / WRONG PERSON' when 'wrong_number' then 'WRONG NUMBER' else 'ALL NUMBERS BAD - needs hand lookup' end;
   et := to_char(now() at time zone 'America/New_York', 'Mon DD, YYYY HH12:MIam') || ' ET';
@@ -89,10 +89,81 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- Needs lookup: prospects with no phone yet. The caller finds the owner (Secretary of State, then people search)
+-- and pastes the numbers; the builder then moves into her call list.
+create or replace function public.caller_builder_lookups_core() returns json language sql stable security definer set search_path = public as $$
+  select coalesce(json_agg(json_build_object('id', id, 'name', name, 'county', county, 'homes', homes) order by homes desc, name), '[]'::json)
+    from (select x.id, x.name, array_to_string(x.counties, ', ') county, coalesce((regexp_match(x.notes, '(\d+) new homes'))[1]::int, 0) homes
+            from buyers x
+           where x.bb_group = 'Building buyers list' and x.bb_submitted_at is null
+             and coalesce(x.bb_status, '') not in ('bounced', 'removed', 'stopped')
+             and coalesce(x.notes, '') !~ '\(\d{3}\) \d{3}-\d{4}' and coalesce(x.phone, '') = ''
+             and coalesce(x.notes, '') not like '%Already in the Builder Hub%'
+             and not exists (select 1 from builder_calls c where c.buyer_id = x.id and c.outcome in ('lookup_none', 'not_builder', 'not_interested'))
+           order by homes desc, x.name limit 150) z
+$$;
+create or replace function public.caller_builder_lookups(tok text) returns json language plpgsql security definer set search_path = public as $$
+begin perform caller_auth(tok); return caller_builder_lookups_core(); end $$;
+
+create or replace function public.caller_builder_add_numbers(tok text, bid bigint, p_owner text, p_numbers text, p_note text)
+returns json language plpgsql security definer set search_path = public as $$
+declare cid bigint := caller_auth(tok); cname text; b buyers; ln text; d text; lines text := ''; n int := 0; blk text; pos int;
+begin
+  select * into b from buyers where id = bid and bb_group = 'Building buyers list';
+  if b.id is null then raise exception 'This builder is not on the prospect list anymore'; end if;
+  if length(trim(coalesce(p_owner,''))) < 3 then raise exception 'Type the owner''s name'; end if;
+  for ln in select unnest(string_to_array(coalesce(p_numbers,''), E'\n')) loop
+    d := right(regexp_replace(ln, '\D', '', 'g'), 10);
+    if length(d) = 10 then
+      lines := lines || E'\n(' || substr(d,1,3) || ') ' || substr(d,4,3) || '-' || substr(d,7,4)
+               || case when ln ~* 'land|home' then ' landline' when ln ~* 'mob|cell|wireless' then ' mobile' else ' mobile' end;
+      n := n + 1;
+    end if;
+  end loop;
+  if n = 0 then raise exception 'Type at least one phone number (10 digits)'; end if;
+  select name into cname from caller_accounts where id = cid;
+  blk := E'SKIP TRACE (hand lookup by ' || coalesce(cname,'caller') || ', ' || to_char(now() at time zone 'America/New_York', 'Mon DD YYYY')
+         || E': Secretary of State, then people search):\n\nMAIN? ' || trim(p_owner) || lines
+         || coalesce(E'\n' || nullif(trim(p_note),''), '');
+  pos := position('---------- CALLER NOTES' in coalesce(b.notes,''));
+  update buyers set notes = case when pos > 0 then rtrim(substr(b.notes, 1, pos - 1)) || E'\n\n' || blk || E'\n\n' || substr(b.notes, pos)
+                                 else coalesce(b.notes,'') || E'\n\n' || blk end where id = bid;
+  insert into builder_calls (caller_id, buyer_id, outcome, talked_to, note) values (cid, bid, 'lookup_found', trim(p_owner), 'Found ' || n || ' number(s) by hand lookup');
+  return json_build_object('ok', true, 'numbers', n);
+end $$;
+
+-- Start the Builder Texts drip (4 texts over 2 weeks from the builders line) for one number
+create or replace function public.caller_builder_drip(tok text, bid bigint, p_phone text, p_first text)
+returns json language plpgsql security definer set search_path = public as $$
+declare cid bigint := caller_auth(tok); b buyers; d text := right(regexp_replace(coalesce(p_phone,''), '\D', '', 'g'), 10);
+begin
+  select * into b from buyers where id = bid and bb_group = 'Building buyers list';
+  if b.id is null then raise exception 'This builder is not on the prospect list anymore'; end if;
+  if length(d) <> 10 then raise exception 'Pick the mobile number to text'; end if;
+  if exists (select 1 from builder_drip where right(regexp_replace(phone,'\D','','g'),10) = d) then return json_build_object('ok', true, 'added', false); end if;
+  if exists (select 1 from suppression where right(regexp_replace(coalesce(phone,''),'\D','','g'),10) = d) then raise exception 'This number asked not to be texted'; end if;
+  insert into builder_drip (company, first_name, phone, county, notes)
+  values (regexp_replace(b.name, ',?\s*\m(LLC|INC|CORP|L L C)\M\.?', '', 'gi'), nullif(trim(p_first),''), d, split_part(array_to_string(b.counties, ','), ',', 1),
+          'Started by caller from the dialer (prospect ' || bid || ')');
+  return json_build_object('ok', true, 'added', true);
+end $$;
+
+-- Today's builder numbers for the caller's header
+create or replace function public.caller_builder_stats(tok text) returns json language plpgsql security definer set search_path = public as $$
+declare cid bigint := caller_auth(tok); t0 timestamptz := date_trunc('day', now() at time zone 'America/New_York') at time zone 'America/New_York';
+begin
+  return (select json_build_object('calls', count(*) filter (where outcome not in ('lookup_found','lookup_none')),
+            'filled', count(*) filter (where outcome = 'filled_bb'), 'links', count(*) filter (where outcome = 'sent_link'),
+            'hot', count(*) filter (where outcome = 'hot'), 'lookups', count(*) filter (where outcome in ('lookup_found','lookup_none')))
+    from builder_calls where caller_id = cid and created_at >= t0);
+end $$;
+
 -- Damien's preview of the caller page (signed in to DLG HQ)
 create or replace function public.owner_preview_builder_queue() returns json language sql stable security definer set search_path = public as $$ select caller_builder_queue_core() $$;
+create or replace function public.owner_preview_builder_lookups() returns json language sql stable security definer set search_path = public as $$ select caller_builder_lookups_core() $$;
 create or replace function public.owner_preview_builder_lead(bid bigint) returns json language sql stable security definer set search_path = public as $$ select caller_builder_lead_core(bid) $$;
-revoke all on function public.caller_builder_queue_core(), public.caller_builder_lead_core(bigint) from public, anon, authenticated;
-revoke all on function public.owner_preview_builder_queue(), public.owner_preview_builder_lead(bigint) from public, anon;
-grant execute on function public.owner_preview_builder_queue(), public.owner_preview_builder_lead(bigint) to authenticated;
+revoke all on function public.caller_builder_queue_core(), public.caller_builder_lead_core(bigint), public.caller_builder_lookups_core() from public, anon, authenticated;
+revoke all on function public.owner_preview_builder_queue(), public.owner_preview_builder_lead(bigint), public.owner_preview_builder_lookups() from public, anon;
+grant execute on function public.owner_preview_builder_queue(), public.owner_preview_builder_lead(bigint), public.owner_preview_builder_lookups() to authenticated;
 grant execute on function public.caller_builder_queue(text), public.caller_builder_lead(text,bigint), public.caller_builder_log(text,bigint,text,text,text,text,timestamptz) to anon, authenticated;
+grant execute on function public.caller_builder_lookups(text), public.caller_builder_add_numbers(text,bigint,text,text,text), public.caller_builder_drip(text,bigint,text,text), public.caller_builder_stats(text) to anon, authenticated;
