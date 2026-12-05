@@ -504,7 +504,8 @@ let _dashSeq=0;async function vDashboard(){
   const isMailCamp=c=>!c.channel||c.channel==='mail';
   const inWeek=(c,i)=>{const [w0,w1]=wkRange(i);return isMailCamp(c)&&c.drop_date>=w0&&c.drop_date<=w1};
   const wk0Sent=(camps||[]).filter(c=>inWeek(c,0)&&c.mail_status==='sent');
-  const _let={};{const ids=[...new Set([...C,...wk0Sent].map(c=>c.id))];for(let i=0;i<ids.length;i+=20){for(let f=0;;f+=1000){const {data:pg}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id,'+OWN_SEL).in('campaign_id',ids.slice(i,i+20)).order('id').range(f,f+999);if(!pg||!pg.length)break;pg.forEach(r=>{(_let[r.campaign_id]=_let[r.campaign_id]||[]).push(r)});if(pg.length<1000)break}}
+  // SPEED (Dec 5, 2026): pages load in parallel (count first) instead of one after another - the dashboard sat on Loading for ~8s
+  const _let={};{const ids=[...new Set([...C,...wk0Sent].map(c=>c.id))];for(let i=0;i<ids.length;i+=20){const grp=ids.slice(i,i+20);const {count}=await sb.from('campaign_records').select('id',{count:'exact',head:true}).in('campaign_id',grp);const pages=[];for(let f=0;f<(count||0);f+=1000)pages.push(sb.from('campaign_records').select('id,campaign_id,lead_id,property_id,'+OWN_SEL).in('campaign_id',grp).order('id').range(f,f+999));for(const {data:pg} of await Promise.all(pages))(pg||[]).forEach(r=>{(_let[r.campaign_id]=_let[r.campaign_id]||[]).push(r)})}
     for(const k in _let)_let[k]=new Set(ownIndex(_let[k]).map(ownKey))}
   const lettersOf=c=>_let[c.id]?_let[c.id].size:(c.records||0);
   // no rescaling: a counted campaign costs its letters x MAIL_PIECE; any other campaign uses its saved cost (letters x MAIL_PIECE)
