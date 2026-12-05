@@ -405,7 +405,7 @@ var MODE=store.get('dlgCallMode')==='builders'?'builders':'sellers';var BQ=[],BC
 const BB_URL='https://dominionlandgroup.land/bb/';
 const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out the form together on the call'],sent_link:['Sent buy box link','They are buying lots - you texted/emailed the form link'],hot:['Wants to talk to Damien','Has a lot need right now - Damien gets a task'],
   follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],
-  not_interested:['Not interested','Not buying lots - off the list'],not_builder:['Wrong person / not a builder','Off the list'],wrong_number:['Bad number','Marks this number bad'],
+  not_interested:['Not buying now','Comes back in 6 months'],do_not_call:['Do not call','Asked not to be called again - never comes back'],not_builder:['Wrong person / not a builder','Off the list'],wrong_number:['Bad number','Marks this number bad'],
   all_bad:['All numbers bad','Back to Damien for a hand lookup']};
 const BLBL=Object.fromEntries(Object.entries(BOUTCOMES).map(([k,[t]])=>[k,t]));
 function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
@@ -437,6 +437,7 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
    <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">ask for the owner first: "Is this the owner of ${esc(coName(B.name))}?"</span></div>
      <p class="line" id="bLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
      <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Open their buy box (button below) and fill it out with them. If they're busy, press <b>Start texts</b> on their mobile number and pick <b>Sent buy box link</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>They say no, not buying lots:</b> before you hang up, ask: "Do you know any other builders who are buying lots?" and "Would it be okay if I checked back in a few months?" Write any names in <b>Other builders they mentioned</b>, then pick <b>Not buying now</b>. If they say don't call again, pick <b>Do not call</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then press <b>Start texts</b> if the number is a mobile.</p>
      <div class="bookrow" style="margin-top:10px"><a class="bookbtn" id="bbFill" href="${B.code?BB_URL+B.code:'https://dominionlandgroup.land/buybox'}" target="_blank" rel="noopener">📝 Fill out the buy box with them now</a></div>
@@ -456,6 +457,7 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
      <label>3. What happened?</label>
      <div class="outs">${Object.entries(BOUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='hot'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
      <div id="bWhenWrap" class="hidden"><label for="bWhen">Call back when?</label><input id="bWhen" type="datetime-local"></div>
+     <label for="bRef">Other builders they mentioned <span class="muted">(name, company, number if they gave one)</span></label><input id="bRef" type="text" placeholder="e.g. Steve at Carolina Craft Homes, Smithfield">
      <label for="bNote">4. Notes <span class="muted">(areas they build, price range, lot size, anything they said)</span></label><textarea id="bNote" placeholder="e.g. Buys 3-4 lots a year around Smithfield, under $60k, septic OK. Texted the form."></textarea>
      <button class="btn wide" type="submit" id="bSave">Save and go to next builder</button><div class="err" id="bErr" role="alert"></div></form>
    </div></div>`;
@@ -498,8 +500,9 @@ async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
   if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
   let when=null;if(BOUT==='follow_up'){if(!$('bWhen').value)return $('bErr').textContent='Pick the callback date and time.';when=new Date($('bWhen').value).toISOString()}
   $('bSave').disabled=true;
-  try{await rpc('caller_builder_log',{tok:TOK,bid:BCUR.id,p_outcome:BOUT,p_phone:BOUT==='all_bad'?'':phone,p_talked_to:$('bTalk').value,p_note:$('bNote').value,p_when:when});
-    markActive();toast(BOUT==='hot'?'Saved - Damien gets a task to call them':BOUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
+  const ref=$('bRef').value.trim();const note=(ref?'REFERRAL: '+ref+'\n':'')+$('bNote').value;
+  try{await rpc('caller_builder_log',{tok:TOK,bid:BCUR.id,p_outcome:BOUT,p_phone:BOUT==='all_bad'?'':phone,p_talked_to:$('bTalk').value,p_note:note,p_when:when});
+    markActive();toast(ref?'Saved - Damien gets the referral':BOUT==='hot'?'Saved - Damien gets a task to call them':BOUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
     const id=BCUR.id,o=BOUT;await loadBQueue();
     if(o==='wrong_number'&&BQ.some(x=>x.id===id))return openBuilder(id);
     const i=BQ.findIndex(x=>x.id===id),nx=BQ[i>=0?i+1:0]||BQ[0];if(nx)openBuilder(nx.id);else{BCUR=null;$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No builders to call right now.</p></div>'}}
