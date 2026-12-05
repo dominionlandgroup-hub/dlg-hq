@@ -101,6 +101,8 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
 .nudge{position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100% - 32px));background:#b42318;color:#fff;padding:12px 16px;border-radius:10px;font-size:15px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center}
 .nudge button{background:#fff;color:#b42318;border:0;border-radius:7px;padding:6px 12px;font-weight:600;cursor:pointer}
 @media (max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}main{max-height:none}.kpis{margin-left:0}}
+.mode{display:flex;gap:6px;padding:10px 14px 0}.mode button{flex:1;border:2px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-weight:700;color:var(--muted)}
+.mode button[aria-pressed=true]{border-color:var(--brand);background:#efe7fb;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -129,7 +131,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">Sellers</button><button type="button" data-m="builders" aria-pressed="false">Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -188,7 +190,7 @@ const TEMPLATE="Spoke with: \nRelationship to owner: \nWhat they said: \nPrice i
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 const etFmt=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
 const myFmt=d=>new Date(d).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}]};
+const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}]};
 async function rpc(fn,args){if(PREVIEW){if(!PV_FN[fn]){toast('Preview only - nothing was saved');throw new Error('Preview only - nothing was saved')}[fn,args]=PV_FN[fn](args)}
   const {data,error}=await sb.rpc(fn,args);if(error){if(/sign in again/i.test(error.message)){signOut(true)}throw new Error(error.message)}return data}
 
@@ -334,7 +336,7 @@ document.addEventListener('click',async e=>{if(!e.target||e.target.id!=='bookCop
 
 // ---------- app ----------
 setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
-async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
+async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');if(MODE==='builders'){if(BQ[0])openBuilder(BQ[0].id);else $('main').innerHTML='<div class="empty"><h2>No builders to call</h2></div>';return}const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
 // time clock: clock in / break / clock out. Damien sees hours, pay and activity under Callers in DLG HQ.
 let CLK=null,CLKAT=0;
 // idle nudge: 15+ min clocked in and working with no call logged and no dial from her Quo line
@@ -376,7 +378,8 @@ function markCalled(){const today=etDayOf(Date.now());document.querySelectorAll(
   el.textContent='✓ Called '+when+(q.n>1?' · '+q.n+'x':'');el.title='Called '+q.n+' time'+(q.n>1?'s':'')+' in the last 14 days'})}
 // after a Call tap, refresh marks once Quo has logged it
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.callb')){markActive();[20000,60000].forEach(ms=>setTimeout(loadQuo,ms))}});
-async function loadQueue(){try{Q=await rpc('caller_queue',{tok:TOK})||[]}catch(e){Q=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
+async function loadQueue(){if(MODE==='builders')return loadBQueue();return loadSellerQueue()}
+async function loadSellerQueue(){try{Q=await rpc('caller_queue',{tok:TOK})||[]}catch(e){Q=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
   Q=Q.filter(x=>!x.skip);const calls=Q,skips=[],due=calls.filter(x=>x.due).length;
   $('qHead').textContent=`Your leads (${calls.length})${due?` · ${due} follow-up${due>1?'s':''} due`:''}`;
   const item=x=>`<button type="button" class="q${CUR&&CUR.deal_id===x.deal_id?' on':''}" data-id="${x.deal_id}"><div class="o">${esc(niceName(x.owner)||'Owner')}${x.due?'<span class="due">FOLLOW-UP DUE</span>':''}</div>
@@ -394,6 +397,78 @@ async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++
   if(my!==SSEQ)return;
   box.innerHTML=`<h3>Search results (${R.length})</h3>`+(R.map(x=>`<button type="button" class="q" data-id="${x.deal_id}"><div class="o">${esc(niceName(x.owner)||'Owner')}</div><div class="s">${esc(String(x.label||'').replace(/^\S+\s+/,'').slice(0,60))}</div><div class="s">${esc(String(x.stage||'').replace('Duet - ',''))}</div></button>`).join('')||'<p class="small muted" style="padding:6px 14px 12px;margin:0">No lead found. Try the last 4 digits of the number, or the owner\'s last name.</p>');
   box.querySelectorAll('.q').forEach(b=>b.onclick=()=>openLead(+b.dataset.id))}
+// ---------- BUILDERS MODE (Dec 5, 2026, Damien): switch the dialer to builder calls ----------
+// Builders = Buyer Prospects in DLG HQ with a phone number and no buy box yet. Goal of each call: is the owner buying
+// lots, and get them to fill out the buy box form. Builders work daytime hours, so call them before 5pm Eastern.
+var MODE=store.get('dlgCallMode')==='builders'?'builders':'sellers';var BQ=[],BCUR=null,BOUT=null;
+const BB_URL='https://dominionlandgroup.land/bb/';
+const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out the form together on the call'],sent_link:['Sent buy box link','They are buying lots - you texted/emailed the form link'],hot:['Wants to talk to Damien','Has a lot need right now - Damien gets a task'],
+  follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],
+  not_interested:['Not interested','Not buying lots - off the list'],not_builder:['Wrong person / not a builder','Off the list'],wrong_number:['Bad number','Marks this number bad'],
+  all_bad:['All numbers bad','Back to Damien for a hand lookup']};
+const BLBL=Object.fromEntries(Object.entries(BOUTCOMES).map(([k,[t]])=>[k,t]));
+function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
+  const qs=document.querySelector('.qsearch');if(qs)qs.style.display=m==='builders'?'none':'';$('sres').innerHTML='';CUR=null;BCUR=null;
+  $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
+document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==MODE)setMode(b.dataset.m)});
+if(MODE==='builders'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m==='builders')));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display='none'},0)}
+const coName=s=>String(s||'').replace(/,?\s*\b(LLC|L\.L\.C\.?|INC|CORP|CO)\b\.?/gi,'').trim();
+async function loadBQueue(){try{BQ=await rpc('caller_builder_queue',{tok:TOK})||[]}catch(e){BQ=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
+  const due=BQ.filter(x=>x.due).length;$('qHead').textContent=`Builders (${BQ.length})${due?` · ${due} follow-up${due>1?'s':''} due`:''}`;
+  $('queue').innerHTML=BQ.map(x=>`<button type="button" class="q${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}${x.due?'<span class="due">FOLLOW-UP DUE</span>':''}</div>
+    <div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes this year`:''}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(BLBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No builders to call right now.</p>';
+  $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openBuilder(+b.dataset.id))}
+function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');const part=i<0?'':n.slice(i).split(/-{5,}\s*CALLER NOTES/)[0].replace(/^SKIP TRACE[^\n]*\n/,'');
+  const P=phonesFrom({notes:part+'\n\n'+(n.split(/-{5,}\s*CALLER NOTES/)[1]||''),phones:B.phone?[B.phone]:[]});
+  return P.map(p=>({...p,ctx:p.ctx.replace(/^MAIN\?\s*/,'')}))}
+function bLine(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi${first?' '+first:''}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. Are you buying lots right now?`}
+function bText(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi ${first||'there'}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. If you're buying lots, can you fill out our 2-minute buy box so we can send you deals that fit? ${B.code?BB_URL+B.code:'dominionlandgroup.land/buybox'} Reply STOP to unsubscribe`}
+async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+  let B;try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadBQueue();return}
+  BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
+  const P=builderPhones(B),act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.(?:\s*\w[\w ]*: \d+ new homes[^.]*\.)*)/)||[])[1]||'',mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'';
+  const hr=+new Intl.DateTimeFormat('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}).format(new Date());
+  $('main').innerHTML=`<div class="rules"><b>Builder calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. The goal is one thing: are they buying lots? If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot - Damien does that.${hr>=17||hr<9?' <b style="color:#b42318">It is after hours for builders (9am-5pm Eastern). Expect voicemails.</b>':''}</div>
+   <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">ask for the owner first: "Is this the owner of ${esc(coName(B.name))}?"</span></div>
+     <p class="line" id="bLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
+     <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Open their buy box (button below) and fill it out with them. If they're busy, text them the form and pick <b>Sent buy box link</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
+     <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then send the text if the number is a mobile.</p>
+     <div class="bookrow" style="margin-top:10px"><a class="bookbtn" id="bbFill" href="${B.code?BB_URL+B.code:'https://dominionlandgroup.land/buybox'}" target="_blank" rel="noopener">📝 Fill out the buy box with them now</a></div>
+     <p class="small" style="margin:6px 0 0"><b>Best:</b> while you have them on the phone, open their buy box and fill it out together - ask each question and type their answers. Don't wait for them to do it later; most never do. Then pick <b>Filled out the buy box with them</b>.</p>
+     <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only</span><button type="button" class="btn ghost" id="bCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
+       <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
+   <div class="cols"><div>
+    <div class="card"><h2>${esc(B.name)}</h2><div class="facts"><div>County</div><div>${esc(B.county||'—')}</div>${B.cities?`<div>Town</div><div>${esc(B.cities)}</div>`:''}<div>Activity</div><div class="small">${esc(act||'Built new homes in the last 12 months')}</div>${mail?`<div>Company address</div><div class="small">${esc(mail)}</div>`:''}</div>
+     <p class="small muted" style="margin:10px 0 0">The numbers below are people tied to the company's address. Confirm you're talking to the owner before you pitch.</p></div>
+    ${B.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">Earlier calls</h3>${B.calls.map(c=>`<div class="hist"><b>${esc(BLBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}</div>`).join('')}</div>`:''}
+   </div><div>
+    <form class="card" id="bForm"><h3 style="font-size:16px">Log this call</h3>
+     <label>1. Which number did you call?</label>
+     <div id="phs">${P.length?P.map((p,i)=>`<label class="ph${p.bad?' bad':''}" style="font-weight:400;margin:0"><input type="radio" name="ph" value="${esc(p.fmt)}" ${p.bad?'disabled':''} ${!p.bad&&!P.slice(0,i).some(x=>!x.bad)?'checked':''}><span class="num">${esc(p.fmt)}</span>${p.bad?'':`<a class="callb" href="tel:+1${p.d}" data-d="${p.d}">Call</a> <span class="called" data-cd="${p.d}"></span>`}<span class="ctx">${p.bad?'Bad number - ':''}${esc(p.ctx)}</span></label>`).join(''):'<p class="small muted">No phone numbers on this builder. Pick All numbers bad.</p>'}</div>
+     <label for="bTalk">2. Who did you talk to? <span class="muted">(name and title, or blank)</span></label><input id="bTalk" type="text" placeholder="e.g. Mike Jones - owner">
+     <label>3. What happened?</label>
+     <div class="outs">${Object.entries(BOUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='hot'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
+     <div id="bWhenWrap" class="hidden"><label for="bWhen">Call back when?</label><input id="bWhen" type="datetime-local"></div>
+     <label for="bNote">4. Notes <span class="muted">(areas they build, price range, lot size, anything they said)</span></label><textarea id="bNote" placeholder="e.g. Buys 3-4 lots a year around Smithfield, under $60k, septic OK. Texted the form."></textarea>
+     <button class="btn wide" type="submit" id="bSave">Save and go to next builder</button><div class="err" id="bErr" role="alert"></div></form>
+   </div></div>`;
+  const first=()=>{const t=$('bTalk').value.trim().split(/\s+/)[0]||'';return /^[A-Z][a-z]/.test(t)?t:''};
+  const draw=()=>{$('bLine').textContent=bLine(B,first());$('bTx').textContent=bText(B,first())};draw();$('bTalk').oninput=draw;
+  $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bTx').textContent);toast('Copied - paste it in Quo (mobiles only)')}catch(e){toast('Select the text and copy it')}};
+  document.querySelectorAll('#bForm .out').forEach(b=>b.onclick=()=>{BOUT=b.dataset.o;document.querySelectorAll('#bForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('bWhenWrap').classList.toggle('hidden',BOUT!=='follow_up')});
+  markCalled();$('bForm').onsubmit=saveBLog}
+async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
+  const phone=(document.querySelector('#bForm input[name=ph]:checked')||{}).value||'';
+  if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
+  let when=null;if(BOUT==='follow_up'){if(!$('bWhen').value)return $('bErr').textContent='Pick the callback date and time.';when=new Date($('bWhen').value).toISOString()}
+  $('bSave').disabled=true;
+  try{await rpc('caller_builder_log',{tok:TOK,bid:BCUR.id,p_outcome:BOUT,p_phone:BOUT==='all_bad'?'':phone,p_talked_to:$('bTalk').value,p_note:$('bNote').value,p_when:when});
+    markActive();toast(BOUT==='hot'?'Saved - Damien gets a task to call them':BOUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
+    const id=BCUR.id,o=BOUT;await loadBQueue();
+    if(o==='wrong_number'&&BQ.some(x=>x.id===id))return openBuilder(id);
+    const i=BQ.findIndex(x=>x.id===id),nx=BQ[i>=0?i+1:0]||BQ[0];if(nx)openBuilder(nx.id);else{BCUR=null;$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No builders to call right now.</p></div>'}}
+  catch(err){$('bErr').textContent=err.message}finally{const b=$('bSave');if(b)b.disabled=false}}
 function renderEmpty(){$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No leads to call right now. Follow-ups come back here on their date.</p></div>'}
 
 // pull every phone number out of the notes, with the words around it, so she picks the exact number she dialed
