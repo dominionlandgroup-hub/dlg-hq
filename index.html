@@ -1975,7 +1975,27 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
     const MAINC=new Set(),NEWC=new Set();
     {const {data:cd}=await sb.from('deals').select('property_id').or('stage_id.eq.16,status.eq.won').limit(2000);const ip=[...new Set((cd||[]).map(x=>x.property_id).filter(Boolean))];
      for(let i=0;i<ip.length;i+=200){const {data}=await sb.from('properties').select('county').in('id',ip.slice(i,i+200));(data||[]).forEach(x=>{const c=cn(x.county);if(c)MAINC.add(c)})}
-     const {data:bb}=await sb.from('buyers').select('counties').not('bb_submitted_at','is',null).limit(2000);(bb||[]).forEach(x=>(x.counties||[]).forEach(v=>String(v).split(/,|\band\b|\//i).forEach(w=>(String(w).trim().split(/\s+/).length>2?String(w).trim().split(/\s+/):[String(w).trim()]).forEach(z=>{const c=cn(z);if(c&&!MAINC.has(c))NEWC.add(c)}))))}
+     // buy boxes name places in Counties AND in Cities (towns, or county names typed as cities): map towns to their county
+     const T2C={charlotte:'mecklenburg',cornelius:'mecklenburg',huntersville:'mecklenburg',matthews:'mecklenburg','mint hill':'mecklenburg',mecklenberg:'mecklenburg',
+       belmont:'gaston','bessemer city':'gaston',cherryville:'gaston',dallas:'gaston',gastonia:'gaston',lowell:'gaston','mount holly':'gaston',
+       concord:'cabarrus',harrisburg:'cabarrus',kannapolis:'cabarrus',midland:'cabarrus','mt pleasant':'cabarrus','mount pleasant':'cabarrus',
+       monroe:'union',marshville:'union',stallings:'union',waxhaw:'union',wingate:'union','indian trail':'union',
+       mooresville:'iredell',statesville:'iredell',salisbury:'rowan','china grove':'rowan',landis:'rowan',spencer:'rowan','east spencer':'rowan',
+       lincolnton:'lincoln',denver:'lincoln',hickory:'catawba',conover:'catawba',newton:'catawba',maiden:'catawba',
+       albemarle:'stanly',locust:'stanly',norwood:'stanly',oakboro:'stanly',stanfield:'stanly',stanley:'stanly',
+       shelby:'cleveland','kings mountain':'cleveland','rock hill':'york',rockhill:'york',clover:'york','lake wylie':'york',
+       highpoint:'guilford','high point':'guilford',greensboro:'guilford',lexington:'davidson',thomasville:'davidson','winston salem':'forsyth',
+       bolivia:'brunswick',shallotte:'brunswick','ocean isle beach':'brunswick',supply:'brunswick','elizabeth city':'pasquotank',allamance:'alamance',
+       'greenville sc':'greenville'};
+     const toC=w=>{let t=String(w||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/\bcount(y|ies)\b|\bnc\b|\bsc\b|^and (also )?/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+       if(/greenville/.test(w.toLowerCase())&&/sc/.test(w.toLowerCase()))return 'greenville';for(const k of Object.keys(T2C))if(t===k||t.startsWith(k+' '))return T2C[k];return cn(t)};
+     const {data:bb}=await sb.from('buyers').select('counties,cities').not('bb_submitted_at','is',null).limit(2000);
+     (bb||[]).forEach(x=>[...(x.counties||[]),...(x.cities||[])].forEach(v=>String(v).split(/,|\band\b|\//i).forEach(w=>{w=String(w).trim();if(!w)return;
+       // blanket answers ("Charlotte region", "within 1 hour of Charlotte") count as Mecklenburg
+       if(/charlotte/i.test(w)){if(!MAINC.has('mecklenburg'))NEWC.add('mecklenburg');return}
+       // whole phrase first; a long phrase ("Pender onslow duplin") is also tried word by word
+       const parts=[w,...(w.split(/\s+/).length>2?w.split(/\s+/):[])];
+       parts.forEach(z=>{const c=toC(z);if(c&&c.length>2&&!MAINC.has(c))NEWC.add(c)})})));}
     const HS_MAX=1;let far=0,farLots=0,noBuyer=0,noBuyerLots=0;
     const PC=new Map();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,county').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>PC.set(x.id,cn(x.county)))}
     const kind=g=>{const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':cs.some(c=>NEWC.has(c))?'new':'none'};
