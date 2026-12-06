@@ -47,7 +47,7 @@ window.DC=(function(){
   const sameOwner=(a,b)=>{const A=toks(a),B=new Set(toks(b));if(!A.length||!B.size)return null;return A.some(w=>B.has(w))};
   async function lookup(cfg,apns){const [url,kf,toKey,of,dateFn,ownerFn,bs]=cfg;const res=new Map();const items=apns.map(a=>[a,toKey(a)]).filter(x=>x[1]);
     for(let i=0;i<items.length;i+=bs){const part=items.slice(i,i+bs);let j=null;
-      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',body:new URLSearchParams({where:`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
+      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams({where:`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
       if(!j)throw new Error('the county records service did not answer');
       const m=new Map();(j.features||[]).forEach(f=>{const a=f.attributes,k=String(a[kf]),d=dateFn(a),p=m.get(k);if(!p||(d||0)>(p.d||0))m.set(k,{d,o:ownerFn?ownerFn(a):null})});
       part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
