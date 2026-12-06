@@ -44,6 +44,8 @@ function parse(buyers){
     const who=b.company||b.name||('buyer '+b.id);const all=[...(b.counties||[]),...(b.cities||[])].join(' ; ');
     if(/^test\b/i.test(who)||/testville/i.test(all)){spec.ignored.push(who+' (test entry)');continue}
     if(/nashville|brentwood|bellevue|tennessee/i.test(all)){spec.ignored.push(who+' (Tennessee)');continue}
+    // Damien (Dec 5, 2026): Vantage Point is a lender, not a buyer - don't target anything from his buy box
+    if(/vantage point/i.test(who)){spec.ignored.push(who+' (lender, not a buyer)');continue}
     const scHint=/south carolina|\bsc\b/i.test(all)&&!/\bnc\b|north carolina/i.test(all);
     const toks=[];(b.counties||[]).forEach(v=>String(v).split(/[,;\/]|\band\b/i).forEach(w=>toks.push([w,'c'])));(b.cities||[]).forEach(v=>String(v).split(/[,;\/]|\band\b/i).forEach(w=>toks.push([w,'t'])));
     for(const [raw,src] of toks){const w=String(raw).trim();if(!w||w==='^')continue;const lw=w.toLowerCase();
