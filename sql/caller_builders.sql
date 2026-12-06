@@ -45,7 +45,7 @@ $$;
 
 create or replace function public.caller_builder_lead_core(bid bigint) returns json language sql stable security definer set search_path = public as $$
   select json_build_object('id', x.id, 'name', x.name, 'county', array_to_string(x.counties, ', '), 'cities', array_to_string(x.cities, ', '),
-           'notes', x.notes, 'phone', x.phone, 'code', coalesce(x.bb_code, x.bb_token),
+           'notes', x.notes, 'phone', x.phone, 'code', coalesce(x.bb_code, x.bb_token::text),
            'calls', coalesce((select json_agg(json_build_object('outcome', c.outcome, 'phone', c.phone, 'talked_to', c.talked_to, 'note', c.note,
                        'next', c.follow_up_at, 'at', c.created_at, 'by', a.name) order by c.created_at desc)
                        from builder_calls c left join caller_accounts a on a.id = c.caller_id where c.buyer_id = x.id), '[]'::json))
