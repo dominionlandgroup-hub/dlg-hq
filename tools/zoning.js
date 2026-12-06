@@ -6,7 +6,9 @@
 //   anything else (mixed use, planned districts, codes we can't read) = mails, counted so Damien sees how many
 // Counties are listed by their GIS server; every polygon layer named "...Zoning" on it is used (old years, overlays,
 // rezoning cases and past zoning are skipped). Counties not listed have no zoning map we can reach yet.
-// ZN.check(items[{id,county,lat,lng}], onProgress) -> Map(id -> {cls:'commercial'|'unknown', zone, layer}) plus .stats
+// Rules (Damien, Dec 6 2026): residential mails; agricultural/RA zones mail only when the lot is 1 acre or less; mixed use,
+// planned districts and codes we can't read are held (not mailed).
+// ZN.check(items[{id,county,lat,lng,acres}], onProgress) -> Map(id -> {cls:'commercial'|'unknown', zone, layer}) plus .stats
 window.ZN=(function(){
   const ROOTS={
     mecklenburg:['https://polaris2.mecklenburgcountync.gov/server/rest/services'],
@@ -39,7 +41,9 @@ window.ZN=(function(){
   function classify(z){const u=String(z||'').toUpperCase();
     if(/MANUFACTURED HOME|MOBILE HOME/.test(u))return 'residential';
     if(/COMMERCIAL|BUSINESS|OFFICE|INDUSTRIAL|MANUFACTURING|HIGHWAY|RESEARCH|EMPLOYMENT/.test(u))return 'commercial';
-    if(/RESIDENTIAL|SINGLE.?FAMILY|AGRICULT|RURAL|NEIGHBORHOOD 1|NEIGHBORHOOD 2/.test(u))return 'residential';
+    if(/AGRICULT/.test(u))return 'ag';
+    if(/RESIDENTIAL|SINGLE.?FAMILY|RURAL|NEIGHBORHOOD 1|NEIGHBORHOOD 2/.test(u))return 'residential';
+    {const c0=u.split('|')[0].trim().replace(/^(CD|CZ|CUD|PD|C-?Z)[-\s]/,'');if(/^(AG|AR|RA|A)([-\d\s(]|$)|^A-?\d/.test(c0))return 'ag'}
     const code=u.split('|')[0].trim().replace(/^(CD|CZ|CUD|PD|C-?Z)[-\s]/,'');
     if(/^(R|N1|N2|RS|RM|RA|RR|RE|RL|RD|RC|RV|RMD|RLD|RSF|SF|SFR|MF|AG|AR|RU|RT|MH|MHP|MHS|PUD|PRD|TND|NR|ER|UR|GR|TR)([-\d\s(]|$)|^A-?\d/.test(code))return 'residential';
     if(/^(B|C|O|I|M|LI|HI|HB|GB|GBD|NB|NS|CB|OI|OM|HC|CN|CG|CH|CC|CR|CS|BP|IND|IL|IH|GI|LM|HM|OFC|ML|MUDD|IMU|CMU|TOD|UMUD|BD|BG|BN|BH|BC|CBD|GC|NC|SC|LC|VB|EMP|O-I|I-U)[-\d\s(]/.test(code+' ')&&code.length>1)return 'commercial';
@@ -47,7 +51,9 @@ window.ZN=(function(){
   async function check(items,prog){const out=new Map();const st={checked:0,commercial:0,unknown:0,residential:0,noZone:0,noMap:0,noPoint:0};out.stats=st;const ok=new Set();out.verified=ok; // ids whose zone was read and isn't commercial (Dec 6, 2026: only these may mail)
 let i=0,done=0;
     await Promise.all(Array.from({length:8},async()=>{while(i<items.length){const x=items[i++];const c=cn(x.county);
-      if(!ROOTS[c]){st.noMap++}else if(!x.lat||!x.lng){st.noPoint++}else{const z=await zoneAt(c,x.lat,x.lng);if(!z.length)st.noZone++;else{st.checked++;const cls=z.map(r=>classify(r.zone));const k=cls.includes('commercial')?'commercial':cls.includes('residential')?'residential':'unknown';st[k]++;if(k!=='commercial')ok.add(x.id);if(k!=='residential'){const r=z[cls.indexOf(k)]||z[0];out.set(x.id,{cls:k,zone:r.zone,layer:r.layer})}}}
+      if(!ROOTS[c]){st.noMap++}else if(!x.lat||!x.lng){st.noPoint++}else{const z=await zoneAt(c,x.lat,x.lng);if(!z.length)st.noZone++;else{st.checked++;const cls=z.map(r=>classify(r.zone));const k=cls.includes('commercial')?'commercial':cls.includes('residential')?'residential':cls.includes('ag')?'ag':'unknown';st[k]=(st[k]||0)+1;
+        // Damien, Dec 6 2026: residential mails; agricultural (AG, RA...) mails only as an infill lot of 1 acre or less; mixed use / planned districts / unreadable codes are held
+        if(k==='residential'||(k==='ag'&&x.acres!=null&&x.acres!==''&&+x.acres<=1))ok.add(x.id);else if(k==='ag')st.agLarge=(st.agLarge||0)+1;if(k!=='residential'){const r=z[cls.indexOf(k)]||z[0];out.set(x.id,{cls:k,zone:r.zone,layer:r.layer})}}}
       done++;if(prog&&done%25===0)prog(done,items.length)}}));return out}
   return {check,classify,zoneAt,layers,counties:Object.keys(ROOTS)};
 })();
