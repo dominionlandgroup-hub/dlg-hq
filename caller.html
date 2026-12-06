@@ -216,7 +216,7 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
    <li>Sign in here with your own login. Never use anyone else's.</li>
    <li>Open Quo on your line ${window.LINE||'(704) 275-5457'} and check that it shows your name, ${me}.</li>
    <li>Use the <b>Quo desktop app</b> (not the website) and make it your default calling app, so the green <b>Call</b> buttons open Quo with the number filled in. Windows: Settings → search "default apps" → "Choose default apps by protocol" → set <b>TEL</b> to Quo, then restart your browser. Mac: open FaceTime → Settings → "Default for calls" → Quo.</li>
-   <li>Read the SOP, Seller FAQ and Pay tabs.</li>
+   <li>Read the SOP, Seller FAQ, Builders and Pay tabs.</li>
    <li>Say the opening line out loud 3 times before your first call.</li>
    <li>Call from the top of your list down. Log every call before you open the next lead.</li>
    <li>Some owners have more than one lot. Their notes say <b>SAME OWNER - OTHER LOTS</b>. Ask about every lot on the same call: "I see your family also has the lot on ___. Would you look at an offer on that one too?" Log the call once, on the lead you opened.</li>
@@ -303,6 +303,25 @@ Problems or questions:</pre>
    <li>Every call gets a note before you move on.</li></ul>`],
  ['faq','Seller FAQ',`<p>Say these the same way every time. If a question isn't here, say "That's a great question for Damien, he'll cover it on your call," and write it in your note. The same answers are under the opening line on every lead.</p>
   <table><tr><th>They ask</th><th>You say</th></tr>${FAQ.map(([q,a])=>`<tr><td>${esc(q)}</td><td>${esc(a)}</td></tr>`).join('')}</table>`],
+['builders','Builders',`
+  <p>Switch the top of the screen to <b>Builders</b> to call builders instead of sellers. Call builders <b>11am-5pm Eastern</b>, from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
+  <h3>The goal</h3><p>One thing: <b>are they buying lots?</b> If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot. Damien does that.</p>
+  <h3>The call</h3><ol>
+   <li>Ask for the owner first: "Is this the owner of [company]?"</li>
+   <li>Read the opening line on the screen, then <b>stop and listen</b>.</li>
+   <li><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Press the green <b>Fill out the buy box with them now</b> button and fill it out together: ask each question and type their answers. Then pick <b>Filled out the buy box with them</b>.</li>
+   <li><b>Busy:</b> press <b>Start texts</b> on their mobile number (4 texts with their buy box link over 2 weeks; they stop when the builder replies or fills it out). Pick <b>Sent buy box link</b>.</li>
+   <li><b>Not buying lots:</b> ask "Do you know any other builders who are buying lots?" and "Would it be okay if I checked back in a few months?" Write any names in <b>Other builders they mentioned</b> (Damien gets a task), then pick <b>Not buying now</b> (comes back in 6 months).</li>
+   <li><b>Has a lot need right now or wants to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</li>
+   <li><b>No answer:</b> leave the short voicemail on the screen, press <b>Start texts</b> if it's a mobile, pick <b>Left voicemail</b>.</li>
+   <li><b>"Don't call again":</b> say "I understand, we won't call again" and pick <b>Do not call</b>.</li></ol>
+  <h3>What to pick</h3><table><tr><th>Outcome</th><th>What happens</th></tr>${Object.values(BOUTCOMES).map(([t,d])=>`<tr><td>${esc(t)}</td><td>${esc(d)}</td></tr>`).join('')}</table>
+  <h3>Builders with no number (Needs lookup)</h3><p>In Builders mode, press <b>🔎 Needs lookup</b> at the top of the list. Do these when your call list is done or builders aren't picking up. Spend 10 minutes max on each, then move on.</p><ol>
+   <li>Open the Secretary of State business search: <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">North Carolina</a> or <a href="https://businessfilings.sc.gov/BusinessFiling/Entity/Search" target="_blank" rel="noopener">South Carolina</a> (the lookup screen opens the right one for you). Search the company name. Search by hand only, one at a time.</li>
+   <li>Open the matching company. Write down the Manager / Member (the owner). Skip a law firm or filing service listed as registered agent.</li>
+   <li>Search the owner's name and city on <a href="https://www.truepeoplesearch.com" target="_blank" rel="noopener">TruePeopleSearch</a> or <a href="https://www.fastpeoplesearch.com" target="_blank" rel="noopener">FastPeopleSearch</a>.</li>
+   <li>Pick the person whose age and address fit. Copy the wireless numbers first.</li>
+   <li>Type the owner's name and numbers (one per line, mobile or landline) and press <b>Save numbers - move to my call list</b>. If you can't find one, press <b>Couldn't find a number</b>.</li></ol>`],
  ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held and a bonus of $250 to $2,000 for every deal that closes from an appointment you set. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
    <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
@@ -420,7 +439,8 @@ async function loadBQueue(){try{BQ=await rpc('caller_builder_queue',{tok:TOK})||
     <div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes this year`:''}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(BLBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No builders to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openBuilder(+b.dataset.id));
   let LK=[];try{LK=await rpc('caller_builder_lookups',{tok:TOK})||[]}catch(e){}window.BLK=LK;
-  if(LK.length){$('queue').insertAdjacentHTML('beforeend',`<h3>Needs lookup (${LK.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">No number yet. Do these after 5pm: Secretary of State, then people search.</p>`+LK.map(x=>`<button type="button" class="q lk${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes`:''}</div></button>`).join(''));
+  if(LK.length){$('queue').insertAdjacentHTML('afterbegin',`<button type="button" class="btn ghost wide" id="lkJump" style="margin:8px 0 4px">🔎 Needs lookup: ${LK.length} builders with no number (Secretary of State)</button>`);$('lkJump').onclick=()=>{const h=$('lkHead');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})};
+    $('queue').insertAdjacentHTML('beforeend',`<h3 id="lkHead">Needs lookup (${LK.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">No number yet. Do these when your call list is done or builders aren't picking up: Secretary of State, then people search.</p>`+LK.map(x=>`<button type="button" class="q lk${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes`:''}</div></button>`).join(''));
     $('queue').querySelectorAll('.q.lk').forEach(b=>b.onclick=()=>openLookup(+b.dataset.id))}
   if(!PREVIEW)try{const st=await rpc('caller_builder_stats',{tok:TOK});$('qHead').insertAdjacentHTML('afterend','');$('qHead').title='';$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.filled||0} buy boxes`}catch(e){}}
 function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');const part=i<0?'':n.slice(i).split(/-{5,}\s*CALLER NOTES/)[0].replace(/^SKIP TRACE[^\n]*\n/,'');
@@ -433,7 +453,7 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
   BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=builderPhones(B),act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.(?:\s*\w[\w ]*: \d+ new homes[^.]*\.)*)/)||[])[1]||'',mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'';
   const hr=+new Intl.DateTimeFormat('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}).format(new Date());
-  $('main').innerHTML=`<div class="rules"><b>Builder calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. The goal is one thing: are they buying lots? If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot - Damien does that.${hr>=17||hr<9?' <b style="color:#b42318">It is after hours for builders (9am-5pm Eastern). Expect voicemails.</b>':''}</div>
+  $('main').innerHTML=`<div class="rules"><b>Builder calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. The goal is one thing: are they buying lots? If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot - Damien does that.${hr>=17||hr<11?' <b style="color:#b42318">Builder calls are 11am-5pm Eastern. Outside those hours, expect voicemails - do your Secretary of State lookups instead.</b>':''}</div>
    <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">ask for the owner first: "Is this the owner of ${esc(coName(B.name))}?"</span></div>
      <p class="line" id="bLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
      <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Open their buy box (button below) and fill it out with them. If they're busy, press <b>Start texts</b> on their mobile number and pick <b>Sent buy box link</b>.</p>
