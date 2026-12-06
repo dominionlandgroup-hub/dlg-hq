@@ -14,6 +14,7 @@
   const UNVERIFIED = /parcel not found|no parcel map/i;
   const Q = { on: false, workers: 0, done: 0, pass: 0, fail: 0, err: 0, added: 0, started: 0, last: '', errs: [] };
   window._Q = Q;
+  const n = v => Number(v || 0).toLocaleString('en-US');
   const today = () => new Date().toLocaleDateString('en-CA');
   const tc = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).trim();
   const sleep = ms => new Promise(z => setTimeout(z, ms));
@@ -102,10 +103,10 @@
 
   async function heartbeat() { if (!Q.on) return; try { const r = await sb.rpc('checker_stats'); Q.stats = r.data; await sb.from('hub_targets').upsert({ key: 'checker_status', data: { at: new Date().toISOString(), runner: 'List Checker queue', left: r.data && (r.data.todo + r.data.working), done_this_run: Q.done, pass: Q.pass, fail: Q.fail, errors: Q.err, added: Q.added } }, { onConflict: 'key' }); } catch (e) { } draw(); }
 
-  window.qStart = async function () { if (Q.on) return; Q.on = true; Q.started = Date.now(); draw();
+  window.qStart = async function () { if (Q.on) return; const want = +(($('qWorkers') || {}).value || 8); Q.on = true; Q.started = Date.now(); draw();
     try { await loadRC(); await loadPoints(); await loadCampaigns(); } catch (e) { Q.on = false; Q.last = e.message; return draw(); }
-    const n = Math.max(1, Math.min(8, +(($('qWorkers') || {}).value || 5)));
-    for (let i = 0; i < n; i++) worker(i);
+    const k = Math.max(1, Math.min(10, want));
+    for (let i = 0; i < k; i++) worker(i);
     Q.hb = setInterval(heartbeat, 60000); heartbeat(); window.onbeforeunload = () => Q.on ? 'The lot checker is running. Leave anyway?' : undefined; };
   window.qStop = function () { Q.on = false; clearInterval(Q.hb); window.onbeforeunload = null; Q.last = 'Stopping after the lots in hand…'; draw(); };
   window.qRetryErrors = async function () { const { error } = await sb.from('checker_queue').update({ status: 'todo', tries: 0 }).eq('status', 'error'); toast(error ? error.message : 'Errored lots are back in the queue'); heartbeat(); };
@@ -117,7 +118,7 @@
         <div><b style="font-size:20px">${n(s.pass_today || 0)}</b><div class="small muted">passed today</div></div><div><b style="font-size:20px">${n(s.fail_today || 0)}</b><div class="small muted">failed today</div></div>
         <div><b style="font-size:20px">${n(s.error || 0)}</b><div class="small muted">check errors</div></div></div>
       ${Q.on ? `<div class="small" style="color:#1a7f37;font-weight:700;margin-bottom:8px">RUNNING · ${Q.workers} workers · ${n(Q.done)} checked this run${rate ? ` · ~${n(rate)} an hour` : ''} · ${n(Q.added)} new lots added · keep this tab open</div>` : ''}
-      ${Q.on ? `<button class="btn" onclick="qStop()">Stop</button>` : `<button class="btn" onclick="qStart()">Start</button> <label class="small">Workers <select id="qWorkers">${[3, 4, 5, 6, 8].map(x => `<option${x === 5 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`}
+      ${Q.on ? `<button class="btn" onclick="qStop()">Stop</button>` : `<button class="btn" onclick="qStart()">Start</button> <label class="small">Workers <select id="qWorkers">${[3, 5, 8, 10].map(x => `<option${x === 8 ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`}
       ${s.error ? ` <button class="btn ghost sm" onclick="qRetryErrors()">Retry ${n(s.error)} errors</button>` : ''}
       ${Q.last ? `<div class="small muted" style="margin-top:8px">${esc(Q.last)}</div>` : ''}${Q.errs.length ? `<div class="small muted" style="margin-top:6px">Last errors: ${Q.errs.map(esc).join(' · ')}</div>` : ''}`; }
 
