@@ -22,7 +22,7 @@ LB.RULES = {
   countyCapPct: 0.30,     // no county gets more than 30% of a list
   churchShare: 0.10,      // church-owned lots: Mecklenburg only, at most 10% of a list
   marketShare: 0,         // water & sewer share turned off (Damien, Oct 17)
-  maxSlopePct: 10,       // average ground slope across the lot (NC 3-ft LiDAR); infill builders grade to ~2%
+  maxSlopePct: 15,       // average ground slope across the lot (NC 3-ft LiDAR). Dec 5 2026 (Damien): cut over 15%, 10-15% stays in as moderate slope
   minLandValue: 15000,
   // water & sewer markets (Damien, Oct 2026): pulled every week; only lots inside a public sewer area are mailed here
   sewerMarkets: [], // turned off (Damien, Oct 17). Previous list kept below for reference:
