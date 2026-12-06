@@ -6,7 +6,7 @@
 // Only counties whose public map service has deed dates are listed. Checked Dec 6, 2026:
 //   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
 //   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
-//   No deed dates online: Catawba, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+//   No deed dates online: Catawba, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
 // DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
@@ -26,6 +26,10 @@ window.DC=(function(){
   const caldwellDate=a=>{const s=String(a.LegalDesc||'');let y=(s.match(/\bYR\s+(\d{2,4})\b/)||[])[1];const bk=+((s.match(/\bBK\s+(\d+)/)||s.match(/^(\d{3,4})\//)||[])[1]||a.DeedBook||0);
     if(y){y=+y;if(y<100)y=y<=30?2000+y:1900+y;if(y===2021&&bk>=2042)return Date.UTC(2021,11,6);return Date.UTC(y,0,1)}
     if(!bk)return null;return bk>=2040?Date.UTC(2021,11,6):Date.UTC(2019,0,1)};
+  // Some county servers only answer their own website (no CORS): those go through DLG HQ's county-proxy edge function.
+  const PROXY=/^https:\/\/(gis\.burkenc\.org)\//;
+  const post=async(url,params)=>{if(PROXY.test(url)){const {data,error}=await sb.functions.invoke('county-proxy',{body:{url,params}});if(error)throw error;return typeof data==='string'?JSON.parse(data):data}
+    return (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams(params)})).json()};
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
   const C={
     buncombe:[['https://gis.buncombecounty.org/arcgis/rest/services/bcmap_pd2/MapServer/0/query','pinnum',a=>{const d=digits(a);return d.length===15?d:(d.length===10?d+'00000':null)},'pinnum,owner,DeedDate',a=>ymd(a.DeedDate),a=>a.owner,100]],
@@ -65,6 +69,8 @@ window.DC=(function(){
     davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','parno',a=>{const d=digits(a);return d.length===12?d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)+'-'+d.slice(8):null},'parno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,50,"cntyname='Davidson'"],
               ['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>String(a||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase()||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
     caldwell:[['https://gis.caldwellcountync.org/arcgis/rest/services/Public_Access/MapServer/45/query','NCPIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'NCPIN,LegalDesc,DeedBook,AcctName1',caldwellDate,a=>a.AcctName1,200]],
+    // Burke (Dec 6, 2026): county parcel layer has DEED_DATE (current to Dec 2026); a few dates are typos far in the future - ignored
+    burke:[['https://gis.burkenc.org/arcgis/rest/services/Parcels_VIEWER_MapImage_v3/MapServer/1/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,PROPERTY_OWNER,DEED_DATE',a=>a.DEED_DATE&&a.DEED_DATE<Date.UTC(2027,6,1)?a.DEED_DATE:null,a=>a.PROPERTY_OWNER,100]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
@@ -74,7 +80,7 @@ window.DC=(function(){
   const sameOwner=(a,b)=>{const A=toks(a),B=new Set(toks(b));if(!A.length||!B.size)return null;return A.some(w=>B.has(w))};
   async function lookup(cfg,apns){const [url,kf,toKey,of,dateFn,ownerFn,bs,extra]=cfg;const res=new Map();const items=apns.map(a=>[a,toKey(a)]).filter(x=>x[1]);
     for(let i=0;i<items.length;i+=bs){const part=items.slice(i,i+bs);let j=null;
-      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams({where:(extra?extra+' AND ':'')+`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
+      for(let t=0;t<3&&!j;t++){try{j=await post(url,{where:(extra?extra+' AND ':'')+`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'});if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
       if(!j)throw new Error('the county records service did not answer');
       const m=new Map();(j.features||[]).forEach(f=>{const a=f.attributes,k=String(a[kf]),d=dateFn(a),p=m.get(k);if(!p||(d||0)>(p.d||0))m.set(k,{d,o:ownerFn?ownerFn(a):null})});
       part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
