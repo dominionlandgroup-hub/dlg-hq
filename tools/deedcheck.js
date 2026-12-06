@@ -6,7 +6,7 @@
 // Only counties whose public map service has deed dates are listed. Checked Dec 6, 2026:
 //   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
 //   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
-//   No deed dates online: Catawba, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+//   No deed dates online: Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
 // DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
@@ -30,6 +30,21 @@ window.DC=(function(){
   const PROXY=/^https:\/\/(gis\.burkenc\.org|gis\.gastoncountync\.gov)\//;
   const post=async(url,params)=>{if(PROXY.test(url)){const {data,error}=await sb.functions.invoke('county-proxy',{body:{url,params}});if(error)throw error;return typeof data==='string'?JSON.parse(data):data}
     return (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams(params)})).json()};
+  // Catawba (Dec 6, 2026): the county's map has no deed dates, and its tax office sales search (taxbill.catawbacountync.gov)
+  // only works inside its own website. Claude pulls every Catawba sale since Dec 2021 from that search ($0 family deeds and
+  // unqualified sales included) and saves it to DLG HQ storage (deal-files/county-data/catawba_sales_YYYY-MM-DD.json, newest file wins: PIN -> latest
+  // sale month; storage doesn't allow overwriting, so each refresh is a new dated file). A sale month counts as its last day. A parcel with no sale on the list, and that exists on the county parcel map,
+  // has had no sale since Dec 2021. No owner names in this list. The list must be refreshed: older than 45 days = not used
+  // (Catawba lots are then held, not mailed).
+  let catawbaList=null;
+  const catawba=async apns=>{const res=new Map();
+    if(!catawbaList)catawbaList=(async()=>{const l=await sb.storage.from('deal-files').list('county-data',{limit:1000});if(l.error)throw l.error;const f=(l.data||[]).map(x=>x.name).filter(n=>/^catawba_sales_\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().pop();if(!f)return {};const r=await sb.storage.from('deal-files').download('county-data/'+f);if(r.error)throw r.error;return JSON.parse(await r.data.text())})();
+    let L;try{L=await catawbaList}catch(e){catawbaList=null;throw e}
+    if(!L.asof||!L.pins||Date.now()-Date.parse(L.asof)>45*864e5)return res;
+    const ask=[];for(const a of apns){const k=digits(a).slice(0,12);if(k.length!==12)continue;const ym=L.pins[k];if(ym)res.set(a,{d:Date.UTC(Math.floor(ym/100),ym%100,0),o:null});else ask.push([a,k])}
+    for(let i=0;i<ask.length;i+=200){const part=ask.slice(i,i+200);const j=await post('https://arcgis2.catawbacountync.gov/arcgis/rest/services/catawba/Basemap/MapServer/2/query',{where:`PIN IN (${part.map(x=>`'${x[1]}'`).join(',')})`,outFields:'PIN',returnGeometry:false,f:'json'});if(j.error)throw new Error(j.error.message);
+      const ex=new Set((j.features||[]).map(f=>String(f.attributes.PIN)));part.forEach(([a,k])=>{if(ex.has(k))res.set(a,{d:Date.UTC(2021,10,30),o:null})})}
+    return res};
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
   const C={
     buncombe:[['https://gis.buncombecounty.org/arcgis/rest/services/bcmap_pd2/MapServer/0/query','pinnum',a=>{const d=digits(a);return d.length===15?d:(d.length===10?d+'00000':null)},'pinnum,owner,DeedDate',a=>ymd(a.DeedDate),a=>a.owner,100]],
@@ -71,6 +86,7 @@ window.DC=(function(){
     caldwell:[['https://gis.caldwellcountync.org/arcgis/rest/services/Public_Access/MapServer/45/query','NCPIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'NCPIN,LegalDesc,DeedBook,AcctName1',caldwellDate,a=>a.AcctName1,200]],
     // Burke (Dec 6, 2026): county parcel layer has DEED_DATE (current to Dec 2026); a few dates are typos far in the future - ignored
     burke:[['https://gis.burkenc.org/arcgis/rest/services/Parcels_VIEWER_MapImage_v3/MapServer/1/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,PROPERTY_OWNER,DEED_DATE',a=>a.DEED_DATE&&a.DEED_DATE<Date.UTC(2027,6,1)?a.DEED_DATE:null,a=>a.PROPERTY_OWNER,100]],
+    catawba:[catawba],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
@@ -91,7 +107,7 @@ window.DC=(function(){
     const t=new Date((mailDate||new Date().toISOString().slice(0,10))+'T12:00:00');const cut=Date.UTC(t.getUTCFullYear()-5,t.getUTCMonth(),t.getUTCDate());
     const by={};items.forEach(x=>{const c=cn(x.county);(by[c]=by[c]||[]).push(x)});let done=0;
     for(const [c,list] of Object.entries(by)){const cfgs=C[c];if(!cfgs){st.noRecords+=list.length;done+=list.length;continue}
-      const found=new Map();try{for(const cfg of cfgs){const rem=[...new Set(list.filter(x=>!found.has(String(x.apn||'').trim())).map(x=>String(x.apn||'').trim()).filter(Boolean))];if(!rem.length)break;(await lookup(cfg,rem)).forEach((v,a)=>found.set(a,v))}}
+      const found=new Map();try{for(const cfg of cfgs){const rem=[...new Set(list.filter(x=>!found.has(String(x.apn||'').trim())).map(x=>String(x.apn||'').trim()).filter(Boolean))];if(!rem.length)break;(await (typeof cfg==='function'?cfg(rem):lookup(cfg,rem))).forEach((v,a)=>found.set(a,v))}}
       catch(e){st.failedCounties.push(c);st.noRecords+=list.length;done+=list.length;continue}
       for(const x of list){const f=found.get(String(x.apn||'').trim());if(!f){if(c==='mecklenburg'&&/^\d{8}[A-Z]?$/.test(String(x.apn||'').trim().toUpperCase().padStart(8,'0'))){st.checked++;ok.add(x.id)}else st.notFound++;continue}st.checked++;const date=new Date(f.d).toISOString().slice(0,10);const so=f.o?sameOwner(x.owner,f.o):null;
         if(opt.ownerOnly){if(so===false&&f.d<=t.getTime()){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`sold ${date}: the county shows ${f.o}, the letter is to ${x.owner}`})}}
