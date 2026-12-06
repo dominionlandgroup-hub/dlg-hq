@@ -16,7 +16,7 @@
     const since = weeks[0];
     const [camps, msgs, leads, tx, deals, splits, props, bcalls, ccalls] = await Promise.all([
       all(() => sb.from('campaigns').select('id,name,template,channel,records,drop_date,cost').gte('drop_date', since)),
-      all(() => sb.from('messages').select('channel,direction,duration_s,inbox,created_at').gte('created_at', since).or('channel.eq.call,and(direction.eq.in,inbox.eq.seller)')),
+      all(() => sb.from('messages').select('channel,direction,duration_s,inbox,created_at,our_number').gte('created_at', since).or('channel.eq.call,and(direction.eq.in,inbox.eq.seller)')),
       all(() => sb.from('leads').select('status,created_at').gte('created_at', since).neq('status', 'record')),
       all(() => sb.from('transactions').select('kind,price,costs,tx_date,deal_id')),
       all(() => sb.from('deals').select('id,rs_sent_at,rs_signed_at,board').or(`rs_sent_at.gte.${since},rs_signed_at.gte.${since}`)),
@@ -30,6 +30,7 @@
     const add = (k, d, v = 1) => { if (!d) return; const w = weekStart(d); if (w in R[k]) R[k][w] += v; };
     for (const c of camps) if (c.channel === 'mail') { add('mail', c.drop_date + 'T12:00:00', c.records || 0); add('mailCost', c.drop_date + 'T12:00:00', Number(c.cost) || 0); }
     for (const m of msgs) {
+      if (m.channel === 'call' && String(m.our_number || '').replace(/\D/g, '').slice(-10) === '7042755457') continue; // the caller's line lives on the Callers page (Damien, Dec 5, 2026)
       if (m.channel === 'call') { add('calls', m.created_at); if ((m.duration_s || 0) >= 60) add('convos', m.created_at); }
       else if (m.direction === 'in' && m.inbox === 'seller') add('replies', m.created_at);
     }
@@ -58,7 +59,6 @@
       ['Calls', 'calls'], ['Real conversations (1 min+)', 'convos'], ['Seller texts / emails in', 'replies'],
       ['New seller leads', 'leads'], ['Offers sent (contract sent)', 'offers'], ['Contracts signed', 'contracts'],
       ['Closings', 'closings'], ['Profit closed', 'profit', money],
-      ['Caller: seller calls', 'cSeller'], ['Caller: appointments set', 'cAppt'], ['Caller: builder calls', 'cBuilder'], ['Caller: buy boxes filled on the call', 'cBox'],
     ];
     const lbl = w => { const d = new Date(w + 'T12:00:00'); return (d.getMonth() + 1) + '/' + d.getDate(); };
     const cur = weeks[weeks.length - 1], prev = weeks[weeks.length - 2];
