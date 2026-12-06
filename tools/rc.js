@@ -35,7 +35,9 @@ const vars=a=>{a=a.trim();const s=a.replace(/[^0-9A-Za-z.]/g,''),s2=a.replace(/[
  const ire=/^\d{10}$/.test(d)&&d===a.replace(/\D/g,'')&&!/\./.test(a)?d+'.000':'',cab=/^\d{2}-\d{3}-\d{4}\.\d{2}$/.test(a)?a.replace(/^(\d{2}-\d{3})-/,'$1 -'):'';
  // Cabarrus PIN '5622-34-0959' is parno '56223409590000' on NC OneMap
  const pin14=/^\d{4}-\d{2}-\d{4}$/.test(a)?d+'0000':'';
- return [...new Set([a,s,s2,d.length>10?d.slice(0,10):'',reid,dbl,ire,cab,pin14])].filter(Boolean)};
+ // Moore (and other counties) list a short account number that the state map stores zero-padded to 8 digits in altparno ('50660' -> '00050660')
+ const pad8=/^\d{4,7}$/.test(a)?d.padStart(8,'0'):'';
+ return [...new Set([a,s,s2,d.length>10?d.slice(0,10):'',reid,dbl,ire,cab,pin14,pad8])].filter(Boolean)};
 const SC_CO=/^(york|chester|lancaster|spartanburg|greenville|anderson|pickens|oconee|union|laurens|newberry|fairfield|kershaw|richland|lexington|charleston|berkeley|dorchester|horry|aiken|sumter|florence)$/i;
 const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const wh=w(a);if(!wh)throw 0;const j=await P(u,{where:wh,outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}catch(e){}}
  if(!g&&!SC_ONLY.test(c||'')&&!sc){const vs=vars(a).map(v=>`'${esc(v)}'`).join(',');const j=await P(ST,{where:`cntyname='${c}' AND (parno IN (${vs}) OR altparno IN (${vs}))`,outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}
@@ -88,6 +90,14 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
   if((tj.features||[]).length){const s2=await P('https://gis11.services.ncdot.gov/arcgis/rest/services/NCDOT_RoadNC/RoadNC_CenterlinesGray/MapServer/4/query',{...eg,where:"RouteClass='5'",outFields:'RouteClass'});lines=lines.concat((s2.features||[]).flatMap(f=>(f.geometry.paths||[]).map(p=>p.map(pj.f))));fr=frontage(rm,lines);out.town=tj.features[0].attributes.NAME}}
  out.frontFt=Math.round(fr*3.28);
  if(fr<15&&/^brunswick$/i.test(c||'')&&!sc){out.privateRoad=await brunsPrivate(a)} // Rivers Edge, Ocean Ridge Plantation, SeaScape, SeaWatch: private roads OK
+ // Damien (Dec 6, 2026): Len LaRussell buys in Shallotte / Ocean Isle Beach, where many subdivisions (Ocean Isle Palms etc.) have private roads.
+ // There a private road counts as access (Census TIGER private road S1740 or any local road), so those lots aren't thrown out.
+ if(fr<15&&!out.privateRoad&&/^brunswick$/i.test(c||'')&&!sc){const ctr=grid(rings,1)[0];const LEN=[[33.9732,-78.3858,3.5],[33.8943,-78.4267,2.5]];
+  const mi=(la,ln,a2,b2)=>{const t=Math.PI/180,x=Math.sin((a2-la)*t/2)**2+Math.cos(la*t)*Math.cos(a2*t)*Math.sin((b2-ln)*t/2)**2;return 7917.6*Math.asin(Math.sqrt(x))};
+  if(LEN.some(([la,ln,r])=>mi(ctr[1],ctr[0],la,ln)<=r)){const T='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/';
+   const js=await Promise.all([2,6,8].map(l=>P(T+l+'/query',{...eg,where:"MTFCC IN ('S1100','S1200','S1400','S1640','S1740')",outFields:'MTFCC'})));
+   const pl=js.flatMap(j=>(j.features||[]).flatMap(f=>(f.geometry.paths||[]).map(p=>p.map(pj.f))));const pf=frontage(rm,pl);
+   if(pf>=15){out.privateRoad='private road (Shallotte / Ocean Isle Beach)';out.frontFt=Math.round(pf*3.28)}}}
  if(!out.privateRoad){if(fr<=0.5)return {...out,fail:'hold: no public road frontage'};
   if(fr<15)return {...out,fail:'hold: under 50 ft on a public road'}}
  // flood + slope

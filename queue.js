@@ -18,7 +18,7 @@
   const today = () => new Date().toLocaleDateString('en-CA');
   const tc = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).trim();
   const sleep = ms => new Promise(z => setTimeout(z, ms));
-  const loadRC = () => window.RC ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/rc.js?v=10'; s.onload = ok; s.onerror = () => no(new Error('tools/rc.js did not load')); document.head.appendChild(s); });
+  const loadRC = () => window.RC ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/rc.js?v=11'; s.onload = ok; s.onerror = () => no(new Error('tools/rc.js did not load')); document.head.appendChild(s); });
 
   // ---- distance to the nearest recent lot sale / new build (hub_targets activity_points_v1) ----
   let G = null; const C = 0.05;
@@ -26,6 +26,12 @@
   const hv = (a, b, c, d) => { const t = Math.PI / 180, x = Math.sin((c - a) * t / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin((d - b) * t / 2) ** 2; return 7917.6 * Math.asin(Math.sqrt(x)); };
   const nearest = (la, ln) => { let best = 99; const i = Math.floor(la / C), j = Math.floor(ln / C); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) (G.get((i + a) + ',' + (j + b)) || []).forEach(p => { const d = hv(la, ln, p[0], p[1]); if (d < best) best = d; }); return best <= 3 ? +best.toFixed(2) : null; };
 
+  // Damien (Dec 6, 2026): never mail a lot that a builder or one of his own buyers owns
+  const BUILDER = /\b(HOMES?|BUILDERS?|BUILDING|CONSTRUCTION|CONTRACTORS?|DEVELOPMENT|DEVELOPERS?|COMMUNITIES|RESIDENTIAL|CUSTOM HOMES?)\b/i;
+  let buyerNames = null;
+  const normCo = s => String(s || '').toUpperCase().replace(/[.,'&]/g, ' ').replace(/\b(LLC|L L C|INC|CORP|CO|COMPANY|LP|LTD|THE|OF|NC|SC)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  async function loadBuyers() { if (buyerNames) return; buyerNames = new Set(); for (let o = 0; ; o += 1000) { const { data } = await sb.from('buyers').select('company,name').range(o, o + 999); (data || []).forEach(b => [b.company, b.name].forEach(x => { const k = normCo(x); if (k.length >= 6) buyerNames.add(k); })); if (!data || data.length < 1000) break; } }
+  const builderOwner = own => { const s = String(own || ''); if (BUILDER.test(s)) return 'owner is a builder'; const k = normCo(s); return k && buyerNames && buyerNames.has(k) ? 'owner is one of your buyers' : ''; };
   let holdIds = null, noStreetId = null;
   async function loadCampaigns() { if (holdIds) return; const { data } = await sb.from('campaigns').select('id,name').ilike('name', HOLD_PREFIX + '%'); holdIds = (data || []).map(c => c.id); const ns = (data || []).find(c => c.name.startsWith(NOSTREET_HOLD)); noStreetId = ns ? ns.id : null; }
 
@@ -45,7 +51,8 @@
     if (o.pass) {
       const inPoolOrHold = (cr || []).some(x => x.campaign_id === POOL || holdIds.includes(x.campaign_id));
       const lead = (cr || []).find(x => x.lead_id);
-      if (!inPoolOrHold && lead) { await sb.from('campaign_records').insert({ campaign_id: POOL, lead_id: lead.lead_id, property_id: p.id, touch: (cr || []).length + 1 }); o.pooled = true; }
+      const bo = builderOwner(owner); if (bo) o.note = bo + ' - not added to the pool';
+      else if (!inPoolOrHold && lead) { await sb.from('campaign_records').insert({ campaign_id: POOL, lead_id: lead.lead_id, property_id: p.id, touch: (cr || []).length + 1 }); o.pooled = true; }
     } else if (!UNVERIFIED.test(o.fail || '') && p.apn) {
       const { data: s } = await sb.from('suppression').select('id').eq('apn', p.apn).limit(1);
       if (!(s || []).length) await sb.from('suppression').insert({ apn: p.apn, reason: 'Lot checker ' + today() + ': ' + o.fail });
@@ -64,6 +71,7 @@
     const a = it.payload || {}; const county = it.county || a.cntyname, apn = it.apn || a.parno, state = it.state || a.state || 'NC';
     const o = await checkWithRetry({ id: 'q' + it.id, properties: { county, apn, state }, owner: it.owner || a.ownname || '' });
     if (o.error || !o.pass) return o;
+    const bo = builderOwner(a.ownname || it.owner); if (bo) return { ...o, note: bo + ' - not added' };
     // already in DLG HQ? (same county and parcel, any format)
     const vs = [...new Set([apn, a.altparno, String(apn || '').replace(/\D/g, '')].filter(Boolean))];
     const { data: dup } = await sb.from('properties').select('id').ilike('county', county).in('apn', vs).limit(1);
@@ -104,7 +112,7 @@
   async function heartbeat() { if (!Q.on) return; try { const r = await sb.rpc('checker_stats'); Q.stats = r.data; await sb.from('hub_targets').upsert({ key: 'checker_status', data: { at: new Date().toISOString(), runner: 'List Checker queue', left: r.data && (r.data.todo + r.data.working), done_this_run: Q.done, pass: Q.pass, fail: Q.fail, errors: Q.err, added: Q.added } }, { onConflict: 'key' }); } catch (e) { } draw(); }
 
   window.qStart = async function () { if (Q.on) return; const want = +(($('qWorkers') || {}).value || 8); Q.on = true; Q.started = Date.now(); draw();
-    try { await loadRC(); await loadPoints(); await loadCampaigns(); } catch (e) { Q.on = false; Q.last = e.message; return draw(); }
+    try { await loadRC(); await loadPoints(); await loadCampaigns(); await loadBuyers(); } catch (e) { Q.on = false; Q.last = e.message; return draw(); }
     const k = Math.max(1, Math.min(10, want));
     for (let i = 0; i < k; i++) worker(i);
     Q.hb = setInterval(heartbeat, 60000); heartbeat(); window.onbeforeunload = () => Q.on ? 'The lot checker is running. Leave anyway?' : undefined; };
