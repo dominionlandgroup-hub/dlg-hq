@@ -6,13 +6,14 @@
 // Only counties whose public map service has deed dates are listed. Checked Dec 6, 2026:
 //   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
 //   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
-//   No deed dates online: Catawba, Caldwell, Randolph, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+//   No deed dates online: Catawba, Caldwell, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
 // DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
   const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);return null};
   const num=v=>typeof v==='number'?v:ymd(v);
   const digits=a=>String(a||'').replace(/\D/g,'');
+  const bookDate=b=>{const A=[[2783,Date.UTC(2021,11,6)],[2992,Date.UTC(2025,11,12)],[3041,Date.UTC(2026,10,17)]];if(!b||isNaN(b))return null;if(b<2783)return Date.UTC(2021,10,30)-(2783-b)*7*864e5;for(let i=0;i<A.length-1;i++)if(b<=A[i+1][0]){const [b0,d0]=A[i],[b1,d1]=A[i+1];return d0+(b-b0)*(d1-d0)/(b1-b0)}return A[2][1]+(b-3041)*7*864e5};
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
   const C={
     buncombe:[['https://gis.buncombecounty.org/arcgis/rest/services/bcmap_pd2/MapServer/0/query','pinnum',a=>{const d=digits(a);return d.length===15?d:(d.length===10?d+'00000':null)},'pinnum,owner,DeedDate',a=>ymd(a.DeedDate),a=>a.owner,100]],
@@ -33,6 +34,10 @@ window.DC=(function(){
     // Mecklenburg (Dec 6, 2026): Polaris's own sales layers, one per year (2026 Sales = layer 126 ... 2021 Sales = 121), refreshed through Dec 2026.
     // Sale dates only, no owner names, so Mecklenburg gets the 5-year check but not the owner-changed check. Newest year first.
     mecklenburg:[126,125,124,123,122,121].map(id=>['https://polaris2.mecklenburgcountync.gov/server/rest/services/layers/MapServer/'+id+'/query','pid',a=>{const s=String(a||'').trim().toUpperCase();return /^\d{1,8}$/.test(s)?s.padStart(8,'0'):(/^\d{8}[A-Z]?$/.test(s)?s:null)},'pid,dte_dateofsale',a=>a.dte_dateofsale||null,null,100]),
+    // Randolph (Dec 6, 2026): the county map has the deed book/page and today's owner, not the date. Books are numbered in order.
+    // Anchors from the Register of Deeds index: book 2783 = Dec 6, 2021 (book 2782 = Dec 1-2, 2021); Canopy closings: book 2992 = Dec 12, 2025, 3041 = Nov 17, 2026.
+    // Dates between anchors are interpolated (about one book a week), so a Randolph date is close, not exact; the 5-year line itself (book 2783) is exact.
+    randolph:[['https://gis.randolphcountync.gov/arcgis/rest/services/PW/PW_ParcelMap/MapServer/14/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,ACCT_NAME,DEED_BK_PG',a=>bookDate(parseInt(String(a.DEED_BK_PG||'').split('/')[0],10)),a=>a.ACCT_NAME,100]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');

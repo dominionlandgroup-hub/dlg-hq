@@ -1,0 +1,52 @@
+// Zoning check (Dec 6, 2026). Damien: "Looks like I keep mailing commercial sites" - Michael Kocan's 442/444 N State St, Lexington
+// (Week 3) is commercial zoning. Nothing checked zoning: the state map only says "vacant". This asks each county's / town's own
+// zoning map what zone the lot's point sits in.
+//   commercial (business, office, industrial, research, highway business...) = the lot doesn't mail
+//   residential / agricultural = mails
+//   anything else (mixed use, planned districts, codes we can't read) = mails, counted so Damien sees how many
+// Counties are listed by their GIS server; every polygon layer named "...Zoning" on it is used (old years, overlays,
+// rezoning cases and past zoning are skipped). Counties not listed have no zoning map we can reach yet.
+// ZN.check(items[{id,county,lat,lng}], onProgress) -> Map(id -> {cls:'commercial'|'unknown', zone, layer}) plus .stats
+window.ZN=(function(){
+  const ROOTS={
+    mecklenburg:['https://polaris2.mecklenburgcountync.gov/server/rest/services'],
+    pender:['https://gis.pendercountync.gov/arcgis/rest/services'],
+    buncombe:['https://gis.buncombecounty.org/arcgis/rest/services'],
+    onslow:['https://gismaps.onslowcountync.gov/arcgis/rest/services'],
+    iredell:['https://maps.iredellcountync.gov/server/rest/services'],
+    gaston:['https://cogserver.gastonianc.gov/serverweb/rest/services'],
+    union:['https://atlas.unioncountync.gov/server/rest/services'],
+    cabarrus:['https://location.cabarruscounty.us/arcgisservices/rest/services'],
+    moore:['https://gis.moorecountync.gov/server/rest/services'],
+    guilford:['https://gcgis.guilfordcountync.gov/arcgis/rest/services'],
+    brunswick:['https://bcgis.brunswickcountync.gov/arcgis/rest/services']
+  };
+  const SKIP=/past|overlay|annotation|enforcement|jurisdic|test|histor|proposed|definition|label|rezoning|\d{4}|\ball$/i;
+  const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim();
+  const cache={};
+  // one lookup per county, shared by all 8 workers (cache the promise, not the result)
+  function layers(c){return cache[c]||(cache[c]=discover(c))}
+  async function discover(c){
+    try{const k='zn_layers_v1_'+c;const s=sessionStorage.getItem(k);if(s)return JSON.parse(s)}catch(e){}
+    const out=[];const seen=new Set();
+    for(const root of ROOTS[c]||[]){const names=[];const ls=async p=>{try{const j=await (await fetch(root+p+'?f=json')).json();(j.services||[]).forEach(s=>names.push(s.name+'/'+s.type));for(const f of (j.folders||[]))if(!/Utilities|System/.test(f))await ls('/'+f)}catch(e){}};await ls('');
+      const svc=new Set();for(const s of names.filter(n=>/MapServer|FeatureServer/.test(n))){const b=s.replace(/\/(MapServer|FeatureServer)$/,'');if(svc.has(b)||/test/i.test(b))continue;svc.add(b);
+        try{const j=await (await fetch(root+'/'+s+'/layers?f=json')).json();(j.layers||[]).forEach(l=>{if(!/zoning/i.test(l.name)||l.geometryType!=='esriGeometryPolygon'||SKIP.test(l.name))return;const key=l.name.toLowerCase();if(seen.has(key))return;seen.add(key);out.push({url:root+'/'+s+'/'+l.id,name:l.name})})}catch(e){}}}
+    try{sessionStorage.setItem('zn_layers_v1_'+c,JSON.stringify(out))}catch(e){}
+    return out}
+  async function zoneAt(c,lat,lng){const L=await layers(c);const res=await Promise.all(L.map(async x=>{try{const j=await (await fetch(x.url+'/query',{method:'POST',body:new URLSearchParams({geometry:JSON.stringify({x:+lng,y:+lat,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:false,f:'json'})})).json();const f=(j.features||[])[0];if(!f)return null;
+      const pick=Object.entries(f.attributes).filter(([k,v])=>v&&typeof v==='string'&&/zon|district|class|code|desc|des$/i.test(k)&&!/date|petition|ord|case|juris|link|url|page/i.test(k)).map(([k,v])=>v.trim()).filter(Boolean);return pick.length?{layer:x.name,zone:[...new Set(pick)].join(' | ')}:null}catch(e){return null}}));return res.filter(Boolean)}
+  function classify(z){const u=String(z||'').toUpperCase();
+    if(/MANUFACTURED HOME|MOBILE HOME/.test(u))return 'residential';
+    if(/COMMERCIAL|BUSINESS|OFFICE|INDUSTRIAL|MANUFACTURING|HIGHWAY|RESEARCH|EMPLOYMENT/.test(u))return 'commercial';
+    if(/RESIDENTIAL|SINGLE.?FAMILY|AGRICULT|RURAL|NEIGHBORHOOD 1|NEIGHBORHOOD 2/.test(u))return 'residential';
+    const code=u.split('|')[0].trim().replace(/^(CD|CZ|CUD|PD|C-?Z)[-\s]/,'');
+    if(/^(R|N1|N2|RS|RM|RA|RR|RE|RL|RD|RC|RV|RMD|RLD|RSF|SF|SFR|MF|AG|AR|RU|RT|MH|MHP|MHS|PUD|PRD|TND|NR|ER|UR|GR|TR)([-\d\s(]|$)|^A-?\d/.test(code))return 'residential';
+    if(/^(B|C|O|I|M|LI|HI|HB|GB|GBD|NB|NS|CB|OI|OM|HC|CN|CG|CH|CC|CR|CS|BP|IND|IL|IH|GI|LM|HM|OFC|ML|MUDD|IMU|CMU|TOD|UMUD|BD|BG|BN|BH|BC|CBD|GC|NC|SC|LC|VB|EMP|O-I|I-U)[-\d\s(]/.test(code+' ')&&code.length>1)return 'commercial';
+    return 'unknown'}
+  async function check(items,prog){const out=new Map();const st={checked:0,commercial:0,unknown:0,residential:0,noZone:0,noMap:0,noPoint:0};out.stats=st;let i=0,done=0;
+    await Promise.all(Array.from({length:8},async()=>{while(i<items.length){const x=items[i++];const c=cn(x.county);
+      if(!ROOTS[c]){st.noMap++}else if(!x.lat||!x.lng){st.noPoint++}else{const z=await zoneAt(c,x.lat,x.lng);if(!z.length)st.noZone++;else{st.checked++;const cls=z.map(r=>classify(r.zone));const k=cls.includes('commercial')?'commercial':cls.includes('residential')?'residential':'unknown';st[k]++;if(k!=='residential'){const r=z[cls.indexOf(k)]||z[0];out.set(x.id,{cls:k,zone:r.zone,layer:r.layer})}}}
+      done++;if(prog&&done%25===0)prog(done,items.length)}}));return out}
+  return {check,classify,zoneAt,layers,counties:Object.keys(ROOTS)};
+})();
