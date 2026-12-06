@@ -1,0 +1,59 @@
+// Deed check (Dec 6, 2026). Damien: Week 4 went to the mail house with 147 letters to people who had already sold the lot
+// (40 of them to builders and LLCs) and 1,686 to owners who bought within 5 years, because the state map's sale dates were
+// blank or months old. This asks each county's own parcel records, right before a list is built, for:
+//   - the latest deed date: a deed within 5 years of the mail date = the lot doesn't mail (5+ years of ownership rule)
+//   - the owner today: if it doesn't match the name on the letter = the owner changed, the lot doesn't mail
+// Only counties whose public map service has deed dates are listed. Checked Dec 6, 2026:
+//   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
+//   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
+//   No deed dates online: Mecklenburg, Catawba, Caldwell, Randolph, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+// DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
+window.DC=(function(){
+  const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);return null};
+  const num=v=>typeof v==='number'?v:ymd(v);
+  const digits=a=>String(a||'').replace(/\D/g,'');
+  // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
+  const C={
+    buncombe:[['https://gis.buncombecounty.org/arcgis/rest/services/bcmap_pd2/MapServer/0/query','pinnum',a=>{const d=digits(a);return d.length===15?d:(d.length===10?d+'00000':null)},'pinnum,owner,DeedDate',a=>ymd(a.DeedDate),a=>a.owner,100]],
+    cabarrus:[['https://location.cabarruscounty.us/arcgisservices/rest/services/opendata/MapServer/46/query','PIN14',a=>{const d=digits(a);return d.length>=10?d.slice(0,14).padEnd(14,'0'):null},'PIN14,SaleYear,SaleMonth',a=>a.SaleYear?Date.UTC(+a.SaleYear,Math.max(0,(+a.SaleMonth||1)-1),1):null,null,50]],
+    onslow:[['https://gismaps.onslowcountync.gov/arcgis/rest/services/GISWebsite/GISWebsiteLayers/MapServer/7/query','ALTID',a=>String(a).trim()||null,'ALTID,OWNER1,SaleDate2',a=>a.SaleDate2||null,a=>a.OWNER1,100],
+            ['https://gismaps.onslowcountync.gov/arcgis/rest/services/GISWebsite/GISWebsiteLayers/MapServer/7/query','PARID',a=>/^\d{5,7}$/.test(String(a).trim())?String(a).trim().padStart(6,'0'):null,'PARID,OWNER1,SaleDate2',a=>a.SaleDate2||null,a=>a.OWNER1,100]],
+    pender:[['https://gis.pendercountync.gov/arcgis/rest/services/LayersMapIASLink/MapServer/2/query','PIN',a=>String(a).trim()||null,'PIN,NAME,DATE',a=>a.DATE||null,a=>a.NAME,100]],
+    rowan:[['https://gis.rowancountync.gov/arcgis/rest/services/Energov/Energov_main_10_4_s077/MapServer/10/query','PARCEL_ID',a=>String(a).trim()||null,'PARCEL_ID,OWNNAME,DATESOLD,DEEDYEAR',a=>a.DATESOLD||(a.DEEDYEAR?Date.UTC(+a.DEEDYEAR,0,1):null),a=>a.OWNNAME,100]],
+    moore:[['https://gis.moorecountync.gov/server/rest/services/Tax/Tax_Layers/MapServer/0/query','PIN',a=>/^\d{10,}$/.test(digits(a))&&digits(a)===String(a).trim()?String(a).trim():null,'PIN,TRANSDATE',a=>a.TRANSDATE||null,null,100],
+           ['https://gis.moorecountync.gov/server/rest/services/Tax/Tax_Layers/MapServer/0/query','PARID',a=>{const d=digits(a);return /^\d{1,8}$/.test(d)?d.padStart(8,'0'):null},'PARID,TRANSDATE',a=>a.TRANSDATE||null,null,100]],
+    guilford:[['https://gcgis.guilfordcountync.gov/arcgis/rest/services/Appraisal_NBHD/Appraiasal_NBHD/MapServer/12/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,Owner,DEED_DATE',a=>a.DEED_DATE||null,a=>a.Owner,100],
+              ['https://gcgis.guilfordcountync.gov/arcgis/rest/services/Appraisal_NBHD/Appraiasal_NBHD/MapServer/12/query','REID',a=>/^\d{4,8}$/.test(String(a).trim())?String(+a):null,'REID,Owner,DEED_DATE',a=>a.DEED_DATE||null,a=>a.Owner,100]],
+    union:[['https://atlas.unioncountync.gov/server/rest/services/OperationalLayers/MapServer/215/query','PID',a=>String(a).replace(/[-\s]/g,'').toUpperCase()||null,'PID,CURR_NAME1,s1_SALEDATE,s1_SALE_YEAR,s1_SALE_MTH',a=>a.s1_SALEDATE||(a.s1_SALE_YEAR?Date.UTC(+a.s1_SALE_YEAR,Math.max(0,(+a.s1_SALE_MTH||1)-1),1):null),a=>a.CURR_NAME1,20]],
+    iredell:[['https://maps.iredellcountync.gov/server/rest/services/Data/TaxSQL_Parcels/FeatureServer/0/query','PIN',a=>{const s=String(a).replace(/-/g,'').trim();return /^\d{10}(\.\d{3})?$/.test(s)?(s.includes('.')?s:s+'.000'):null},'PIN,Name,DeedDate,Sale_Date',a=>ymd(a.DeedDate)||ymd(a.Sale_Date),a=>a.Name,100]],
+    gaston:[['https://cogserver.gastonianc.gov/serverweb/rest/services/Parcels/GastonCountyParcels/MapServer/0/query','PID',a=>digits(a)||null,'PID,CURR_NAME1,SALEDATE',a=>a.SALEDATE||null,a=>a.CURR_NAME1,20]],
+    brunswick:[['https://bcgis.brunswickcountync.gov/arcgis/rest/services/Layers/TaxParcels/MapServer/0/query','ParcelNumber',a=>String(a).replace(/\s/g,'').toUpperCase()||null,'ParcelNumber,Name1,DeedDate',a=>num(a.DeedDate),a=>a.Name1,50]],
+    duplin:[['https://gis.duplinnc.gov/server/rest/services/TaxMapping/Parcels/MapServer/0/query','PIN',a=>digits(a)||null,'PIN,DeedDate',a=>num(a.DeedDate),null,50]],
+    wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
+  };
+  const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
+  const STOP=/^(THE|OF|AND|ETAL|ET|AL|JR|SR|II|III|IV|LLC|INC|TRUST|TRUSTEE|TRUSTEES|HEIRS|LIVING|REVOCABLE|ESTATE|EST|MR|MRS|MS)$/;
+  const toks=s=>String(s||'').toUpperCase().replace(/[^A-Z ,&;]/g,' ').split(/[ ,&;]+/).filter(w=>w.length>1&&!STOP.test(w));
+  // same owner = the letter's name and the county's owner share at least one name word (lenient on purpose: "SMITH JOHN" vs "John Smith")
+  const sameOwner=(a,b)=>{const A=toks(a),B=new Set(toks(b));if(!A.length||!B.size)return null;return A.some(w=>B.has(w))};
+  async function lookup(cfg,apns){const [url,kf,toKey,of,dateFn,ownerFn,bs]=cfg;const res=new Map();const items=apns.map(a=>[a,toKey(a)]).filter(x=>x[1]);
+    for(let i=0;i<items.length;i+=bs){const part=items.slice(i,i+bs);let j=null;
+      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',body:new URLSearchParams({where:`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
+      if(!j)throw new Error('the county records service did not answer');
+      const m=new Map();(j.features||[]).forEach(f=>{const a=f.attributes,k=String(a[kf]),d=dateFn(a),p=m.get(k);if(!p||(d||0)>(p.d||0))m.set(k,{d,o:ownerFn?ownerFn(a):null})});
+      part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
+    return res}
+  // items: [{id, apn, county, owner}] ; mailDate 'YYYY-MM-DD'
+  async function check(items,mailDate,prog){const out=new Map();const st={checked:0,sold:0,owner:0,notFound:0,noRecords:0,failedCounties:[]};out.stats=st;
+    const t=new Date((mailDate||new Date().toISOString().slice(0,10))+'T12:00:00');const cut=Date.UTC(t.getUTCFullYear()-5,t.getUTCMonth(),t.getUTCDate());
+    const by={};items.forEach(x=>{const c=cn(x.county);(by[c]=by[c]||[]).push(x)});let done=0;
+    for(const [c,list] of Object.entries(by)){const cfgs=C[c];if(!cfgs){st.noRecords+=list.length;done+=list.length;continue}
+      const found=new Map();try{for(const cfg of cfgs){const rem=[...new Set(list.filter(x=>!found.has(String(x.apn||'').trim())).map(x=>String(x.apn||'').trim()).filter(Boolean))];if(!rem.length)break;(await lookup(cfg,rem)).forEach((v,a)=>found.set(a,v))}}
+      catch(e){st.failedCounties.push(c);st.noRecords+=list.length;done+=list.length;continue}
+      for(const x of list){const f=found.get(String(x.apn||'').trim());if(!f){st.notFound++;continue}st.checked++;const date=new Date(f.d).toISOString().slice(0,10);const so=f.o?sameOwner(x.owner,f.o):null;
+        if(f.d>=cut){st.sold++;out.set(x.id,{kind:'sold',date,owner:f.o,why:`county deed ${date} is within 5 years`+(so===false?`; the county now shows ${f.o} as owner`:'')})}
+        else if(so===false){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`owner changed: the county shows ${f.o}, the letter is to ${x.owner}`})}}
+      done+=list.length;if(prog)prog(done,items.length)}
+    return out}
+  return {check,sameOwner,counties:Object.keys(C)};
+})();
