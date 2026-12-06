@@ -17,6 +17,8 @@ window.DC=(function(){
   const bookDateBy=A=>b=>{if(!b||isNaN(b))return null;if(b<A[0][0])return A[0][1]-(A[0][0]-b)*7*864e5;for(let i=0;i<A.length-1;i++)if(b<=A[i+1][0]){const [b0,d0]=A[i],[b1,d1]=A[i+1];return d0+(b-b0)*(d1-d0)/(b1-b0)}const [b0,d0]=A[A.length-2],[b1,d1]=A[A.length-1];return d1+(b-b1)*(d1-d0)/(b1-b0)};
   const bookDate=bookDateBy([[2783,Date.UTC(2021,11,6)],[2992,Date.UTC(2025,11,12)],[3041,Date.UTC(2026,10,17)]]);
   // Cleveland: the county's own sales layers put book 1859 at Dec 2-6, 2021 and book 1902 at Jul 7, 2023
+  // Stanly: parcels carry DateSold, but older/no-sale parcels only have the deed book; book 1767 = early Dec 2021, 1839 = Dec 2023, 1934 = Oct 2026 (from parcels with both)
+  const stanlyBook=bookDateBy([[1767,Date.UTC(2021,11,5)],[1839,Date.UTC(2023,11,5)],[1934,Date.UTC(2026,9,5)]]);
   const clevelandBook=bookDateBy([[1859,Date.UTC(2021,11,2)],[1902,Date.UTC(2023,6,7)]]);
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
   const C={
@@ -44,6 +46,7 @@ window.DC=(function(){
     randolph:[['https://gis.randolphcountync.gov/arcgis/rest/services/PW/PW_ParcelMap/MapServer/14/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,ACCT_NAME,DEED_BK_PG',a=>bookDate(parseInt(String(a.DEED_BK_PG||'').split('/')[0],10)),a=>a.ACCT_NAME,100]],
     // Cleveland (Dec 6, 2026): county parcel layer has today's owner and the deed book (no date); dates from the book (see clevelandBook)
     cleveland:[['https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query','COUNTY_PID',a=>{const d=digits(a);return d||null},'COUNTY_PID,COUNTY_OWNER_1,COUNTY_DEED',a=>clevelandBook(parseInt(String(a.COUNTY_DEED||''),10)),a=>a.COUNTY_OWNER_1,100]],
+    stanly:[['https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/parcel_records_base_2/FeatureServer/3/query','PIN',a=>digits(a)||null,'PIN,Name1,DateSold,DeedBook',a=>a.DateSold||stanlyBook(+a.DeedBook),a=>a.Name1,100]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
