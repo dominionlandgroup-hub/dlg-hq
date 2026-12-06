@@ -14,6 +14,7 @@
   const UNVERIFIED = /parcel not found|no parcel map/i;
   const Q = { on: false, workers: 0, done: 0, pass: 0, fail: 0, err: 0, added: 0, started: 0, last: '', errs: [] };
   window._Q = Q;
+  const n = v => Number(v || 0).toLocaleString('en-US');
   const today = () => new Date().toLocaleDateString('en-CA');
   const tc = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).trim();
   const sleep = ms => new Promise(z => setTimeout(z, ms));
