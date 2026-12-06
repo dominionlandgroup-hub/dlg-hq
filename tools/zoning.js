@@ -44,9 +44,10 @@ window.ZN=(function(){
     if(/^(R|N1|N2|RS|RM|RA|RR|RE|RL|RD|RC|RV|RMD|RLD|RSF|SF|SFR|MF|AG|AR|RU|RT|MH|MHP|MHS|PUD|PRD|TND|NR|ER|UR|GR|TR)([-\d\s(]|$)|^A-?\d/.test(code))return 'residential';
     if(/^(B|C|O|I|M|LI|HI|HB|GB|GBD|NB|NS|CB|OI|OM|HC|CN|CG|CH|CC|CR|CS|BP|IND|IL|IH|GI|LM|HM|OFC|ML|MUDD|IMU|CMU|TOD|UMUD|BD|BG|BN|BH|BC|CBD|GC|NC|SC|LC|VB|EMP|O-I|I-U)[-\d\s(]/.test(code+' ')&&code.length>1)return 'commercial';
     return 'unknown'}
-  async function check(items,prog){const out=new Map();const st={checked:0,commercial:0,unknown:0,residential:0,noZone:0,noMap:0,noPoint:0};out.stats=st;let i=0,done=0;
+  async function check(items,prog){const out=new Map();const st={checked:0,commercial:0,unknown:0,residential:0,noZone:0,noMap:0,noPoint:0};out.stats=st;const ok=new Set();out.verified=ok; // ids whose zone was read and isn't commercial (Dec 6, 2026: only these may mail)
+let i=0,done=0;
     await Promise.all(Array.from({length:8},async()=>{while(i<items.length){const x=items[i++];const c=cn(x.county);
-      if(!ROOTS[c]){st.noMap++}else if(!x.lat||!x.lng){st.noPoint++}else{const z=await zoneAt(c,x.lat,x.lng);if(!z.length)st.noZone++;else{st.checked++;const cls=z.map(r=>classify(r.zone));const k=cls.includes('commercial')?'commercial':cls.includes('residential')?'residential':'unknown';st[k]++;if(k!=='residential'){const r=z[cls.indexOf(k)]||z[0];out.set(x.id,{cls:k,zone:r.zone,layer:r.layer})}}}
+      if(!ROOTS[c]){st.noMap++}else if(!x.lat||!x.lng){st.noPoint++}else{const z=await zoneAt(c,x.lat,x.lng);if(!z.length)st.noZone++;else{st.checked++;const cls=z.map(r=>classify(r.zone));const k=cls.includes('commercial')?'commercial':cls.includes('residential')?'residential':'unknown';st[k]++;if(k!=='commercial')ok.add(x.id);if(k!=='residential'){const r=z[cls.indexOf(k)]||z[0];out.set(x.id,{cls:k,zone:r.zone,layer:r.layer})}}}
       done++;if(prog&&done%25===0)prog(done,items.length)}}));return out}
   return {check,classify,zoneAt,layers,counties:Object.keys(ROOTS)};
 })();
