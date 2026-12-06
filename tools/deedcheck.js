@@ -6,7 +6,7 @@
 // Only counties whose public map service has deed dates are listed. Checked Dec 6, 2026:
 //   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
 //   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
-//   No deed dates online: Mecklenburg, Catawba, Caldwell, Randolph, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+//   No deed dates online: Catawba, Caldwell, Randolph, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
 // DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
@@ -30,6 +30,9 @@ window.DC=(function(){
     gaston:[['https://cogserver.gastonianc.gov/serverweb/rest/services/Parcels/GastonCountyParcels/MapServer/0/query','PID',a=>digits(a)||null,'PID,CURR_NAME1,SALEDATE',a=>a.SALEDATE||null,a=>a.CURR_NAME1,20]],
     brunswick:[['https://bcgis.brunswickcountync.gov/arcgis/rest/services/Layers/TaxParcels/MapServer/0/query','ParcelNumber',a=>String(a).replace(/\s/g,'').toUpperCase()||null,'ParcelNumber,Name1,DeedDate',a=>num(a.DeedDate),a=>a.Name1,50]],
     duplin:[['https://gis.duplinnc.gov/server/rest/services/TaxMapping/Parcels/MapServer/0/query','PIN',a=>digits(a)||null,'PIN,DeedDate',a=>num(a.DeedDate),null,50]],
+    // Mecklenburg (Dec 6, 2026): Polaris's own sales layers, one per year (2026 Sales = layer 126 ... 2021 Sales = 121), refreshed through Dec 2026.
+    // Sale dates only, no owner names, so Mecklenburg gets the 5-year check but not the owner-changed check. Newest year first.
+    mecklenburg:[126,125,124,123,122,121].map(id=>['https://polaris2.mecklenburgcountync.gov/server/rest/services/layers/MapServer/'+id+'/query','pid',a=>{const s=String(a||'').trim().toUpperCase();return /^\d{1,8}$/.test(s)?s.padStart(8,'0'):(/^\d{8}[A-Z]?$/.test(s)?s:null)},'pid,dte_dateofsale',a=>a.dte_dateofsale||null,null,100]),
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');

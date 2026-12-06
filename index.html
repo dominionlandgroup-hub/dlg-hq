@@ -2001,7 +2001,7 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
     const ONLY_POCKET={brunswick:SEA};
     // DEED CHECK (Dec 6, 2026, tools/deedcheck.js): a lot whose county records show a deed within 5 years of the mail date, or an owner
     // who isn't the name on the letter, doesn't mail. Counties with no deed dates online can't be checked (counted in the message).
-    if(!window.DC)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/deedcheck.js?v=2';s.onload=ok;s.onerror=()=>no(new Error('The deed check did not load. Reload and try again.'));document.head.appendChild(s)});
+    if(!window.DC)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/deedcheck.js?v=3';s.onload=ok;s.onerror=()=>no(new Error('The deed check did not load. Reload and try again.'));document.head.appendChild(s)});
     const DEED=new Set();let deedStats=null;{const pl=recs.filter(r=>PASS.has(r.property_id)&&!LISTED.has(r.property_id));const LN=new Map();const ls=[...new Set(pl.map(r=>r.lead_id).filter(Boolean))];
       for(let i=0;i<ls.length;i+=200){const r=await sb.from('leads').select('id,full_name,last_name').in('id',ls.slice(i,i+200));(r.data||[]).forEach(l=>LN.set(l.id,[l.full_name,l.last_name].filter(Boolean).join(' ')))}
       const PA=new Map();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,apn,county').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>PA.set(x.id,x))}
@@ -2113,7 +2113,7 @@ async function _buildMailList(idOrIds,opt={}){
     // A deed within 5 years of the mail date, or an owner who isn't the name on the letter, comes off this list (kept in the campaign).
     // Counties with no deed dates online can't be checked; the count shows below. If a county's service is down the list is blocked.
     // house letters (Dec 6, 2026, Damien): a house can be sold too, so house lists get the owner-changed check (the 5-year rule is for lots only)
-    if(!_noBB){if(!window.DC)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/deedcheck.js?v=2';s.onload=ok;s.onerror=()=>no(new Error('The deed check did not load. Reload and try again.'));document.head.appendChild(s)});
+    if(!_noBB){if(!window.DC)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/deedcheck.js?v=3';s.onload=ok;s.onerror=()=>no(new Error('The deed check did not load. Reload and try again.'));document.head.appendChild(s)});
       const _di=kept0.map(r=>({id:r.id,apn:r.properties?.apn,county:r.properties?.county,owner:[r.leads?.full_name,r.leads?.last_name].filter(Boolean).join(' ')}));
       const _dr=await DC.check(_di,md,(d,t)=>$('m_msg').textContent=`Deed check: asking the county records (${d.toLocaleString()} of ${t.toLocaleString()} lots)…`,{ownerOnly:_houseL});
       if(_dr.stats.failedCounties.length)throw new Error('the deed check could not reach the county records for '+_dr.stats.failedCounties.join(', '));
