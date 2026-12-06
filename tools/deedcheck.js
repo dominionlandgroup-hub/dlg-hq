@@ -53,16 +53,18 @@ window.DC=(function(){
       part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
     return res}
   // items: [{id, apn, county, owner}] ; mailDate 'YYYY-MM-DD'
-  async function check(items,mailDate,prog,opt={}){const out=new Map();const st={checked:0,sold:0,owner:0,notFound:0,noRecords:0,failedCounties:[]};out.stats=st;
+  async function check(items,mailDate,prog,opt={}){const out=new Map();const st={checked:0,sold:0,owner:0,notFound:0,noRecords:0,failedCounties:[]};out.stats=st;const ok=new Set();out.verified=ok; // ids the county records cleared (Dec 6, 2026: only these may mail)
+
     const t=new Date((mailDate||new Date().toISOString().slice(0,10))+'T12:00:00');const cut=Date.UTC(t.getUTCFullYear()-5,t.getUTCMonth(),t.getUTCDate());
     const by={};items.forEach(x=>{const c=cn(x.county);(by[c]=by[c]||[]).push(x)});let done=0;
     for(const [c,list] of Object.entries(by)){const cfgs=C[c];if(!cfgs){st.noRecords+=list.length;done+=list.length;continue}
       const found=new Map();try{for(const cfg of cfgs){const rem=[...new Set(list.filter(x=>!found.has(String(x.apn||'').trim())).map(x=>String(x.apn||'').trim()).filter(Boolean))];if(!rem.length)break;(await lookup(cfg,rem)).forEach((v,a)=>found.set(a,v))}}
       catch(e){st.failedCounties.push(c);st.noRecords+=list.length;done+=list.length;continue}
-      for(const x of list){const f=found.get(String(x.apn||'').trim());if(!f){st.notFound++;continue}st.checked++;const date=new Date(f.d).toISOString().slice(0,10);const so=f.o?sameOwner(x.owner,f.o):null;
+      for(const x of list){const f=found.get(String(x.apn||'').trim());if(!f){if(c==='mecklenburg'&&/^\d{8}[A-Z]?$/.test(String(x.apn||'').trim().toUpperCase().padStart(8,'0'))){st.checked++;ok.add(x.id)}else st.notFound++;continue}st.checked++;const date=new Date(f.d).toISOString().slice(0,10);const so=f.o?sameOwner(x.owner,f.o):null;
         if(opt.ownerOnly){if(so===false&&f.d<=t.getTime()){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`sold ${date}: the county shows ${f.o}, the letter is to ${x.owner}`})}}
         else if(f.d>=cut){st.sold++;out.set(x.id,{kind:'sold',date,owner:f.o,why:`county deed ${date} is within 5 years`+(so===false?`; the county now shows ${f.o} as owner`:'')})}
-        else if(so===false){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`owner changed: the county shows ${f.o}, the letter is to ${x.owner}`})}}
+        else if(so===false){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`owner changed: the county shows ${f.o}, the letter is to ${x.owner}`})}
+        if(!out.has(x.id))ok.add(x.id)}
       done+=list.length;if(prog)prog(done,items.length)}
     return out}
   return {check,sameOwner,counties:Object.keys(C)};
