@@ -1997,8 +1997,10 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
        const parts=[w,...(w.split(/\s+/).length>2?w.split(/\s+/):[])];
        parts.forEach(z=>{const c=toC(z);if(c&&c.length>2&&!MAINC.has(c))NEWC.add(c)})})));}
     const HS_MAX=0.5;let far=0,farLots=0,noBuyer=0,noBuyerLots=0;
-    const PC=new Map();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,county').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>PC.set(x.id,cn(x.county)))}
-    const kind=g=>{const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':cs.some(c=>NEWC.has(c))?'new':'none'};
+    // Brunswick (Damien, Dec 5, 2026): only the Seascape pocket (Seascape at Holden Beach, Supply). Every other Brunswick lot stays in the pool.
+    const PC=new Map(),SEA=new Set();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,county,address,legal,fields').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>{PC.set(x.id,cn(x.county));if(/seascape/i.test([x.address,x.legal,JSON.stringify(x.fields||{})].join(' ')))SEA.add(x.id)})}
+    const ONLY_POCKET={brunswick:SEA};
+    const kind=g=>{if(g.every(r=>{const c=PC.get(r.property_id)||'';return ONLY_POCKET[c]&&!ONLY_POCKET[c].has(r.property_id)}))return 'none';const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':cs.some(c=>NEWC.has(c))?'new':'none'};
     const pick=[];let letters=0,skip=0,skipLots=0,near=0;let notClean=0,notCleanLots=0;for(const g0 of OG){const g=g0.filter(r=>PASS.has(r.property_id));if(!g.length){notClean++;notCleanLots+=g0.length;continue}const k=kind(g);if(k==='none'){noBuyer++;noBuyerLots+=g.length;continue}if(k==='new'&&!(Math.min(...g.map(r=>PT.has(r.property_id)?PT.get(r.property_id):99))<=HS_MAX)){far++;farLots+=g.length;continue}if(g.some(r=>bad.has('l'+r.lead_id)||bad.has('p'+r.property_id))){skip++;skipLots+=g.length;continue}if(letters<WEEK_MAX){pick.push(...g);letters++;if(gmi(g)<=0.5)near++}}
     window._bw={ids,md,name,tpl:$('bw_tpl').value,pick,letters};const leftL=G.size-letters,leftLots=recs.length-pick.length;
     msg(`<b>${letters.toLocaleString()} letters (${pick.length.toLocaleString()} lots)</b> will move to "${esc(name)}", mail date ${fmtDate(md)}.`
