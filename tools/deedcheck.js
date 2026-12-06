@@ -13,7 +13,11 @@ window.DC=(function(){
   const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);return null};
   const num=v=>typeof v==='number'?v:ymd(v);
   const digits=a=>String(a||'').replace(/\D/g,'');
-  const bookDate=b=>{const A=[[2783,Date.UTC(2021,11,6)],[2992,Date.UTC(2025,11,12)],[3041,Date.UTC(2026,10,17)]];if(!b||isNaN(b))return null;if(b<2783)return Date.UTC(2021,10,30)-(2783-b)*7*864e5;for(let i=0;i<A.length-1;i++)if(b<=A[i+1][0]){const [b0,d0]=A[i],[b1,d1]=A[i+1];return d0+(b-b0)*(d1-d0)/(b1-b0)}return A[2][1]+(b-3041)*7*864e5};
+  // deed book -> date by straight lines between known (book, date) points; past the last point, the last stretch's pace continues
+  const bookDateBy=A=>b=>{if(!b||isNaN(b))return null;if(b<A[0][0])return A[0][1]-(A[0][0]-b)*7*864e5;for(let i=0;i<A.length-1;i++)if(b<=A[i+1][0]){const [b0,d0]=A[i],[b1,d1]=A[i+1];return d0+(b-b0)*(d1-d0)/(b1-b0)}const [b0,d0]=A[A.length-2],[b1,d1]=A[A.length-1];return d1+(b-b1)*(d1-d0)/(b1-b0)};
+  const bookDate=bookDateBy([[2783,Date.UTC(2021,11,6)],[2992,Date.UTC(2025,11,12)],[3041,Date.UTC(2026,10,17)]]);
+  // Cleveland: the county's own sales layers put book 1859 at Dec 2-6, 2021 and book 1902 at Jul 7, 2023
+  const clevelandBook=bookDateBy([[1859,Date.UTC(2021,11,2)],[1902,Date.UTC(2023,6,7)]]);
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
   const C={
     buncombe:[['https://gis.buncombecounty.org/arcgis/rest/services/bcmap_pd2/MapServer/0/query','pinnum',a=>{const d=digits(a);return d.length===15?d:(d.length===10?d+'00000':null)},'pinnum,owner,DeedDate',a=>ymd(a.DeedDate),a=>a.owner,100]],
@@ -38,6 +42,8 @@ window.DC=(function(){
     // Anchors from the Register of Deeds index: book 2783 = Dec 6, 2021 (book 2782 = Dec 1-2, 2021); Canopy closings: book 2992 = Dec 12, 2025, 3041 = Nov 17, 2026.
     // Dates between anchors are interpolated (about one book a week), so a Randolph date is close, not exact; the 5-year line itself (book 2783) is exact.
     randolph:[['https://gis.randolphcountync.gov/arcgis/rest/services/PW/PW_ParcelMap/MapServer/14/query','PIN',a=>{const d=digits(a);return d.length>=10?d.slice(0,10):null},'PIN,ACCT_NAME,DEED_BK_PG',a=>bookDate(parseInt(String(a.DEED_BK_PG||'').split('/')[0],10)),a=>a.ACCT_NAME,100]],
+    // Cleveland (Dec 6, 2026): county parcel layer has today's owner and the deed book (no date); dates from the book (see clevelandBook)
+    cleveland:[['https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query','COUNTY_PID',a=>{const d=digits(a);return d||null},'COUNTY_PID,COUNTY_OWNER_1,COUNTY_DEED',a=>clevelandBook(parseInt(String(a.COUNTY_DEED||''),10)),a=>a.COUNTY_OWNER_1,100]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
