@@ -10,7 +10,7 @@
 // DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
-  const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);return null};
+  const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);m=s.match(/^(\d{1,2})\/(\d{4})$/);if(m&&+m[1]>=1)return Date.UTC(+m[2],+m[1]-1,1);return null};
   const num=v=>typeof v==='number'?v:ymd(v);
   const digits=a=>String(a||'').replace(/\D/g,'');
   // deed book -> date by straight lines between known (book, date) points; past the last point, the last stretch's pace continues
@@ -56,7 +56,8 @@ window.DC=(function(){
              ['https://services8.arcgis.com/TaX0xkzgvxdv4n56/arcgis/rest/services/Parcels61125/FeatureServer/0/query','PARCELID',a=>{const d=digits(a);return d&&d.length<=6?d.padStart(5,'0'):null},'PARCELID,DEEDDATE',a=>a.DEEDDATE||null,null,100]],
     // Davidson (Dec 6, 2026): the county's deed dates as published on NC OneMap (saledatetx), keyed by the county account number (altparno).
     // Checked against Davidson's own parcel layer: month/year and deed book match.
-    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>String(a||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase()||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
+    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','parno',a=>{const d=digits(a);return d.length===12?d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6,8)+'-'+d.slice(8):null},'parno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,50,"cntyname='Davidson'"],
+              ['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>String(a||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase()||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
