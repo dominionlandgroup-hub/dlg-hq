@@ -7,6 +7,7 @@
 //   Buncombe (records end Nov 2025) and Gaston (end about July 2025) are behind, so the owner-name check matters most there.
 //   Lee (sale dates stop in 2017) and Lancaster SC (stop in 2021) are stale and left out.
 //   No deed dates online: Mecklenburg, Catawba, Caldwell, Randolph, Burke, Cleveland, Davidson, Forsyth, Stanly, York SC, Lincoln (server blocks it).
+// DC.check(items, mailDate, onProgress, {ownerOnly}) - ownerOnly (house letters): only 'the owner changed', no 5-year rule.
 // DC.check(items, mailDate, onProgress) -> Map(item.id -> {why, kind:'sold'|'owner', date, owner}) plus .stats
 window.DC=(function(){
   const ymd=s=>{s=String(s||'');let m=s.match(/^(\d{4})(\d{2})(\d{2})$/);if(m)return Date.UTC(+m[1],+m[2]-1,+m[3]);m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return Date.UTC(+m[3],+m[1]-1,+m[2]);return null};
@@ -44,14 +45,15 @@ window.DC=(function(){
       part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
     return res}
   // items: [{id, apn, county, owner}] ; mailDate 'YYYY-MM-DD'
-  async function check(items,mailDate,prog){const out=new Map();const st={checked:0,sold:0,owner:0,notFound:0,noRecords:0,failedCounties:[]};out.stats=st;
+  async function check(items,mailDate,prog,opt={}){const out=new Map();const st={checked:0,sold:0,owner:0,notFound:0,noRecords:0,failedCounties:[]};out.stats=st;
     const t=new Date((mailDate||new Date().toISOString().slice(0,10))+'T12:00:00');const cut=Date.UTC(t.getUTCFullYear()-5,t.getUTCMonth(),t.getUTCDate());
     const by={};items.forEach(x=>{const c=cn(x.county);(by[c]=by[c]||[]).push(x)});let done=0;
     for(const [c,list] of Object.entries(by)){const cfgs=C[c];if(!cfgs){st.noRecords+=list.length;done+=list.length;continue}
       const found=new Map();try{for(const cfg of cfgs){const rem=[...new Set(list.filter(x=>!found.has(String(x.apn||'').trim())).map(x=>String(x.apn||'').trim()).filter(Boolean))];if(!rem.length)break;(await lookup(cfg,rem)).forEach((v,a)=>found.set(a,v))}}
       catch(e){st.failedCounties.push(c);st.noRecords+=list.length;done+=list.length;continue}
       for(const x of list){const f=found.get(String(x.apn||'').trim());if(!f){st.notFound++;continue}st.checked++;const date=new Date(f.d).toISOString().slice(0,10);const so=f.o?sameOwner(x.owner,f.o):null;
-        if(f.d>=cut){st.sold++;out.set(x.id,{kind:'sold',date,owner:f.o,why:`county deed ${date} is within 5 years`+(so===false?`; the county now shows ${f.o} as owner`:'')})}
+        if(opt.ownerOnly){if(so===false&&f.d<=t.getTime()){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`sold ${date}: the county shows ${f.o}, the letter is to ${x.owner}`})}}
+        else if(f.d>=cut){st.sold++;out.set(x.id,{kind:'sold',date,owner:f.o,why:`county deed ${date} is within 5 years`+(so===false?`; the county now shows ${f.o} as owner`:'')})}
         else if(so===false){st.owner++;out.set(x.id,{kind:'owner',date,owner:f.o,why:`owner changed: the county shows ${f.o}, the letter is to ${x.owner}`})}}
       done+=list.length;if(prog)prog(done,items.length)}
     return out}
