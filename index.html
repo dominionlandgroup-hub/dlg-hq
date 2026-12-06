@@ -1946,7 +1946,7 @@ async function buildWeek(){let ps;try{ps=await poolCamps()}catch(e){return toast
   const [{data:wk},{data:tpls}]=await Promise.all([sb.from('campaigns').select('name').ilike('name','Week %').limit(2000),sb.from('templates').select('name,file_name').eq('kind','mail').order('name')]);
   window._bwN=1+Math.max(0,...(wk||[]).map(x=>+((/^Week\s+(\d+)/i.exec(x.name)||[])[1]||0)));
   const d=new Date();d.setDate(d.getDate()+((8-d.getDay())%7||7));const md=localISO(d),tpl=ps[0].template||POOL_TPL;
-  openDrawer(head('Build next week')+`<div class="card"><p class="small muted" style="margin-top:0">Takes up to ${WEEK_MAX.toLocaleString()} letters from the pool (whole owners, closest to builder hot spots first, then oldest first), skips anyone mailed or scheduled within 60 days of the mail date, and moves them into a new campaign with its own offer codes. The rest stays in the pool. You'll see the count before anything moves.</p>
+  openDrawer(head('Build next week')+`<div class="card"><p class="small muted" style="margin-top:0">Takes up to ${WEEK_MAX.toLocaleString()} letters from the pool (whole owners, closest to builder hot spots first; only counties where you've closed deals or have a buy box), skips anyone mailed or scheduled within 60 days of the mail date, and moves them into a new campaign with its own offer codes. The rest stays in the pool. You'll see the count before anything moves.</p>
    <label class="f">From</label><select id="bw_pool"><option value="all">All pools</option>${ps.map(p=>`<option value="${p.id}">${esc(p.name)} (${(p.records||0).toLocaleString()} lots)</option>`).join('')}</select>
    <label class="f">Mail date</label><input id="bw_date" type="date" value="${md}" onchange="if(!window._bwEd)$('bw_name').value=bwName()">
    <label class="f">Campaign name</label><input id="bw_name" value="${esc('')}" oninput="window._bwEd=true">
@@ -1967,10 +1967,42 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
     const HS=new Map();for(let i=0;i<pids.length;i+=200){msg(`Ranking by hot spot (${Math.min(i+200,pids.length).toLocaleString()} of ${pids.length.toLocaleString()})…`);const r=await sb.from('properties').select('id,hs:fields->hotspot').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>{const m=x.hs&&x.hs.mi;if(m!=null)HS.set(x.id,+m)})}
     ownIndex(recs);const G=new Map();recs.forEach(r=>{const k=ownKey(r);if(!G.has(k))G.set(k,[]);G.get(k).push(r)}); // records are in id order: owners come out oldest first
     const gmi=g=>Math.min(...g.map(r=>HS.has(r.property_id)?HS.get(r.property_id):99));const OG=[...G.values()].map((g,i)=>[gmi(g),i,g]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2]);
-    const pick=[];let letters=0,skip=0,skipLots=0,near=0;for(const g of OG){if(g.some(r=>bad.has('l'+r.lead_id)||bad.has('p'+r.property_id))){skip++;skipLots+=g.length;continue}if(letters<WEEK_MAX){pick.push(...g);letters++;if(gmi(g)<=1)near++}}
+    // Damien (Dec 5, 2026): mail only lots within 1 mile of a builder hot spot, closer the better. Farther or not-yet-ranked owners stay in the pool.
+    // Markets come from Damien's own data (Dec 5, 2026): MAIN = a county where he has closed a deal (mails as usual, closest first);
+    // NEW = a county where a builder filled out a buy box but no deal has closed yet (only lots within 1 mile of a hot spot);
+    // any other county has no buyers, so its lots stay in the pool.
+    const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
+    const MAINC=new Set(),NEWC=new Set();
+    {const {data:cd}=await sb.from('deals').select('property_id').or('stage_id.eq.16,status.eq.won').limit(2000);const ip=[...new Set((cd||[]).map(x=>x.property_id).filter(Boolean))];
+     for(let i=0;i<ip.length;i+=200){const {data}=await sb.from('properties').select('county').in('id',ip.slice(i,i+200));(data||[]).forEach(x=>{const c=cn(x.county);if(c)MAINC.add(c)})}
+     // buy boxes name places in Counties AND in Cities (towns, or county names typed as cities): map towns to their county
+     const T2C={charlotte:'mecklenburg',cornelius:'mecklenburg',huntersville:'mecklenburg',matthews:'mecklenburg','mint hill':'mecklenburg',mecklenberg:'mecklenburg',
+       belmont:'gaston','bessemer city':'gaston',cherryville:'gaston',dallas:'gaston',gastonia:'gaston',lowell:'gaston','mount holly':'gaston',
+       concord:'cabarrus',harrisburg:'cabarrus',kannapolis:'cabarrus',midland:'cabarrus','mt pleasant':'cabarrus','mount pleasant':'cabarrus',
+       monroe:'union',marshville:'union',stallings:'union',waxhaw:'union',wingate:'union','indian trail':'union',
+       mooresville:'iredell',statesville:'iredell',salisbury:'rowan','china grove':'rowan',landis:'rowan',spencer:'rowan','east spencer':'rowan',
+       lincolnton:'lincoln',denver:'lincoln',hickory:'catawba',conover:'catawba',newton:'catawba',maiden:'catawba',
+       albemarle:'stanly',locust:'stanly',norwood:'stanly',oakboro:'stanly',stanfield:'stanly',stanley:'stanly',
+       shelby:'cleveland','kings mountain':'cleveland','rock hill':'york',rockhill:'york',clover:'york','lake wylie':'york',
+       highpoint:'guilford','high point':'guilford',greensboro:'guilford',lexington:'davidson',thomasville:'davidson','winston salem':'forsyth',
+       bolivia:'brunswick',shallotte:'brunswick','ocean isle beach':'brunswick',supply:'brunswick','elizabeth city':'pasquotank',allamance:'alamance',
+       'greenville sc':'greenville'};
+     const toC=w=>{let t=String(w||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/\bcount(y|ies)\b|\bnc\b|\bsc\b|^and (also )?/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+       if(/greenville/.test(w.toLowerCase())&&/sc/.test(w.toLowerCase()))return 'greenville';for(const k of Object.keys(T2C))if(t===k||t.startsWith(k+' '))return T2C[k];return cn(t)};
+     const {data:bb}=await sb.from('buyers').select('counties,cities').not('bb_submitted_at','is',null).limit(2000);
+     (bb||[]).forEach(x=>[...(x.counties||[]),...(x.cities||[])].forEach(v=>String(v).split(/,|\band\b|\//i).forEach(w=>{w=String(w).trim();if(!w)return;
+       // blanket answers ("Charlotte region", "within 1 hour of Charlotte") count as Mecklenburg
+       if(/charlotte/i.test(w)){if(!MAINC.has('mecklenburg'))NEWC.add('mecklenburg');return}
+       // whole phrase first; a long phrase ("Pender onslow duplin") is also tried word by word
+       const parts=[w,...(w.split(/\s+/).length>2?w.split(/\s+/):[])];
+       parts.forEach(z=>{const c=toC(z);if(c&&c.length>2&&!MAINC.has(c))NEWC.add(c)})})));}
+    const HS_MAX=1;let far=0,farLots=0,noBuyer=0,noBuyerLots=0;
+    const PC=new Map();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,county').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>PC.set(x.id,cn(x.county)))}
+    const kind=g=>{const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':cs.some(c=>NEWC.has(c))?'new':'none'};
+    const pick=[];let letters=0,skip=0,skipLots=0,near=0;for(const g of OG){const k=kind(g);if(k==='none'){noBuyer++;noBuyerLots+=g.length;continue}if(k==='new'&&gmi(g)>HS_MAX){far++;farLots+=g.length;continue}if(g.some(r=>bad.has('l'+r.lead_id)||bad.has('p'+r.property_id))){skip++;skipLots+=g.length;continue}if(letters<WEEK_MAX){pick.push(...g);letters++;if(gmi(g)<=1)near++}}
     window._bw={ids,md,name,tpl:$('bw_tpl').value,pick,letters};const leftL=G.size-letters,leftLots=recs.length-pick.length;
     msg(`<b>${letters.toLocaleString()} letters (${pick.length.toLocaleString()} lots)</b> will move to "${esc(name)}", mail date ${fmtDate(md)}.`
-      +`<br>Closest to builder hot spots first: ${near.toLocaleString()} of these letters are within 1 mile of a hot spot.`
+      +`<br>Closest to builder hot spots first. Counties where you've closed deals mail as usual. Counties with a buy box but no closed deal yet mail only within 1 mile of a hot spot (${far.toLocaleString()} owners, ${farLots.toLocaleString()} lots held). Counties with no buyers don't mail (${noBuyer.toLocaleString()} owners, ${noBuyerLots.toLocaleString()} lots held). Held owners stay in the pool.`
       +`<br>${skip.toLocaleString()} owners (${skipLots.toLocaleString()} lots) skipped: in another campaign mailing within 60 days of ${fmtDate(md)}. They stay in the pool.`
       +`<br>The pool keeps ${leftL.toLocaleString()} letters (${leftLots.toLocaleString()} lots).`+(letters<MAIL_MIN?`<br><b style="color:#b26a00">Under ${MAIL_MIN.toLocaleString()} letters.</b> Start Mailing can top it up, or import more lots first.`:'')
       +(letters?`<br><br><button class="btn" id="bw_go" onclick="bwGo()">Create campaign and move ${letters.toLocaleString()} letters</button>`:''))}
