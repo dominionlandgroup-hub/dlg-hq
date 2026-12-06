@@ -2013,7 +2013,7 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
       // cleared it (deed found, older than 5 years, same owner). No county record, or a county we can't reach = it doesn't mail.
       items.forEach(x=>{if(!dr.verified.has(x.id)&&!DEED.has(x.id)){mapHeld++;DEED.add(x.id)}})}
     // ZONING CHECK (Dec 6, 2026, tools/zoning.js): a lot in a commercial / business / office / industrial zone doesn't mail.
-    const ZONED=new Set();let zoneStats=null;{if(!window.ZN)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/zoning.js?v=4';s.onload=ok;s.onerror=()=>no(new Error('The zoning check did not load. Reload and try again.'));document.head.appendChild(s)});
+    const ZONED=new Set();let zoneStats=null;{if(!window.ZN)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/zoning.js?v=5';s.onload=ok;s.onerror=()=>no(new Error('The zoning check did not load. Reload and try again.'));document.head.appendChild(s)});
       const pl2=recs.filter(r=>PASS.has(r.property_id)&&!LISTED.has(r.property_id)&&!DEED.has(r.property_id+'|'+r.lead_id));const seenP=new Set();
       const zi=[];pl2.forEach(r=>{if(seenP.has(r.property_id))return;seenP.add(r.property_id);const p=PA.get(r.property_id)||{};zi.push({id:r.property_id,county:p.county,lat:p.lat,lng:p.lng,acres:p.acres})});
       const zr=await ZN.check(zi,(d,t)=>msg(`Zoning check: asking the zoning maps (${d.toLocaleString()} of ${t.toLocaleString()} lots)…`));
@@ -2131,7 +2131,7 @@ async function _buildMailList(idOrIds,opt={}){
       for(let i=kept0.length-1;i>=0;i--){const d=_dr.get(kept0[i].id);if(d){kept0[i]._chk={status:'guard',reason:(d.kind==='sold'?'sold within 5 years: ':'')+d.why+' (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}
         else if(!_dr.verified.has(kept0[i].id)){kept0[i]._chk={status:'guard',reason:'no county sale record to confirm 5+ years of ownership (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}}}
     // g) ZONING CHECK (Dec 6, 2026, tools/zoning.js): lots in commercial / business / office / industrial zones come off the list (kept in the campaign)
-    if(!_noBB&&!_houseL){if(!window.ZN)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/zoning.js?v=4';s.onload=ok;s.onerror=()=>no(new Error('The zoning check did not load. Reload and try again.'));document.head.appendChild(s)});
+    if(!_noBB&&!_houseL){if(!window.ZN)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/zoning.js?v=5';s.onload=ok;s.onerror=()=>no(new Error('The zoning check did not load. Reload and try again.'));document.head.appendChild(s)});
       const _zi=kept0.map(r=>({id:r.id,county:r.properties?.county,lat:r.properties?.lat,lng:r.properties?.lng,acres:r.properties?.acres}));
       const _zr=await ZN.check(_zi,(d,t)=>$('m_msg').textContent=`Zoning check: asking the zoning maps (${d.toLocaleString()} of ${t.toLocaleString()} lots)…`);window._zoneStats=_zr.stats;
       for(let i=kept0.length-1;i>=0;i--){const z=_zr.get(kept0[i].id);if(z&&z.cls==='commercial'){kept0[i]._chk={status:'guard',reason:'commercial zoning ('+z.layer+': '+z.zone+') (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}
