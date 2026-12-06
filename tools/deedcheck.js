@@ -47,6 +47,8 @@ window.DC=(function(){
     // Cleveland (Dec 6, 2026): county parcel layer has today's owner and the deed book (no date); dates from the book (see clevelandBook)
     cleveland:[['https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query','COUNTY_PID',a=>{const d=digits(a);return d||null},'COUNTY_PID,COUNTY_OWNER_1,COUNTY_DEED',a=>clevelandBook(parseInt(String(a.COUNTY_DEED||''),10)),a=>a.COUNTY_OWNER_1,100]],
     stanly:[['https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/parcel_records_base_2/FeatureServer/3/query','PIN',a=>digits(a)||null,'PIN,Name1,DateSold,DeedBook',a=>a.DateSold||stanlyBook(+a.DeedBook),a=>a.Name1,100]],
+    // York SC (Dec 6, 2026): York County's own ArcGIS Online parcels (TAXMAPID = the map number without dashes), DateSold + Owner1
+    york:[['https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query','TAXMAPID',a=>digits(a)||null,'TAXMAPID,Owner1,DateSold',a=>a.DateSold||null,a=>a.Owner1,100]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
