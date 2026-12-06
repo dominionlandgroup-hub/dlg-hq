@@ -69,7 +69,7 @@
     const { data: dup } = await sb.from('properties').select('id').ilike('county', county).in('apn', vs).limit(1);
     if ((dup || []).length) return { ...o, note: 'already in DLG HQ' };
     // centre point + mailing address from the state parcel map (NC)
-    let lat = null, lng = null, mail = { a: a.mailadd, c: a.mcity, s: a.mstate, z: a.mzip };
+    let lat = a.lat != null ? +a.lat : null, lng = a.lng != null ? +a.lng : null, mail = { a: a.mailadd, c: a.mcity, s: a.mstate, z: a.mzip }; // SC county rows carry their own centre point
     if (state === 'NC') { try { const j = await (await fetch(ST, { method: 'POST', body: new URLSearchParams({ where: `cntyname='${String(county).replace(/'/g, "''")}' AND parno='${String(apn).replace(/'/g, "''")}'`, outFields: 'mailadd,munit,mcity,mstate,mzip,siteadd,scity,szip', returnGeometry: true, outSR: 4326, geometryPrecision: 6, f: 'json', resultRecordCount: 1 }) })).json();
       const f = j.features && j.features[0]; if (f) { const ring = (f.geometry && f.geometry.rings || [])[0]; if (ring) { lat = ring.reduce((t, q) => t + q[1], 0) / ring.length; lng = ring.reduce((t, q) => t + q[0], 0) / ring.length; }
         const at = f.attributes; mail = { a: [at.mailadd, at.munit].filter(x => x && String(x).trim()).join(' '), c: at.mcity, s: at.mstate, z: at.mzip }; a.szip = at.szip; a.scity = a.scity || at.scity; } } catch (e) { } }
