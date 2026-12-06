@@ -41,8 +41,8 @@ window.ZN=(function(){
     if(/COMMERCIAL|BUSINESS|OFFICE|INDUSTRIAL|MANUFACTURING|HIGHWAY|RESEARCH|EMPLOYMENT/.test(u))return 'commercial';
     if(/RESIDENTIAL|SINGLE.?FAMILY|AGRICULT|RURAL|NEIGHBORHOOD 1|NEIGHBORHOOD 2/.test(u))return 'residential';
     const code=u.split('|')[0].trim().replace(/^(CD|CZ|CUD|PD|C-?Z)[-\s]/,'');
-    if(/^(R|N1|N2|RS|RM|RA|RR|RE|RL|RD|SF|MF|AG|AR|RU|RT|MH|MHP|PUD|PRD|TND|NR|ER)([-\d\s(]|$)|^A-?\d/.test(code))return 'residential';
-    if(/^(B|C|O|I|M|LI|HI|HB|GB|NB|CB|OI|HC|CN|CG|CH|CC|CR|BP|IND|IL|IH|LM|HM|OFC|ML|MUDD|IMU|CMU|TOD|UMUD|BD|BG|BN|BH|BC|CBD|GC|NC|RC|SC|LC|O-I|I-U)[-\d\s(]/.test(code+' ')&&code.length>1)return 'commercial';
+    if(/^(R|N1|N2|RS|RM|RA|RR|RE|RL|RD|RC|RV|RMD|RLD|RSF|SF|SFR|MF|AG|AR|RU|RT|MH|MHP|MHS|PUD|PRD|TND|NR|ER|UR|GR|TR)([-\d\s(]|$)|^A-?\d/.test(code))return 'residential';
+    if(/^(B|C|O|I|M|LI|HI|HB|GB|GBD|NB|NS|CB|OI|OM|HC|CN|CG|CH|CC|CR|CS|BP|IND|IL|IH|GI|LM|HM|OFC|ML|MUDD|IMU|CMU|TOD|UMUD|BD|BG|BN|BH|BC|CBD|GC|NC|SC|LC|VB|EMP|O-I|I-U)[-\d\s(]/.test(code+' ')&&code.length>1)return 'commercial';
     return 'unknown'}
   async function check(items,prog){const out=new Map();const st={checked:0,commercial:0,unknown:0,residential:0,noZone:0,noMap:0,noPoint:0};out.stats=st;let i=0,done=0;
     await Promise.all(Array.from({length:8},async()=>{while(i<items.length){const x=items[i++];const c=cn(x.county);
