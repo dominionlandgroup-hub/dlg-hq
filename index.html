@@ -1975,39 +1975,27 @@ async function bwPreview(){const msg=t=>$('bw_msg').innerHTML=t,v=$('bw_pool').v
     const MAINC=new Set(),NEWC=new Set();
     {const {data:cd}=await sb.from('deals').select('property_id').or('stage_id.eq.16,status.eq.won').limit(2000);const ip=[...new Set((cd||[]).map(x=>x.property_id).filter(Boolean))];
      for(let i=0;i<ip.length;i+=200){const {data}=await sb.from('properties').select('county').in('id',ip.slice(i,i+200));(data||[]).forEach(x=>{const c=cn(x.county);if(c)MAINC.add(c)})}
-     // buy boxes name places in Counties AND in Cities (towns, or county names typed as cities): map towns to their county
-     const T2C={charlotte:'mecklenburg',cornelius:'mecklenburg',huntersville:'mecklenburg',matthews:'mecklenburg','mint hill':'mecklenburg',mecklenberg:'mecklenburg',
-       belmont:'gaston','bessemer city':'gaston',cherryville:'gaston',dallas:'gaston',gastonia:'gaston',lowell:'gaston','mount holly':'gaston',
-       concord:'cabarrus',harrisburg:'cabarrus',kannapolis:'cabarrus',midland:'cabarrus','mt pleasant':'cabarrus','mount pleasant':'cabarrus',
-       monroe:'union',marshville:'union',stallings:'union',waxhaw:'union',wingate:'union','indian trail':'union',
-       mooresville:'iredell',statesville:'iredell',salisbury:'rowan','china grove':'rowan',landis:'rowan',spencer:'rowan','east spencer':'rowan',
-       lincolnton:'lincoln',denver:'lincoln',hickory:'catawba',conover:'catawba',newton:'catawba',maiden:'catawba',
-       albemarle:'stanly',locust:'stanly',norwood:'stanly',oakboro:'stanly',stanfield:'stanly',stanley:'stanly',
-       shelby:'cleveland','kings mountain':'cleveland','rock hill':'york',rockhill:'york',clover:'york','lake wylie':'york',
-       highpoint:'guilford','high point':'guilford',greensboro:'guilford',lexington:'davidson',thomasville:'davidson','winston salem':'forsyth',
-       bolivia:'brunswick',shallotte:'brunswick','ocean isle beach':'brunswick',supply:'brunswick','elizabeth city':'pasquotank',allamance:'alamance',
-       'greenville sc':'greenville'};
-     const toC=w=>{let t=String(w||'').toLowerCase().replace(/\(.*?\)/g,'').replace(/\bcount(y|ies)\b|\bnc\b|\bsc\b|^and (also )?/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
-       if(/greenville/.test(w.toLowerCase())&&/sc/.test(w.toLowerCase()))return 'greenville';for(const k of Object.keys(T2C))if(t===k||t.startsWith(k+' '))return T2C[k];return cn(t)};
-     const {data:bb}=await sb.from('buyers').select('counties,cities').not('bb_submitted_at','is',null).limit(2000);
-     (bb||[]).forEach(x=>[...(x.counties||[]),...(x.cities||[])].forEach(v=>String(v).split(/,|\band\b|\//i).forEach(w=>{w=String(w).trim();if(!w)return;
-       // blanket answers ("Charlotte region", "within 1 hour of Charlotte") count as Mecklenburg
-       if(/charlotte/i.test(w)){if(!MAINC.has('mecklenburg'))NEWC.add('mecklenburg');return}
-       // whole phrase first; a long phrase ("Pender onslow duplin") is also tried word by word
-       const parts=[w,...(w.split(/\s+/).length>2?w.split(/\s+/):[])];
-       parts.forEach(z=>{const c=toC(z);if(c&&c.length>2&&!MAINC.has(c))NEWC.add(c)})})));}
+     // Buy boxes (Dec 5, 2026, Damien: stay true to the buy box): tools/buybox.js reads every submitted buy box. A county named as a county
+     // covers the whole county; a town covers only that town; "within an hour of Charlotte" covers lots that close to uptown.
+     if(!window.BB)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='tools/buybox.js?v=1';s.onload=ok;s.onerror=()=>no(new Error('The buy box reader did not load. Reload and try again.'));document.head.appendChild(s)});
+     const {data:bb,error:bbe}=await sb.from('buyers').select('id,company,name,counties,cities').not('bb_submitted_at','is',null).limit(2000);if(bbe)throw bbe;
+     window._bbSpec=BB.parse(bb||[]);}
     const HS_MAX=0.5;let far=0,farLots=0,noBuyer=0,noBuyerLots=0;
-    // Brunswick (Damien, Dec 5, 2026): only the Seascape pocket (Seascape at Holden Beach, Supply). Every other Brunswick lot stays in the pool.
+    // Brunswick (Damien, Dec 5, 2026): only where his Brunswick buyers buy - Len LaRussell (Shallotte, Ocean Isle Beach) and The Coastal Companies'
+    // developments (SeaScape at Holden Beach, Rivers Edge, Ocean Ridge Plantation, SeaWatch). Every other Brunswick lot stays in the pool.
+    const BRUNS_TOWNS=['shallotte','ocean isle beach'],BRUNS_DEVS=/seascape|rivers edge|ocean ridge|seawatch|sea watch/i;
+    const inBrunsPocket=x=>{if(BRUNS_DEVS.test([x.address,x.legal,JSON.stringify(x.fields||{})].join(' ')))return true;const cy=String(x.city||'').toLowerCase().trim();if(BRUNS_TOWNS.includes(cy))return true;
+      if(x.lat==null)return false;return BRUNS_TOWNS.some(t=>{const T=BB.TOWNS[t];const r=Math.PI/180,d=Math.sin((T[0]-x.lat)*r/2)**2+Math.cos(x.lat*r)*Math.cos(T[0]*r)*Math.sin((T[1]-x.lng)*r/2)**2;return 7917.6*Math.asin(Math.sqrt(d))<=T[2]})};
     // MLS screen (Dec 5, 2026): a lot that is Active, Coming Soon or Under Contract on Canopy (saved in mls_listings, refreshed weekly) doesn't mail
     const LIVE=new Map();{const since=new Date(Date.now()-21*864e5).toISOString().slice(0,10);for(let f=0;;f+=1000){msg(`MLS check (${f.toLocaleString()} listings)…`);const r=await sb.from('mls_listings').select('county,parcel_digits,extra_parcels,status').not('prop_type','like','New Build%').gte('pulled_at',since).range(f,f+999);if(r.error)throw r.error;(r.data||[]).forEach(x=>{if(!/^(ACT|CS|UCS|UCNS)/.test(String(x.status||'').trim()))return;[x.parcel_digits,...String(x.extra_parcels||'').split(/[,;]/).map(s=>s.replace(/\D/g,''))].forEach(d=>{if(d&&d.length>=5)LIVE.set(d,cn(x.county))})});if((r.data||[]).length<1000)break}}
-    const PC=new Map(),SEA=new Set(),LISTED=new Set();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,apn,county,address,legal,fields').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>{const c=cn(x.county);PC.set(x.id,c);if(/seascape/i.test([x.address,x.legal,JSON.stringify(x.fields||{})].join(' ')))SEA.add(x.id);
+    const PC=new Map(),SEA=new Set(),LISTED=new Set(),COV=new Set();for(let i=0;i<pids.length;i+=200){const r=await sb.from('properties').select('id,apn,county,state,city,lat,lng,address,legal,fields').in('id',pids.slice(i,i+200));(r.data||[]).forEach(x=>{const c=cn(x.county);PC.set(x.id,c);if(BB.covers(window._bbSpec,{county:x.county,state:x.state,city:x.city,lat:x.lat,lng:x.lng,text:[x.address,x.legal,(x.fields||{}).subdivision].join(' ')}))COV.add(x.id);if(c==='brunswick'&&inBrunsPocket(x))SEA.add(x.id);
       for(const a of [x.apn,(x.fields||{}).alt_apn]){const d=String(a||'').replace(/\D/g,'');if(d.length>=5&&LIVE.has(d)){const lc=LIVE.get(d);if(!lc||!c||lc.slice(0,4)===c.slice(0,4))LISTED.add(x.id)}}})}
     const ONLY_POCKET={brunswick:SEA};
-    const kind=g=>{if(g.every(r=>{const c=PC.get(r.property_id)||'';return ONLY_POCKET[c]&&!ONLY_POCKET[c].has(r.property_id)}))return 'none';const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':cs.some(c=>NEWC.has(c))?'new':'none'};
+    const kind=g=>{if(g.every(r=>{const c=PC.get(r.property_id)||'';return ONLY_POCKET[c]&&!ONLY_POCKET[c].has(r.property_id)}))return 'none';const cs=g.map(r=>PC.get(r.property_id)||'');return cs.some(c=>MAINC.has(c))?'main':g.some(r=>COV.has(r.property_id))?'new':'none'};
     const pick=[];let letters=0,skip=0,skipLots=0,near=0;let notClean=0,notCleanLots=0,listedLots=0;for(const g0 of OG){const g1=g0.filter(r=>PASS.has(r.property_id));const g=g1.filter(r=>!LISTED.has(r.property_id));listedLots+=g1.length-g.length;if(!g1.length){notClean++;notCleanLots+=g0.length;continue}if(!g.length)continue;const k=kind(g);if(k==='none'){noBuyer++;noBuyerLots+=g.length;continue}if(k==='new'&&!(Math.min(...g.map(r=>PT.has(r.property_id)?PT.get(r.property_id):99))<=HS_MAX)){far++;farLots+=g.length;continue}if(g.some(r=>bad.has('l'+r.lead_id)||bad.has('p'+r.property_id))){skip++;skipLots+=g.length;continue}if(letters<WEEK_MAX){pick.push(...g);letters++;if(gmi(g)<=0.5)near++}}
     window._bw={ids,md,name,tpl:$('bw_tpl').value,pick,letters};const leftL=G.size-letters,leftLots=recs.length-pick.length;
     msg(`<b>${letters.toLocaleString()} letters (${pick.length.toLocaleString()} lots)</b> will move to "${esc(name)}", mail date ${fmtDate(md)}.`
-      +`<br>Closest to builder hot spots first. Counties where you've closed deals mail as usual. Counties with a buy box but no closed deal yet mail only within half a mile of a recent lot sale or new infill build (${far.toLocaleString()} owners, ${farLots.toLocaleString()} lots held). Counties with no buyers don't mail (${noBuyer.toLocaleString()} owners, ${noBuyerLots.toLocaleString()} lots held). Only lots that passed the lot checker go out: ${notClean.toLocaleString()} owners (${notCleanLots.toLocaleString()} lots) failed or haven't been checked yet. ${listedLots.toLocaleString()} lots are listed or under contract on the MLS and don't mail. Held owners stay in the pool.`
+      +`<br>Closest to builder hot spots first. Counties where you've closed deals mail as usual. Outside those counties, a lot must be inside a builder's buy box (the county, the town, or the distance from Charlotte they gave) and within half a mile of a recent lot sale or new infill build (${far.toLocaleString()} owners, ${farLots.toLocaleString()} lots held). Lots no buy box covers don't mail (${noBuyer.toLocaleString()} owners, ${noBuyerLots.toLocaleString()} lots held). Only lots that passed the lot checker go out: ${notClean.toLocaleString()} owners (${notCleanLots.toLocaleString()} lots) failed or haven't been checked yet. ${listedLots.toLocaleString()} lots are listed or under contract on the MLS and don't mail. Held owners stay in the pool.`
       +`<br>${skip.toLocaleString()} owners (${skipLots.toLocaleString()} lots) skipped: in another campaign mailing within 60 days of ${fmtDate(md)}. They stay in the pool.`
       +`<br>The pool keeps ${leftL.toLocaleString()} letters (${leftLots.toLocaleString()} lots).`+(letters<MAIL_MIN?`<br><b style="color:#b26a00">Under ${MAIL_MIN.toLocaleString()} letters.</b> Start Mailing can top it up, or import more lots first.`:'')
       +(letters?`<br><br><button class="btn" id="bw_go" onclick="bwGo()">Create campaign and move ${letters.toLocaleString()} letters</button>`:''))}
