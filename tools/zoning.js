@@ -33,6 +33,8 @@ window.ZN=(function(){
     // Davidson: county, Thomasville and Denton. Lexington's city zoning isn't published online - the county layer just says
     // "LEXINGTON CITY ZONING", which reads as unclear, so Lexington lots are held.
     davidson:[{url:'https://webgis.co.davidson.nc.us/arcgis/rest/services/DC_PropInfo/DC_PropertyInfo/MapServer/29',name:'Davidson County Zoning'},{url:'https://webgis.co.davidson.nc.us/arcgis/rest/services/DC_PropInfo/DC_PropertyInfo/MapServer/28',name:'Thomasville Zoning'},{url:'https://webgis.co.davidson.nc.us/arcgis/rest/services/DC_PropInfo/DC_PropertyInfo/MapServer/26',name:'Denton Zoning'}],
+    // Caldwell (Dec 6, 2026): no zoning map layer online, but the county parcel layer lists each lot's zoning (county and towns)
+    caldwell:[{url:'https://gis.caldwellcountync.org/arcgis/rest/services/Public_Access/MapServer/45',name:'Caldwell parcel zoning',field:'ZoningInfo'}],
     lancaster:[{url:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/ArcGIS/rest/services/Zoning_Districts_4_10_2026/FeatureServer/0',name:'Lancaster County Zoning'},{url:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/ArcGIS/rest/services/LC_CityofLancasterZoning/FeatureServer/0',name:'City of Lancaster Zoning'}]
   };
   const SKIP=/past|overlay|annotation|enforcement|jurisdic|test|histor|proposed|definition|label|rezoning|\d{4}|\ball$/i;
@@ -49,7 +51,9 @@ window.ZN=(function(){
     try{sessionStorage.setItem('zn_layers_v2_'+c,JSON.stringify(out))}catch(e){}
     return out}
   async function zoneAt(c,lat,lng){const L=await layers(c);const res=await Promise.all(L.map(async x=>{try{const j=await (await fetch(x.url+'/query',{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams({geometry:JSON.stringify({x:+lng,y:+lat,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:false,f:'json'})})).json();const f=(j.features||[])[0];if(!f)return null;
-      const pick=Object.entries(f.attributes).filter(([k,v])=>v&&typeof v==='string'&&/zon|district|class|code|desc|des$/i.test(k)&&!/date|petition|ord|case|juris|link|url|page|old|prev|past|former|global|original/i.test(k)).map(([k,v])=>v.trim()).filter(Boolean);return pick.length?{layer:x.name,zone:[...new Set(pick)].join(' | ')}:null}catch(e){return null}}));return res.filter(Boolean)}
+      // a parcel layer whose one field lists every zoning on the lot, e.g. Caldwell ZoningInfo " COUNTY: RA-20, Lenoir: R-R"
+      if(x.field){const v=String(f.attributes[x.field]||'').replace(/&amp;/g,'&').trim();const parts=v.split(',').map(p=>{const i=p.lastIndexOf(':');return {j:i>=0?p.slice(0,i).trim():'',z:(i>=0?p.slice(i+1):p).trim()}}).filter(p=>p.z);return parts.length?parts.map(p=>({layer:x.name+(p.j?' ('+p.j+')':''),zone:p.z})):null}
+      const pick=Object.entries(f.attributes).filter(([k,v])=>v&&typeof v==='string'&&/zon|district|class|code|desc|des$/i.test(k)&&!/date|petition|ord|case|juris|link|url|page|old|prev|past|former|global|original/i.test(k)).map(([k,v])=>v.trim()).filter(Boolean);return pick.length?{layer:x.name,zone:[...new Set(pick)].join(' | ')}:null}catch(e){return null}}));return res.flat().filter(Boolean)}
   function classify(z){const u=String(z||'').toUpperCase();
     if(/MANUFACTURED HOME|MOBILE HOME/.test(u))return 'residential';
     if(/COMMERCIAL|BUSINESS|OFFICE|INDUSTRIAL|MANUFACTURING|HIGHWAY|RESEARCH|EMPLOYMENT/.test(u))return 'commercial';
