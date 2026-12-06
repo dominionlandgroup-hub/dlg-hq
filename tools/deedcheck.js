@@ -49,6 +49,14 @@ window.DC=(function(){
     stanly:[['https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/parcel_records_base_2/FeatureServer/3/query','PIN',a=>digits(a)||null,'PIN,Name1,DateSold,DeedBook',a=>a.DateSold||stanlyBook(+a.DeedBook),a=>a.Name1,100]],
     // York SC (Dec 6, 2026): York County's own ArcGIS Online parcels (TAXMAPID = the map number without dashes), DateSold + Owner1
     york:[['https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query','TAXMAPID',a=>digits(a)||null,'TAXMAPID,Owner1,DateSold',a=>a.DateSold||null,a=>a.Owner1,100]],
+    // Lincoln (Dec 6, 2026): the county's own GIS server refuses every outside connection, so this uses Lincoln County's parcel
+    // export on ArcGIS Online (DEEDDATE; snapshot June-Aug 2025, so the last ~16 months of sales aren't in it; no owner names).
+    // NOT the state map's saledatetx: for Lincoln that field is not the deed date (checked against the county: a church owned since 2001 showed 2023).
+    lincoln:[['https://services8.arcgis.com/TaX0xkzgvxdv4n56/arcgis/rest/services/Parcels61125/FeatureServer/0/query','PIN',a=>digits(a).length===10?digits(a):null,'PIN,DEEDDATE',a=>a.DEEDDATE||null,null,100],
+             ['https://services8.arcgis.com/TaX0xkzgvxdv4n56/arcgis/rest/services/Parcels61125/FeatureServer/0/query','PARCELID',a=>{const d=digits(a);return d&&d.length<=6?d.padStart(5,'0'):null},'PARCELID,DEEDDATE',a=>a.DEEDDATE||null,null,100]],
+    // Davidson (Dec 6, 2026): the county's deed dates as published on NC OneMap (saledatetx), keyed by the county account number (altparno).
+    // Checked against Davidson's own parcel layer: month/year and deed book match.
+    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>String(a||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase()||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
@@ -56,9 +64,9 @@ window.DC=(function(){
   const toks=s=>String(s||'').toUpperCase().replace(/[^A-Z ,&;]/g,' ').split(/[ ,&;]+/).filter(w=>w.length>1&&!STOP.test(w));
   // same owner = the letter's name and the county's owner share at least one name word (lenient on purpose: "SMITH JOHN" vs "John Smith")
   const sameOwner=(a,b)=>{const A=toks(a),B=new Set(toks(b));if(!A.length||!B.size)return null;return A.some(w=>B.has(w))};
-  async function lookup(cfg,apns){const [url,kf,toKey,of,dateFn,ownerFn,bs]=cfg;const res=new Map();const items=apns.map(a=>[a,toKey(a)]).filter(x=>x[1]);
+  async function lookup(cfg,apns){const [url,kf,toKey,of,dateFn,ownerFn,bs,extra]=cfg;const res=new Map();const items=apns.map(a=>[a,toKey(a)]).filter(x=>x[1]);
     for(let i=0;i<items.length;i+=bs){const part=items.slice(i,i+bs);let j=null;
-      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams({where:`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
+      for(let t=0;t<3&&!j;t++){try{j=await (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams({where:(extra?extra+' AND ':'')+`${kf} IN (${[...new Set(part.map(x=>x[1]))].map(k=>`'${String(k).replace(/'/g,"''")}'`).join(',')})`,outFields:of,returnGeometry:false,f:'json'})})).json();if(j.error)throw new Error(j.error.message)}catch(e){j=null;await new Promise(z=>setTimeout(z,1500))}}
       if(!j)throw new Error('the county records service did not answer');
       const m=new Map();(j.features||[]).forEach(f=>{const a=f.attributes,k=String(a[kf]),d=dateFn(a),p=m.get(k);if(!p||(d||0)>(p.d||0))m.set(k,{d,o:ownerFn?ownerFn(a):null})});
       part.forEach(([a,k])=>{const x=m.get(String(k));if(x&&x.d)res.set(a,x)})}
