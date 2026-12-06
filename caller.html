@@ -324,7 +324,7 @@ Problems or questions:</pre>
    <li>Open the most recent filing at the top. It's usually the <b>Annual Report</b>.</li>
    <li>On the annual report, find the owner (company official / manager / member) and the <b>phone number</b>.</li>
    <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
-   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. It goes back to Damien.</li></ol>`],
+   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>`],
  ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held and a bonus of $250 to $2,000 for every deal that closes from an appointment you set. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
    <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
@@ -428,7 +428,7 @@ const BB_URL='https://dominionlandgroup.land/bb/';
 const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out the form together on the call'],sent_link:['Sent buy box link','They are buying lots - you texted/emailed the form link'],hot:['Wants to talk to Damien','Has a lot need right now - Damien gets a task'],
   follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],
   not_interested:['Not buying now','Comes back in 6 months'],do_not_call:['Do not call','Asked not to be called again - never comes back'],not_builder:['Wrong person / not a builder','Off the list'],wrong_number:['Bad number','Marks this number bad'],
-  all_bad:['All numbers bad','Back to Damien for a hand lookup']};
+  all_bad:['All numbers bad','Off your list - your note is saved for Damien']};
 const BLBL=Object.fromEntries(Object.entries(BOUTCOMES).map(([k,[t]])=>[k,t]));
 function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
   const qs=document.querySelector('.qsearch');if(qs)qs.style.display=m==='builders'?'none':'';$('sres').innerHTML='';CUR=null;BCUR=null;
@@ -521,7 +521,7 @@ async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">
     try{const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:$('lkOwner').value,p_numbers:$('lkNums').value,p_note:$('lkNote').value});markActive();toast(`Saved ${r.numbers} number(s) - ${B.name} is in your call list`);await next()}
     catch(err){$('lkErr').textContent=err.message}finally{const b=$('lkSave');if(b)b.disabled=false}};
   $('lkNone').onclick=async()=>{const why=$('lkNote').value.trim()||'Searched NC Secretary of State - no phone on the annual report';
-    try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:$('lkOwner').value,p_note:why,p_when:null});toast('Saved - sent back to Damien');await next()}catch(err){$('lkErr').textContent=err.message}}}
+    try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:$('lkOwner').value,p_note:why,p_when:null});toast('Saved - off your lookup list');await next()}catch(err){$('lkErr').textContent=err.message}}}
 async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
   const phone=(document.querySelector('#bForm input[name=ph]:checked')||{}).value||'';
   if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
