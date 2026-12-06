@@ -27,7 +27,7 @@ window.DC=(function(){
     if(y){y=+y;if(y<100)y=y<=30?2000+y:1900+y;if(y===2021&&bk>=2042)return Date.UTC(2021,11,6);return Date.UTC(y,0,1)}
     if(!bk)return null;return bk>=2040?Date.UTC(2021,11,6):Date.UTC(2019,0,1)};
   // Some county servers only answer their own website (no CORS): those go through DLG HQ's county-proxy edge function.
-  const PROXY=/^https:\/\/(gis\.burkenc\.org)\//;
+  const PROXY=/^https:\/\/(gis\.burkenc\.org|gis\.gastoncountync\.gov)\//;
   const post=async(url,params)=>{if(PROXY.test(url)){const {data,error}=await sb.functions.invoke('county-proxy',{body:{url,params}});if(error)throw error;return typeof data==='string'?JSON.parse(data):data}
     return (await fetch(url,{method:'POST',signal:AbortSignal.timeout(20000),body:new URLSearchParams(params)})).json()};
   // county -> list of [url, key field, apn -> key, out fields, attributes -> deed date (ms), attributes -> owner, batch size]
