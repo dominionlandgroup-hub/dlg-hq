@@ -461,13 +461,25 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
   $('main').innerHTML=`<div class="rules"><b>Builder calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. The goal is one thing: are they buying lots? If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot - Damien does that.${hr>=17||hr<11?' <b style="color:#b42318">Builder calls are 11am-5pm Eastern. Outside those hours, expect voicemails - do your Secretary of State lookups instead.</b>':''}</div>
    <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">read it as written - it says who we are and why we're calling</span></div>
      <p class="line" id="bLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
-     <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Open their buy box (button below) and fill it out with them. If they're busy, press <b>Start texts</b> on their mobile number and pick <b>Sent buy box link</b>.</p>
+     <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Press <b>Ask the 6 buy box questions</b> below and ask them one by one. If they're busy, press <b>Start texts</b> on their mobile number and pick <b>Sent buy box link</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>Not the right person:</b> "Who handles buying lots for your company? What's the best number for them?" Write it in your note.</p>
      <p class="small" style="margin:6px 0 0"><b>They say no, not buying lots:</b> flip it: "No problem. Do you have any lots you'd be interested in selling right now?" If yes, write where they are (address or area) in <b>Lots they want to sell</b> - Damien gets a task. Then ask "Would it be okay if I checked back in a few months?" and pick <b>Not buying now</b>. If they say don't call again, pick <b>Do not call</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then press <b>Start texts</b> if the number is a mobile.</p>
-     <div class="bookrow" style="margin-top:10px"><a class="bookbtn" id="bbFill" href="${B.code?BB_URL+B.code:'https://dominionlandgroup.land/buybox'}" target="_blank" rel="noopener">📝 Fill out the buy box with them now</a></div>
-     <p class="small" style="margin:6px 0 0"><b>Best:</b> while you have them on the phone, open their buy box and fill it out together - ask each question and type their answers. Don't wait for them to do it later; most never do. Then pick <b>Filled out the buy box with them</b>.</p>
+     <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="bbAsk">📝 Ask the 6 buy box questions</button></div>
+     <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
+       <p class="small muted" style="margin:0 0 8px">Read each question out loud, then tap or type what they say. About 2 minutes. Their answers save to their buy box in DLG HQ.</p>
+       <p class="small" style="margin:0"><b>1.</b> "What areas are you buying lots in right now?"</p>
+       <input id="bqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Concord, Harrisburg, all of Cabarrus)" style="width:100%;margin:4px 0 10px">
+       <p class="small" style="margin:0"><b>2.</b> "What size lots do you like?" <span class="muted">(tap all they say)</span></p><div class="bqo" data-n="lot_size" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>3.</b> "What do you usually pay for a lot?" <span class="muted">(tap all they say)</span></p><div class="bqo" data-n="price" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>4.</b> "Are you okay with septic, or public water and sewer only?"</p><div class="bqo" data-n="utilities" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>5.</b> "Vacant lots only, or teardowns too?"</p><div class="bqo" data-n="lot_type"></div>
+       <p class="small" style="margin:8px 0 0"><b>6.</b> "What's the best email to send you deals?" <span class="muted">(read it back to them)</span></p>
+       <input id="bqEmail" type="email" placeholder="their email" style="width:100%;margin:4px 0 4px"><input id="bqPhone" placeholder="their mobile (already filled in if we have it)" style="width:100%;margin:0 0 8px">
+       <input id="bqNote" placeholder="Optional: anything they said they won't buy" style="width:100%;margin:0 0 8px">
+       <button type="button" class="btn" id="bqSave">Save their buy box</button> <span class="small" id="bqMsg"></span>
+       <p class="small muted" style="margin:8px 0 0">Then pick <b>Filled out the buy box with them</b> below. ${B.code?`Need every question? <a href="${BB_URL+B.code}" target="_blank" rel="noopener">Open the full form</a>.`:''}</p></div>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only</span><button type="button" class="btn ghost" id="bCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
        <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
    <div class="cols"><div>
@@ -490,6 +502,29 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
   const first=()=>{const t=$('bTalk').value.trim().split(/\s+/)[0]||'';return /^[A-Z][a-z]/.test(t)?t:''};
   const draw=()=>{$('bLine').textContent=bLine(B,first());$('bTx').textContent=bText(B,first())};draw();$('bTalk').oninput=draw;
   $('bCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('bTx').textContent);toast('Copied - paste it in Quo (mobiles only)')}catch(e){toast('Select the text and copy it')}};
+  // 6-question buy box on the call (Dec 6, 2026, Damien: short and sweet, no 80 questions). Saves through the same
+  // submit_buybox the builder's own form uses, so the answers land on their buyer record in DLG HQ.
+  {const BQ={lot_size:['Under 1/4 acre','1/4 to 1/2 acre','1/2 to 1 acre','1 to 5 acres','5+ acres'],price:['Under $50k','$50k to $100k','$100k to $200k','$200k to $400k','$400k+'],
+     utilities:['Public water and sewer only','Septic is OK','Well is OK'],lot_type:['Vacant lots','Teardowns','Both']};
+   document.querySelectorAll('.bqo').forEach(d=>{const n=d.dataset.n,m=!!d.dataset.m;d.innerHTML=BQ[n].map(v=>`<button type="button" class="btn ghost bqb" data-v="${esc(v)}" style="padding:6px 10px;margin:4px 4px 0 0">${esc(v)}</button>`).join('');
+     d.querySelectorAll('.bqb').forEach(b=>b.onclick=()=>{if(!m)d.querySelectorAll('.bqb').forEach(x=>{if(x!==b){x.classList.add('ghost');x.dataset.on=''}});const on=!b.dataset.on;b.dataset.on=on?'1':'';b.classList.toggle('ghost',!on)})});
+   const picked=n=>[...document.querySelectorAll(`.bqo[data-n="${n}"] .bqb`)].filter(b=>b.dataset.on).map(b=>b.dataset.v);
+   let pre=null;$('bbAsk').onclick=async()=>{$('bbq').hidden=!$('bbq').hidden;if($('bbq').hidden||pre||!B.code)return;
+     try{const r=await fetch(SB_URL+'/rest/v1/rpc/buybox_prefill',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({t:B.code})});pre=r.ok?await r.json():{}}catch(e){pre={}}
+     pre=pre||{};if(pre.email&&!$('bqEmail').value)$('bqEmail').value=pre.email;if(!$('bqPhone').value)$('bqPhone').value=pre.phone||B.phone||''};
+   $('bqSave').onclick=async()=>{const msg=t=>$('bqMsg').innerHTML=t;const area=$('bqArea').value.trim(),em=$('bqEmail').value.trim();
+     const miss=[[!area,'the areas (1)'],[!picked('lot_size').length,'lot size (2)'],[!picked('price').length,'price (3)'],[!picked('utilities').length,'septic or sewer (4)'],[!picked('lot_type').length,'vacant or teardowns (5)'],[!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em),'a valid email (6)']].filter(x=>x[0]).map(x=>x[1]);
+     if(miss.length)return msg(`<b style="color:#b42318">Still need: ${miss.join(', ')}.</b>`);
+     if(!B.code)return msg('<b style="color:#b42318">This builder has no buy box link on file, so it can\'t save here. Tell Damien.</b>');
+     if(PREVIEW)return msg('Preview only - nothing was saved');
+     pre=pre||{};const name=(pre.name&&!/@/.test(pre.name)?pre.name:'')||B.name||em;
+     const d={t:B.code,name,company:pre.company||B.company||B.name||'',phone:$('bqPhone').value.trim(),email:em,send_by:['Email'],role:'Builder',represents:'',cities:area,zips:area,counties:area,
+       price:picked('price'),lot_size:picked('lot_size'),lot_type:picked('lot_type')[0]||'',utilities:picked('utilities'),recent_lot:'',deal_breakers:$('bqNote').value.trim(),per_year:'',website:''};
+     $('bqSave').disabled=true;msg('Saving…');
+     try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
+       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||'Something went wrong')}
+       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Filled out the buy box with them</b>.');toast('Buy box saved')}
+     catch(e){$('bqSave').disabled=false;msg(`<b style="color:#b42318">Not saved: ${esc(e.message)}</b> Try again.`)}}}
   document.querySelectorAll('#bForm .out').forEach(b=>b.onclick=()=>{BOUT=b.dataset.o;document.querySelectorAll('#bForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('bWhenWrap').classList.toggle('hidden',BOUT!=='follow_up')});
   document.querySelectorAll('#bForm .drip').forEach(b=>b.onclick=async()=>{b.disabled=true;
     try{const r=await rpc('caller_builder_drip',{tok:TOK,bid:B.id,p_phone:b.dataset.d,p_first:first()});b.textContent=r.added?'Texts started':'Already getting texts';
