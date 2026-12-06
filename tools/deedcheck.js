@@ -54,6 +54,8 @@ window.DC=(function(){
     // New lots are keyed by the state PIN (parno), lots already in DLG HQ by the county parcel ID (altparno).
     lincoln:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','parno',a=>digits(a).length===10?digits(a):null,'parno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Lincoln'"],
              ['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>{const d=digits(a);return d&&d.length<=7?d:null},'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Lincoln'"]],
+    // Davidson (Dec 6, 2026): same as Lincoln - the county's deed dates as published on NC OneMap (saledatetx), keyed by the county account number (altparno)
+    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>digits(a)||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
