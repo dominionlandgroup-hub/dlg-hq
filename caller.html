@@ -307,21 +307,24 @@ Problems or questions:</pre>
   <p>Switch the top of the screen to <b>Builders</b> to call builders instead of sellers. Call builders <b>11am-5pm Eastern</b>, from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
   <h3>The goal</h3><p>One thing: <b>are they buying lots?</b> If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot. Damien does that.</p>
   <h3>The call</h3><ol>
-   <li>Ask for the owner first: "Is this the owner of [company]?"</li>
-   <li>Read the opening line on the screen, then <b>stop and listen</b>.</li>
+   <li>Read the opening line on the screen as written. It says who you are and why you're calling: "Hi, this is [you] with Dominion Land Group. We specialize in sourcing lots for builders in [county]. Are you buying lots right now?" Then <b>stop and listen</b>.</li>
+   <li><b>Not the right person:</b> "Who handles buying lots for your company? What's the best number for them?" Write it in your note.</li>
    <li><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Press the green <b>Fill out the buy box with them now</b> button and fill it out together: ask each question and type their answers. Then pick <b>Filled out the buy box with them</b>.</li>
    <li><b>Busy:</b> press <b>Start texts</b> on their mobile number (4 texts with their buy box link over 2 weeks; they stop when the builder replies or fills it out). Pick <b>Sent buy box link</b>.</li>
-   <li><b>Not buying lots:</b> ask "Do you know any other builders who are buying lots?" and "Would it be okay if I checked back in a few months?" Write any names in <b>Other builders they mentioned</b> (Damien gets a task), then pick <b>Not buying now</b> (comes back in 6 months).</li>
+   <li><b>Not buying lots:</b> flip it: "No problem. Do you have any lots you'd be interested in selling right now?" If yes, write where they are in <b>Lots they want to sell</b> (Damien gets a task). Then ask "Would it be okay if I checked back in a few months?" and pick <b>Not buying now</b> (comes back in 6 months).</li>
    <li><b>Has a lot need right now or wants to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</li>
    <li><b>No answer:</b> leave the short voicemail on the screen, press <b>Start texts</b> if it's a mobile, pick <b>Left voicemail</b>.</li>
    <li><b>"Don't call again":</b> say "I understand, we won't call again" and pick <b>Do not call</b>.</li></ol>
   <h3>What to pick</h3><table><tr><th>Outcome</th><th>What happens</th></tr>${Object.values(BOUTCOMES).map(([t,d])=>`<tr><td>${esc(t)}</td><td>${esc(d)}</td></tr>`).join('')}</table>
-  <h3>Builders with no number (Needs lookup)</h3><p>In Builders mode, press <b>🔎 Needs lookup</b> at the top of the list. Do these when your call list is done or builders aren't picking up. Spend 10 minutes max on each, then move on.</p><ol>
-   <li>Open the Secretary of State business search: <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">North Carolina</a> or <a href="https://businessfilings.sc.gov/BusinessFiling/Entity/Search" target="_blank" rel="noopener">South Carolina</a> (the lookup screen opens the right one for you). Search the company name. Search by hand only, one at a time.</li>
-   <li>Open the matching company. Write down the Manager / Member (the owner). Skip a law firm or filing service listed as registered agent.</li>
-   <li>Search the owner's name and city on <a href="https://www.truepeoplesearch.com" target="_blank" rel="noopener">TruePeopleSearch</a> or <a href="https://www.fastpeoplesearch.com" target="_blank" rel="noopener">FastPeopleSearch</a>.</li>
-   <li>Pick the person whose age and address fit. Copy the wireless numbers first.</li>
-   <li>Type the owner's name and numbers (one per line, mobile or landline) and press <b>Save numbers - move to my call list</b>. If you can't find one, press <b>Couldn't find a number</b>.</li></ol>`],
+  <h3>Builders with no number (Needs lookup)</h3><p>In Builders mode, press <b>🔎 Needs lookup</b> at the top of the list. These are North Carolina companies only. Do them when your call list is done or builders aren't picking up. Spend 10 minutes max on each, then move on. Search by hand only, one at a time.</p><ol>
+   <li>Open the <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">NC Secretary of State business entity search</a> (the lookup screen has the link and the company name to search).</li>
+   <li>Type the company name and search. Click the company in the results.</li>
+   <li>Make sure it's the right business: the name matches and it's <b>Current-Active</b>. The address or county should fit what the lookup screen shows.</li>
+   <li>Click <b>View Filings</b>.</li>
+   <li>Open the most recent filing at the top. It's usually the <b>Annual Report</b>.</li>
+   <li>On the annual report, find the owner (company official / manager / member) and the <b>phone number</b>.</li>
+   <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
+   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. It goes back to Damien.</li></ol>`],
  ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held and a bonus of $250 to $2,000 for every deal that closes from an appointment you set. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
    <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
@@ -432,15 +435,17 @@ function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll(
   $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
 document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==MODE)setMode(b.dataset.m)});
 if(MODE==='builders'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m==='builders')));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display='none'},0)}
+// Damien (Dec 5, 2026): Secretary of State lookups are North Carolina only - SC filings don't show a phone number
+const SC_LK=/^(york|lancaster|chester|chesterfield|greenville|spartanburg|cherokee sc|union sc|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|lexington sc|kershaw|fairfield)\b/i;
 const coName=s=>String(s||'').replace(/,?\s*\b(LLC|L\.L\.C\.?|INC|CORP|CO)\b\.?/gi,'').trim();
 async function loadBQueue(){try{BQ=await rpc('caller_builder_queue',{tok:TOK})||[]}catch(e){BQ=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
   const due=BQ.filter(x=>x.due).length;$('qHead').textContent=`Builders (${BQ.length})${due?` · ${due} follow-up${due>1?'s':''} due`:''}`;
   $('queue').innerHTML=BQ.map(x=>`<button type="button" class="q${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}${x.due?'<span class="due">FOLLOW-UP DUE</span>':''}</div>
     <div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes this year`:''}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(BLBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No builders to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openBuilder(+b.dataset.id));
-  let LK=[];try{LK=await rpc('caller_builder_lookups',{tok:TOK})||[]}catch(e){}window.BLK=LK;
+  let LK=[];try{LK=await rpc('caller_builder_lookups',{tok:TOK})||[]}catch(e){}LK=LK.filter(x=>!SC_LK.test(String(x.county||'')));window.BLK=LK;
   if(LK.length){$('queue').insertAdjacentHTML('afterbegin',`<button type="button" class="btn ghost wide" id="lkJump" style="margin:8px 0 4px">🔎 Needs lookup: ${LK.length} builders with no number (Secretary of State)</button>`);$('lkJump').onclick=()=>{const h=$('lkHead');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})};
-    $('queue').insertAdjacentHTML('beforeend',`<h3 id="lkHead">Needs lookup (${LK.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">No number yet. Do these when your call list is done or builders aren't picking up: Secretary of State, then people search.</p>`+LK.map(x=>`<button type="button" class="q lk${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes`:''}</div></button>`).join(''));
+    $('queue').insertAdjacentHTML('beforeend',`<h3 id="lkHead">Needs lookup (${LK.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">No number yet (North Carolina companies). Do these when your call list is done or builders aren't picking up: NC Secretary of State, then the latest annual report.</p>`+LK.map(x=>`<button type="button" class="q lk${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes`:''}</div></button>`).join(''));
     $('queue').querySelectorAll('.q.lk').forEach(b=>b.onclick=()=>openLookup(+b.dataset.id))}
   if(!PREVIEW)try{const st=await rpc('caller_builder_stats',{tok:TOK});$('qHead').insertAdjacentHTML('afterend','');$('qHead').title='';$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.filled||0} buy boxes`}catch(e){}}
 function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');const part=i<0?'':n.slice(i).split(/-{5,}\s*CALLER NOTES/)[0].replace(/^SKIP TRACE[^\n]*\n/,'');
@@ -454,10 +459,11 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
   const P=builderPhones(B),act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.(?:\s*\w[\w ]*: \d+ new homes[^.]*\.)*)/)||[])[1]||'',mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'';
   const hr=+new Intl.DateTimeFormat('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}).format(new Date());
   $('main').innerHTML=`<div class="rules"><b>Builder calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. The goal is one thing: are they buying lots? If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot - Damien does that.${hr>=17||hr<11?' <b style="color:#b42318">Builder calls are 11am-5pm Eastern. Outside those hours, expect voicemails - do your Secretary of State lookups instead.</b>':''}</div>
-   <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">ask for the owner first: "Is this the owner of ${esc(coName(B.name))}?"</span></div>
+   <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">read it as written - it says who we are and why we're calling</span></div>
      <p class="line" id="bLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
      <p class="small" style="margin:10px 0 0"><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Open their buy box (button below) and fill it out with them. If they're busy, press <b>Start texts</b> on their mobile number and pick <b>Sent buy box link</b>.</p>
-     <p class="small" style="margin:6px 0 0"><b>They say no, not buying lots:</b> before you hang up, ask: "Do you know any other builders who are buying lots?" and "Would it be okay if I checked back in a few months?" Write any names in <b>Other builders they mentioned</b>, then pick <b>Not buying now</b>. If they say don't call again, pick <b>Do not call</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>Not the right person:</b> "Who handles buying lots for your company? What's the best number for them?" Write it in your note.</p>
+     <p class="small" style="margin:6px 0 0"><b>They say no, not buying lots:</b> flip it: "No problem. Do you have any lots you'd be interested in selling right now?" If yes, write where they are (address or area) in <b>Lots they want to sell</b> - Damien gets a task. Then ask "Would it be okay if I checked back in a few months?" and pick <b>Not buying now</b>. If they say don't call again, pick <b>Do not call</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then press <b>Start texts</b> if the number is a mobile.</p>
      <div class="bookrow" style="margin-top:10px"><a class="bookbtn" id="bbFill" href="${B.code?BB_URL+B.code:'https://dominionlandgroup.land/buybox'}" target="_blank" rel="noopener">📝 Fill out the buy box with them now</a></div>
@@ -477,7 +483,7 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
      <label>3. What happened?</label>
      <div class="outs">${Object.entries(BOUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='hot'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
      <div id="bWhenWrap" class="hidden"><label for="bWhen">Call back when?</label><input id="bWhen" type="datetime-local"></div>
-     <label for="bRef">Other builders they mentioned <span class="muted">(name, company, number if they gave one)</span></label><input id="bRef" type="text" placeholder="e.g. Steve at Carolina Craft Homes, Smithfield">
+     <label for="bRef">Lots they want to sell <span class="muted">(address or area, how many, price if they said)</span></label><input id="bRef" type="text" placeholder="e.g. 2 lots on Oak St, Monroe - wants about $40k each">
      <label for="bNote">4. Notes <span class="muted">(areas they build, price range, lot size, anything they said)</span></label><textarea id="bNote" placeholder="e.g. Buys 3-4 lots a year around Smithfield, under $60k, septic OK. Texted the form."></textarea>
      <button class="btn wide" type="submit" id="bSave">Save and go to next builder</button><div class="err" id="bErr" role="alert"></div></form>
    </div></div>`;
@@ -498,14 +504,15 @@ async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">
   $('main').innerHTML=`<div class="rules"><b>Find the owner's number.</b> Search by hand only, one builder at a time. Spend 10 minutes max, then move on.</div>
    <div class="cols"><div><div class="card"><h2>${esc(B.name)}</h2><div class="facts"><div>County</div><div>${esc(B.county||'—')}</div>${act?`<div>Activity</div><div class="small">${esc(act)}</div>`:''}${mail?`<div>Company address</div><div class="small">${esc(mail)}</div>`:''}</div></div>
     <div class="card"><h3 style="font-size:15px">Steps</h3><ol class="small" style="padding-left:18px;margin:6px 0 0">
-     <li>Open the <a href="${sc?'https://businessfilings.sc.gov/BusinessFiling/Entity/Search':'https://www.sosnc.gov/online_services/search/by_title/_Business_Registration'}" target="_blank" rel="noopener">${sc?'SC':'NC'} Secretary of State business search</a>. Search: <b>${esc(coName(B.name))}</b></li>
-     <li>Open the matching company. Write down the Manager / Member (the owner). Skip a law firm or filing service listed as registered agent.</li>
-     <li>Search the owner's name and city on <a href="https://www.truepeoplesearch.com" target="_blank" rel="noopener">TruePeopleSearch</a> (or <a href="https://www.fastpeoplesearch.com" target="_blank" rel="noopener">FastPeopleSearch</a>).</li>
-     <li>Pick the person whose age and address fit. Copy the wireless numbers first.</li></ol></div></div>
+     <li>Open the <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">NC Secretary of State business entity search</a>. Search: <b>${esc(coName(B.name))}</b></li>
+     <li>Click the company. Make sure it's the right one: name matches, <b>Current-Active</b>, address or county fits.</li>
+     <li>Click <b>View Filings</b>, then open the most recent filing at the top (usually the <b>Annual Report</b>).</li>
+     <li>Find the owner (company official / manager / member) and the <b>phone number</b> on the report.</li>
+     <li>Type them below. Note: "NC SOS annual report [year]".</li></ol></div></div>
    <div><form class="card" id="lkForm"><h3 style="font-size:16px">What you found</h3>
      <label for="lkOwner">Owner's name</label><input id="lkOwner" type="text" placeholder="e.g. Mike Jones">
      <label for="lkNums">Phone numbers <span class="muted">(one per line, write mobile or landline)</span></label><textarea id="lkNums" placeholder="(919) 555-1212 mobile&#10;(919) 555-3434 landline"></textarea>
-     <label for="lkNote">Note <span class="muted">(optional: title, where you found them)</span></label><input id="lkNote" type="text" placeholder="e.g. Manager on NC SOS, age 44, Smithfield">
+     <label for="lkNote">Note <span class="muted">(optional: title, where you found them)</span></label><input id="lkNote" type="text" placeholder="e.g. NC SOS annual report 2026, Member/Manager">
      <button class="btn wide" type="submit" id="lkSave">Save numbers - move to my call list</button>
      <button class="btn ghost wide" type="button" id="lkNone" style="margin-top:8px">Couldn't find a number</button>
      <div class="err" id="lkErr" role="alert"></div></form></div></div>`;
@@ -513,14 +520,14 @@ async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">
   $('lkForm').onsubmit=async e=>{e.preventDefault();$('lkErr').textContent='';$('lkSave').disabled=true;
     try{const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:$('lkOwner').value,p_numbers:$('lkNums').value,p_note:$('lkNote').value});markActive();toast(`Saved ${r.numbers} number(s) - ${B.name} is in your call list`);await next()}
     catch(err){$('lkErr').textContent=err.message}finally{const b=$('lkSave');if(b)b.disabled=false}};
-  $('lkNone').onclick=async()=>{const why=$('lkNote').value.trim()||'Searched Secretary of State and people search, no number found';
+  $('lkNone').onclick=async()=>{const why=$('lkNote').value.trim()||'Searched NC Secretary of State - no phone on the annual report';
     try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:$('lkOwner').value,p_note:why,p_when:null});toast('Saved - sent back to Damien');await next()}catch(err){$('lkErr').textContent=err.message}}}
 async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
   const phone=(document.querySelector('#bForm input[name=ph]:checked')||{}).value||'';
   if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
   let when=null;if(BOUT==='follow_up'){if(!$('bWhen').value)return $('bErr').textContent='Pick the callback date and time.';when=new Date($('bWhen').value).toISOString()}
   $('bSave').disabled=true;
-  const ref=$('bRef').value.trim();const note=(ref?'REFERRAL: '+ref+'\n':'')+$('bNote').value;
+  const ref=$('bRef').value.trim();const note=(ref?'LOTS TO SELL: '+ref+'\n':'')+$('bNote').value;
   try{await rpc('caller_builder_log',{tok:TOK,bid:BCUR.id,p_outcome:BOUT,p_phone:BOUT==='all_bad'?'':phone,p_talked_to:$('bTalk').value,p_note:note,p_when:when});
     markActive();toast(ref?'Saved - Damien gets the referral':BOUT==='hot'?'Saved - Damien gets a task to call them':BOUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
     const id=BCUR.id,o=BOUT;await loadBQueue();
