@@ -175,3 +175,19 @@ revoke all on function public.owner_preview_builder_queue(), public.owner_previe
 grant execute on function public.owner_preview_builder_queue(), public.owner_preview_builder_lead(bigint), public.owner_preview_builder_lookups() to authenticated;
 grant execute on function public.caller_builder_queue(text), public.caller_builder_lead(text,bigint), public.caller_builder_log(text,bigint,text,text,text,text,timestamptz) to anon, authenticated;
 grant execute on function public.caller_builder_lookups(text), public.caller_builder_add_numbers(text,bigint,text,text,text), public.caller_builder_drip(text,bigint,text,text), public.caller_builder_stats(text) to anon, authenticated;
+
+-- Dec 5, 2026 (Damien): when a builder isn't buying, the caller flips it - "Do you have any lots you'd sell?"
+-- The dialer writes "LOTS TO SELL: <where>" at the top of the call note; this gives Damien a task to call them.
+create or replace function public.builder_lots_to_sell_task() returns trigger language plpgsql security definer set search_path = public as $$
+declare bname text;
+begin
+  if new.note ~* 'LOTS TO SELL:' then
+    select coalesce(nullif(company,''), name) into bname from buyers where id = new.buyer_id;
+    insert into tasks (title, due_at, status)
+    values ('Builder has lots to sell: ' || coalesce(bname,'?') || coalesce(' (' || nullif(trim(new.talked_to),'') || ')', '') || coalesce(' ' || nullif(new.phone,''), '')
+            || ' - ' || left(substring(new.note from '(?i)LOTS TO SELL:\s*([^\n]*)'), 200) || ' - call them', now(), 'todo');
+  end if;
+  return new;
+end $$;
+drop trigger if exists builder_lots_to_sell on builder_calls;
+create trigger builder_lots_to_sell after insert on builder_calls for each row execute function builder_lots_to_sell_task();
