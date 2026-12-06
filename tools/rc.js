@@ -88,6 +88,14 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
   if((tj.features||[]).length){const s2=await P('https://gis11.services.ncdot.gov/arcgis/rest/services/NCDOT_RoadNC/RoadNC_CenterlinesGray/MapServer/4/query',{...eg,where:"RouteClass='5'",outFields:'RouteClass'});lines=lines.concat((s2.features||[]).flatMap(f=>(f.geometry.paths||[]).map(p=>p.map(pj.f))));fr=frontage(rm,lines);out.town=tj.features[0].attributes.NAME}}
  out.frontFt=Math.round(fr*3.28);
  if(fr<15&&/^brunswick$/i.test(c||'')&&!sc){out.privateRoad=await brunsPrivate(a)} // Rivers Edge, Ocean Ridge Plantation, SeaScape, SeaWatch: private roads OK
+ // Damien (Dec 6, 2026): Len LaRussell buys in Shallotte / Ocean Isle Beach, where many subdivisions (Ocean Isle Palms etc.) have private roads.
+ // There a private road counts as access (Census TIGER private road S1740 or any local road), so those lots aren't thrown out.
+ if(fr<15&&!out.privateRoad&&/^brunswick$/i.test(c||'')&&!sc){const ctr=grid(rings,1)[0];const LEN=[[33.9732,-78.3858,3.5],[33.8943,-78.4267,2.5]];
+  const mi=(la,ln,a2,b2)=>{const t=Math.PI/180,x=Math.sin((a2-la)*t/2)**2+Math.cos(la*t)*Math.cos(a2*t)*Math.sin((b2-ln)*t/2)**2;return 7917.6*Math.asin(Math.sqrt(x))};
+  if(LEN.some(([la,ln,r])=>mi(ctr[1],ctr[0],la,ln)<=r)){const T='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/';
+   const js=await Promise.all([2,6,8].map(l=>P(T+l+'/query',{...eg,where:"MTFCC IN ('S1100','S1200','S1400','S1640','S1740')",outFields:'MTFCC'})));
+   const pl=js.flatMap(j=>(j.features||[]).flatMap(f=>(f.geometry.paths||[]).map(p=>p.map(pj.f))));const pf=frontage(rm,pl);
+   if(pf>=15){out.privateRoad='private road (Shallotte / Ocean Isle Beach)';out.frontFt=Math.round(pf*3.28)}}}
  if(!out.privateRoad){if(fr<=0.5)return {...out,fail:'hold: no public road frontage'};
   if(fr<15)return {...out,fail:'hold: under 50 ft on a public road'}}
  // flood + slope
