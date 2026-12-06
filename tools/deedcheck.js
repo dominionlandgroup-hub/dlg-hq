@@ -49,13 +49,14 @@ window.DC=(function(){
     stanly:[['https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/parcel_records_base_2/FeatureServer/3/query','PIN',a=>digits(a)||null,'PIN,Name1,DateSold,DeedBook',a=>a.DateSold||stanlyBook(+a.DeedBook),a=>a.Name1,100]],
     // York SC (Dec 6, 2026): York County's own ArcGIS Online parcels (TAXMAPID = the map number without dashes), DateSold + Owner1
     york:[['https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query','TAXMAPID',a=>digits(a)||null,'TAXMAPID,Owner1,DateSold',a=>a.DateSold||null,a=>a.Owner1,100]],
-    // Lincoln (Dec 6, 2026): the county's own GIS server refuses every outside connection (browsers on other sites and the relay),
-    // so this uses the county's records as published on NC OneMap (saledatetx = the deed date, ownname = owner), snapshot about mid-2026.
-    // New lots are keyed by the state PIN (parno), lots already in DLG HQ by the county parcel ID (altparno).
-    lincoln:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','parno',a=>digits(a).length===10?digits(a):null,'parno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Lincoln'"],
-             ['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>{const d=digits(a);return d&&d.length<=7?d:null},'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Lincoln'"]],
-    // Davidson (Dec 6, 2026): same as Lincoln - the county's deed dates as published on NC OneMap (saledatetx), keyed by the county account number (altparno)
-    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>digits(a)||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
+    // Lincoln (Dec 6, 2026): the county's own GIS server refuses every outside connection, so this uses Lincoln County's parcel
+    // export on ArcGIS Online (DEEDDATE; snapshot June-Aug 2025, so the last ~16 months of sales aren't in it; no owner names).
+    // NOT the state map's saledatetx: for Lincoln that field is not the deed date (checked against the county: a church owned since 2001 showed 2023).
+    lincoln:[['https://services8.arcgis.com/TaX0xkzgvxdv4n56/arcgis/rest/services/Parcels61125/FeatureServer/0/query','PIN',a=>digits(a).length===10?digits(a):null,'PIN,DEEDDATE',a=>a.DEEDDATE||null,null,100],
+             ['https://services8.arcgis.com/TaX0xkzgvxdv4n56/arcgis/rest/services/Parcels61125/FeatureServer/0/query','PARCELID',a=>{const d=digits(a);return d&&d.length<=6?d.padStart(5,'0'):null},'PARCELID,DEEDDATE',a=>a.DEEDDATE||null,null,100]],
+    // Davidson (Dec 6, 2026): the county's deed dates as published on NC OneMap (saledatetx), keyed by the county account number (altparno).
+    // Checked against Davidson's own parcel layer: month/year and deed book match.
+    davidson:[['https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query','altparno',a=>String(a||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase()||null,'altparno,ownname,saledatetx',a=>ymd(a.saledatetx),a=>a.ownname,100,"cntyname='Davidson'"]],
     wilson:[['https://gis.wilson-co.com/arcgis/rest/services/Open_gov/Opengov_Address_Taxparcels/MapServer/0/query','PIN',a=>String(a).trim()||null,'PIN,DateSold',a=>ymd(a.DateSold),null,50]]
   };
   const cn=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim().replace(/^iredall$/,'iredell').replace(/^duplib$/,'duplin');
