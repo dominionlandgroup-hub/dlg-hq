@@ -1381,7 +1381,7 @@ async function campDrill(cid,kind){
   const nameOf=d=>esc(d.leads?.full_name||'(no name)');
   const link=(d,inner)=>`<a href="#" onclick="closeDrawer();openDeal(${d.id});return false" style="color:inherit;text-decoration:underline">${inner}</a>`;
   try{
-    const {data:deals,error}=await sb.from('deals').select('id,stage_id,property_id,created_at,leads(full_name),properties(address,city,state,zip,apn)').eq('campaign_id',cid).limit(5000);
+    const {data:deals,error}=await sb.from('deals').select('id,stage_id,property_id,created_at,purchase_price,assignment_price,leads(full_name),properties(address,city,state,zip,apn)').eq('campaign_id',cid).limit(5000);
     if(error)return body('Error: '+esc(error.message));
     const rows=deals||[];
     const pids=[...new Set(rows.map(d=>d.property_id).filter(Boolean))];
@@ -1394,11 +1394,11 @@ async function campDrill(cid,kind){
       head='<tr><th>Lead</th><th>Property</th><th>Added</th></tr>';
       out=rows.map(d=>{n++;return `<tr><td>${link(d,nameOf(d))}</td><td>${esc(addr(d.properties))}</td><td>${d.created_at?new Date(d.created_at).toLocaleDateString():''}</td></tr>`}).join('');
     } else if(kind==='offers'){
-      head='<tr><th>Lead</th><th>Property</th><th>Date</th><th class="right">Offer</th></tr>';
-      out=tx.filter(t=>t.kind==='offer').map(t=>{const d=dealOf(t.property_id);n++;return `<tr><td>${d?link(d,nameOf(d)):'—'}</td><td>${esc(addr(d?.properties))}</td><td>${t.tx_date||''}</td><td class="right">${m(t.price)}</td></tr>`}).join('');
+      head='<tr><th>Lead</th><th>Property</th><th>Date</th><th class="right">Offer</th><th class="right">Assignment fee</th></tr>';
+      out=tx.filter(t=>t.kind==='offer').map(t=>{const d=dealOf(t.property_id);n++;return `<tr><td>${d?link(d,nameOf(d)):'—'}</td><td>${esc(addr(d?.properties))}</td><td>${t.tx_date||''}</td><td class="right">${m(t.price)}</td><td class="right">${m(d?.assignment_price)}</td></tr>`}).join('');
     } else if(kind==='purchases'){
-      head='<tr><th>Lead</th><th>Property</th><th>Purchase date</th><th class="right">Purchase price</th></tr>';
-      out=rows.filter(d=>firstTx(d.property_id,'purchase')&&!firstTx(d.property_id,'sale')).map(d=>{const b=firstTx(d.property_id,'purchase');n++;return `<tr><td>${link(d,nameOf(d))}</td><td>${esc(addr(d.properties))}</td><td>${b.tx_date||''}</td><td class="right">${m(b.price)}</td></tr>`}).join('');
+      head='<tr><th>Lead</th><th>Property</th><th>Purchase date</th><th class="right">Purchase price</th><th class="right">Assignment fee</th></tr>';
+      out=rows.filter(d=>firstTx(d.property_id,'purchase')&&!firstTx(d.property_id,'sale')).map(d=>{const b=firstTx(d.property_id,'purchase');n++;return `<tr><td>${link(d,nameOf(d))}</td><td>${esc(addr(d.properties))}</td><td>${b.tx_date||''}</td><td class="right">${m(b.price)}</td><td class="right">${m(d.assignment_price)}</td></tr>`}).join('');
     } else {
       let total=0;
       head='<tr><th>Lead</th><th>Property</th><th>Closed</th><th class="right">Sale price</th><th class="right">Purchase price</th><th class="right">Profit</th></tr>';
