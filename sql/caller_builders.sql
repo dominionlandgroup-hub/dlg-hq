@@ -33,11 +33,19 @@ create or replace function public.caller_builder_queue_core() returns json langu
        and (x.notes ~ '\(\d{3}\) \d{3}-\d{4}' or coalesce(x.phone, '') <> '')),
   l as (select distinct on (buyer_id) buyer_id, outcome, follow_up_at from builder_calls order by buyer_id, created_at desc),
   t as (select buyer_id, count(*) n from builder_calls group by buyer_id),
+  -- Dec 7, 2026 (Damien): two builder records can share one phone (e.g. C. Breeze Properties and Carroll Construction Homes).
+  -- A call logged on either one now counts for both, so the same number doesn't come back on the list.
+  ph as (select id, right(regexp_replace(coalesce(phone,''), '\D', '', 'g'), 10) d from buyers where bb_group = 'Building buyers list'),
+  lp as (select distinct on (ph.d) ph.d, c.outcome, c.follow_up_at from builder_calls c join ph on ph.id = c.buyer_id
+          where length(ph.d) = 10 order by ph.d, c.created_at desc),
   q as (
     select b.*, l.outcome, l.follow_up_at, coalesce(t.n, 0) tries, (l.follow_up_at is not null and l.follow_up_at <= now()) due
       from b left join l on l.buyer_id = b.id left join t on t.buyer_id = b.id
-     where l.outcome is null
+      left join ph on ph.id = b.id left join lp on lp.d = ph.d
+     where (l.outcome is null
         or (l.outcome not in ('filled_bb', 'lookup_none', 'do_not_call', 'not_builder', 'all_bad', 'hot') and (l.follow_up_at is null or l.follow_up_at <= now())))
+       and (lp.outcome is null
+        or (lp.outcome not in ('filled_bb', 'lookup_none', 'do_not_call', 'not_builder', 'all_bad', 'hot') and (lp.follow_up_at is null or lp.follow_up_at <= now()))))
   select coalesce(json_agg(json_build_object('id', id, 'name', name, 'county', array_to_string(counties, ', '), 'homes', homes,
            'tries', tries, 'last_outcome', outcome, 'due', due) order by due desc, tries, homes desc, name), '[]'::json)
     from (select * from q order by due desc, tries, homes desc, name limit 150) z
