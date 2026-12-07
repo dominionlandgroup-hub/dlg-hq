@@ -1721,6 +1721,7 @@ async function vCampaign(id){
   const st=(l,v,col)=>`<div class="pst"><div class="l">${l}</div><div class="v" ${col?`style="color:${col}"`:''}>${v}</div></div>`;
   const stc=(l,v,k)=>`<div class="pst" style="cursor:pointer" title="Click to see the list" onclick="campDrill(${id},'${k}')"><div class="l">${l} ›</div><div class="v">${v}</div></div>`;
   $('view').innerHTML=`<div class="card"><div class="pstats" style="grid-template-columns:repeat(9,1fr)">${st('Mail date',fmtDate(c.drop_date||c.created_at))}${st('Letters',lettersLots(c))}${st('Amount spent',money(c.cost),'#a7822a')}${stc('Responses',s.deals,'responses')}${st('Response Rate',s.resp.toFixed(2)+'%')}${st('Cost per lead',s.deals?money((+c.cost||0)/s.deals):'—')}${stc('Offers',s.offers,'offers')}${stc('Under Contract',s.purchases,'purchases')}${stc('Closed',s.sales,'closed')}</div></div>
+   ${c.channel==='mail'&&(!c.mail_status||c.mail_status==='not_sent')?`<div class="card" id="c_ready"><b>Mail-ready check</b> <span class="small muted">running the mail guard on every record…</span></div>`:''}
    ${c.channel==='mail'?`<div class="card"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><b>Mailing Progress</b><div style="flex:1;min-width:220px">${mailProgress(c)}</div>
      <span class="small muted">${[['To mail house',c.mail_to_house_at],['Received',c.mail_received_at],['Processing',c.mail_processing_at],['Mailed',c.mail_sent_at]].filter(x=>x[1]).map(x=>x[0]+' '+new Date(x[1]).toLocaleDateString()).join(' · ')}</span>
      <button class="btn ghost sm" onclick="copyMailLink(${id})">Copy mail house link</button></div></div>`:''}
@@ -1730,6 +1731,7 @@ async function vCampaign(id){
      <select id="rboard" style="width:auto"><option value="">Board: Any</option><option value="seller" ${RSTATE.board==='seller'?'selected':''}>Seller Deals</option><option value="buyer" ${RSTATE.board==='buyer'?'selected':''}>Buyer Deals</option></select>
      <span style="flex:1"></span><div class="menu"><button class="btn ghost" onclick="toggleMenu(this)">Actions ▾</button><div class="mlist"><a href="#" onclick="adjustPrice(${id});return false">Adjust Price</a><a href="#" onclick="exportCampaign(${id});return false">Export</a></div></div></div></div>
    <div id="rlist"><div class="muted">Loading…</div></div>`;
+  if(c.channel==='mail'&&(!c.mail_status||c.mail_status==='not_sent'))campReady(id,c.drop_date);
   const rsReset=()=>{RSTATE.all=false;RSTATE.sel.clear();RSTATE.page=0};let t;$('rq').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{RSTATE.q=e.target.value.trim();rsReset();loadRecs(id)},300)};
   $('rtag').onchange=e=>{RSTATE.tag=e.target.value;rsReset();loadRecs(id)};$('rboard').onchange=e=>{RSTATE.board=e.target.value;rsReset();loadRecs(id)};
   loadRecs(id)}
@@ -1887,6 +1889,19 @@ const campLetters=c=>{const r=c.records||0,L=+c.cost>0?Math.round(+c.cost/MAIL_P
 // county_state should be just the state ("NC"); older imports saved "Cabarrus, NC", which showed "Cabarrus, Cabarrus, NC".
 const cst=s=>String(s||'').replace(/^.*,\s*/,'').trim();
 const campUnit=c=>/house/i.test((c.template||'')+' '+(c.name||''))?'houses':'lots';
+// Mail-ready check (Dec 6, 2026, Damien: Week 5 showed 4,999 letters but 1,079 records were already mailed within 60 days,
+// Due Diligence / do-not-mail, or had a seller deal - Start Mailing would have dropped them and left about 4,000). The campaign
+// page now runs the same mail guard on every record as soon as it opens, so the letter count shown is what can actually mail.
+// Start Mailing still does the rest (owner and deed check, zoning, MLS) and tops up from the next campaign.
+async function campReady(cid,md){const el=()=>$('c_ready');const set=h=>{const e=el();if(e)e.innerHTML=h};
+  try{const all=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,'+OWN_SEL).eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;all.push(...(data||[]));if(!data||data.length<1000)break}
+    const hits=[];for(let i=0;i<all.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:all.slice(i,i+400).map(r=>r.id),md:md||localISO()});if(error)throw error;hits.push(...(data||[]))}
+    const bad=new Set(hits.map(h=>h.record_id)),ok=all.filter(r=>!bad.has(r.id)),why={};hits.forEach(h=>{const k=/60 days/.test(h.reason)?'mailed in the last 60 days':/Due Diligence/.test(h.reason)?'Due Diligence / do-not-mail':h.reason;why[k]=(why[k]||0)+1});
+    const n=letterCount(ok),short=MAIL_MIN-n;
+    set(`<b>Mail-ready check</b> <span class="small muted">(mail guard, ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})})</span><div style="margin-top:6px"><b style="font-size:18px;color:${short>0?'var(--red)':'var(--green,#2e7d32)'}">${n.toLocaleString()} letters ready to mail</b> <span class="small muted">(${ok.length.toLocaleString()} lots)</span>`+
+      (hits.length?`<br><span class="small">${hits.length.toLocaleString()} records blocked: ${Object.entries(why).map(([k,v])=>`${v.toLocaleString()} ${esc(k)}`).join(' · ')}</span>`:'<br><span class="small">No records blocked.</span>')+
+      (short>0?`<br><span class="small">Short ${short.toLocaleString()} of ${MAIL_MIN.toLocaleString()}. Start Mailing removes the blocked records and tops up from the next campaign, then checks owners, deeds, zoning and the MLS before anything is sent.</span>`:'')+`</div>`)}
+  catch(e){set(`<b>Mail-ready check</b> <span class="small" style="color:var(--red)">couldn't run: ${esc(e.message)}</span>`)}}
 const lettersLots=c=>`${campLetters(c).toLocaleString()} letters <span class="small muted">(${(c.records||0).toLocaleString()} ${campUnit(c)})</span>`;
 // ---------- POOLS (Nov 2026): checked lots wait in POOL campaigns (dated 2099-12-31) until a week's send is built ----------
 // "Build next week" takes up to 5,000 letters (whole owners, oldest records first), skips anyone (owner or property) in
