@@ -2831,7 +2831,7 @@ async function ccWithDeals(res,cols){const rows=res.data||[];const ids=[...new S
 // builder dialer calls (builder_calls) count on the time clock and KPIs too, mapped to the seller outcome words:
 // filled buy box / hot = a win (counted with appointments), lookups count only as activity (not calls)
 const BC_MAP={filled_bb:'appointment',hot:'appointment',sent_link:'follow_up',follow_up:'follow_up',not_interested:'not_interested',not_builder:'not_interested',do_not_call:'not_interested',voicemail:'voicemail',no_answer:'no_answer',wrong_number:'wrong_number',all_bad:'wrong_number'};
-async function builderCalls(since,until){let q=sb.from('builder_calls').select('caller_id,outcome,note,created_at').gte('created_at',since);if(until)q=q.lt('created_at',until);const {data}=await q.order('created_at').limit(5000);
+async function builderCalls(since,until){let q=sb.from('builder_calls').select('caller_id,buyer_id,outcome,note,created_at').gte('created_at',since);if(until)q=q.lt('created_at',until);const {data}=await q.order('created_at').limit(5000);
   const calls=[],acts=[];for(const r of data||[]){acts.push(r);if(BC_MAP[r.outcome])calls.push({caller_id:r.caller_id,outcome:BC_MAP[r.outcome],note:r.note,created_at:r.created_at,builder:true})}return {calls,acts}}
 async function callerTimesheet(A,wk){
   const t0=etMidnight(wk),t1=new Date(t0.getTime()+7*86400000);
@@ -2842,6 +2842,18 @@ async function callerTimesheet(A,wk){
   if(se)return `<div class="card"><b>Time clock: one-time setup needed.</b><p class="small">Run <code>sql/caller_timeclock.sql</code> in Supabase (SQL Editor, paste, Run), then reload.</p></div>`;
   const rate=id=>Number((acc2||[]).find(a=>a.id===id)?.hourly_rate||0);
   const BCW=await builderCalls(t0.toISOString(),t1.toISOString());
+  // card opens from the caller screen (sql/caller_events.sql) + how many builders still need a lookup
+  const evr=await sb.from('caller_events').select('caller_id,kind,ref,at').gte('at',t0.toISOString()).lt('at',t1.toISOString()).order('at').limit(10000);
+  const EVW=evr.error?null:(evr.data||[]);
+  const SC_LK=/^(york|lancaster|chester|chesterfield|greenville|spartanburg|cherokee sc|union sc|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|lexington sc|kershaw|fairfield)\b/i;
+  let lkLeft=null;try{const r=await sb.rpc('owner_preview_builder_lookups');if(!r.error)lkLeft=(r.data||[]).filter(x=>!SC_LK.test(String(x.county||''))).length}catch(e){}
+  // names for the timeline
+  const bIds=[...new Set([...(EVW||[]).filter(e=>e.kind!=='open_lead').map(e=>e.ref),...BCW.acts.map(x=>x.buyer_id)].filter(Boolean))],BN={};
+  for(let i=0;i<bIds.length;i+=200){const {data}=await sb.from('buyers').select('id,name').in('id',bIds.slice(i,i+200));(data||[]).forEach(b=>BN[b.id]=b.name)}
+  const dIds=[...new Set((EVW||[]).filter(e=>e.kind==='open_lead').map(e=>e.ref).filter(Boolean))],DN={};
+  for(let i=0;i<dIds.length;i+=200){const {data}=await sb.from('deals').select('id,property_label').in('id',dIds.slice(i,i+200));(data||[]).forEach(d=>DN[d.id]=d.property_label)}
+  const tfmt=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+  const BCL={filled_bb:'filled buy box',hot:'HOT',sent_link:'sent buy box link',follow_up:'follow up',not_interested:'not interested',not_builder:'not a builder',do_not_call:'do not call',voicemail:'voicemail',no_answer:'no answer',wrong_number:'wrong number',all_bad:'all numbers bad'};
   const dayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(t));
   const days=[...Array(7)].map((_,i)=>dayOf(t0.getTime()+i*86400000+12*3600000));
   const IDLE=20; // minutes clocked in with no call logged and no dial from the caller's Quo line
@@ -2851,7 +2863,8 @@ async function callerTimesheet(A,wk){
   const dialsOf=id=>{const ln=d10((acc2||[]).find(a=>a.id===id)?.quo_line||'7042755457');return (dials||[]).filter(m=>d10(m.our_number)===ln).map(m=>new Date(m.created_at))};
   const prev=new Date(etMidnight(wk).getTime()-7*86400000+12*3600000),next=new Date(t0.getTime()+7*86400000+12*3600000);
   const out=A.filter(a=>a.active||(sh||[]).some(x=>x.caller_id===a.id)).map(a=>{
-    const S=(sh||[]).filter(x=>x.caller_id===a.id),K0=(cl||[]).filter(x=>x.caller_id===a.id),K=[...K0,...BCW.calls.filter(x=>x.caller_id===a.id)],DL=[...dialsOf(a.id),...BCW.acts.filter(x=>x.caller_id===a.id).map(x=>new Date(x.created_at))];
+    const S=(sh||[]).filter(x=>x.caller_id===a.id),K0=(cl||[]).filter(x=>x.caller_id===a.id),K=[...K0,...BCW.calls.filter(x=>x.caller_id===a.id)],DL=[...dialsOf(a.id),...BCW.acts.filter(x=>x.caller_id===a.id).map(x=>new Date(x.created_at)),...(EVW||[]).filter(e=>e.caller_id===a.id).map(e=>new Date(e.at))];
+    const EV=(EVW||[]).filter(e=>e.caller_id===a.id),ACT=BCW.acts.filter(x=>x.caller_id===a.id);
     // working blocks: in/break_end opens, break_start/out closes
     const blocks=[],breaks=[],lunches=[];let open=null,bopen=null,lopen=null;
     for(const x of S){const t=new Date(x.at);if(x.kind==='in'||x.kind==='break_end'||x.kind==='lunch_end'){open=t;if(x.kind==='break_end'&&bopen){breaks.push([bopen,t]);bopen=null}if(x.kind==='lunch_end'&&lopen){lunches.push([lopen,t]);lopen=null}}
@@ -2868,7 +2881,24 @@ async function callerTimesheet(A,wk){
     // paid time = time working + up to 30 min of breaks a day (two paid 15s); lunch is unpaid
     days.forEach(d=>per[d].paid=per[d].work+Math.min(per[d].brk,30));
     for(const c of K){const p=per[dayOf(c.created_at)];if(!p)continue;p.calls++;if(['appointment','follow_up','not_interested','transferred'].includes(c.outcome))p.reached++;if(c.outcome==='appointment')p.appt++}
-    const tot=days.reduce((o,d)=>{for(const k of ['work','brk','lunch','paid','calls','reached','appt','idle'])o[k]+=per[d][k];return o},{work:0,brk:0,lunch:0,paid:0,calls:0,reached:0,appt:0,idle:0});
+    // lookups per day: found / no number / left unsaved, numbers added, minutes per lookup (from the card open)
+    days.forEach(d=>Object.assign(per[d],{lkF:0,lkN:0,lkLeft:0,nums:0,lkMins:[]}));
+    for(const x of ACT){const p=per[dayOf(x.created_at)];if(!p)continue;if(x.outcome==='lookup_found'){p.lkF++;p.nums+=+(String(x.note||'').match(/Found (\d+)/)||[0,0])[1]}else if(x.outcome==='lookup_none')p.lkN++;else continue;
+      const op=EV.filter(e=>e.kind==='open_lookup'&&e.ref===x.buyer_id&&new Date(e.at)<=new Date(x.created_at)).pop();if(op&&dayOf(op.at)===dayOf(x.created_at))p.lkMins.push((new Date(x.created_at)-new Date(op.at))/60000)}
+    for(const e of EV)if(e.kind==='left_lookup'&&per[dayOf(e.at)])per[dayOf(e.at)].lkLeft++;
+    // timeline per day: card opens, outcomes, lookups, dials (back-to-back dials grouped), shift changes
+    const SHL={in:'Clocked in',out:'Clocked out',break_start:'Break',break_end:'Back from break',lunch_start:'Lunch',lunch_end:'Back from lunch'};
+    const timeline=d=>{const L=[];
+      S.filter(x=>dayOf(x.at)===d).forEach(x=>L.push([new Date(x.at),'<b>'+esc(SHL[x.kind]||x.kind)+'</b>']));
+      EV.filter(e=>dayOf(e.at)===d).forEach(e=>L.push([new Date(e.at),e.kind==='open_lead'?'Opened seller lead: '+esc(String(DN[e.ref]||'#'+e.ref).slice(0,50)):e.kind==='open_builder'?'Opened builder: '+esc(BN[e.ref]||'#'+e.ref):e.kind==='open_lookup'?'Opened lookup: '+esc(BN[e.ref]||'#'+e.ref):'<span style="color:#8a5a00">Left lookup unsaved: '+esc(BN[e.ref]||'#'+e.ref)+'</span>']));
+      ACT.filter(x=>dayOf(x.created_at)===d).forEach(x=>L.push([new Date(x.created_at),x.outcome==='lookup_found'?'<b style="color:var(--green)">Saved lookup</b>: '+esc(BN[x.buyer_id]||'')+' ('+esc(String(x.note||''))+')':x.outcome==='lookup_none'?'Lookup, no number: '+esc(BN[x.buyer_id]||''):'Logged builder call: '+esc(BN[x.buyer_id]||'')+' · '+esc(BCL[x.outcome]||x.outcome)]));
+      K0.filter(c=>dayOf(c.created_at)===d).forEach(c=>L.push([new Date(c.created_at),'Logged seller call: '+esc(String(c.deals?.property_label||'').slice(0,40))+' · '+esc(c.outcome)]));
+      const dd=DL.filter(t=>dayOf(t)===d).filter(t=>!L.some(([u])=>u.getTime()===t.getTime())).sort((x,y)=>x-y);let g=null;
+      for(const t of dd){if(g&&t-g.e<=10*60000){g.e=t;g.n++}else{g&&L.push([g.s,g.n+' dial'+(g.n>1?'s':'')+(g.n>1?' (to '+tfmt(g.e)+')':'')]);g={s:t,e:t,n:1}}}g&&L.push([g.s,g.n+' dial'+(g.n>1?'s':'')+(g.n>1?' (to '+tfmt(g.e)+')':'')]);
+      L.sort((x,y)=>x[0]-y[0]);if(!L.length)return '';
+      return `<tr><td colspan="10" style="padding-top:0"><details><summary class="small">Timeline · ${dl(d)}</summary><div class="small" style="margin:6px 0 4px">${L.map(([t,h])=>`<div><span class="muted" style="display:inline-block;min-width:64px">${tfmt(t)}</span>${h}</div>`).join('')}</div></details></td></tr>`};
+    const tot=days.reduce((o,d)=>{for(const k of ['work','brk','lunch','paid','calls','reached','appt','idle','lkF','lkN','lkLeft','nums'])o[k]+=per[d][k];return o},{work:0,brk:0,lunch:0,paid:0,calls:0,reached:0,appt:0,idle:0,lkF:0,lkN:0,lkLeft:0,nums:0});
+    const lkM=days.flatMap(d=>per[d].lkMins),lkAvg=lkM.length?lkM.reduce((x,y)=>x+y,0)/lkM.length:0;
     const hrs=tot.work/60,pay=(tot.paid/60)*rate(a.id),cph=hrs?tot.calls/hrs:0;
     const appts=K0.filter(c=>c.outcome==='appointment'),bwins=K.filter(c=>c.builder&&c.outcome==='appointment').length;
     // by county: from the lead label (e.g. "NEW Cabarrus - ...", "Gaston #17 ..."), else the column name
@@ -2883,10 +2913,12 @@ async function callerTimesheet(A,wk){
       <div><div class="small muted">Pay this week</div><b style="font-size:20px">$${pay.toFixed(2)}</b></div>
       <div><div class="small muted">Calls per hour</div><b style="font-size:20px;color:${hrs&&cph<15?'#8a5a00':'inherit'}">${cph.toFixed(1)}</b> <span class="small muted">target 15+</span></div>
       <div><div class="small muted">Appointments</div><b style="font-size:20px">${tot.appt}</b>${bwins?` <span class="small muted">incl. ${bwins} builder buy box / hot</span>`:''}</div>
-      <div><div class="small muted">Idle while clocked in</div><b style="font-size:20px;color:${tot.idle>=60?'var(--red)':'inherit'}">${hmin(tot.idle)}</b> <span class="small muted">${IDLE}+ min with no call, dial or lookup</span></div></div>
-     <p class="small muted" style="margin:0 0 8px">Calls = seller leads + builder dialer calls (number lookups count as activity, not calls).</p>
-     <table><tr><th>Day</th><th>Paid</th><th>Calling</th><th>Breaks (paid up to 30m)</th><th>Lunch (unpaid)</th><th>Calls</th><th>Reached</th><th>Appts</th><th>Idle</th></tr>
-      ${days.map(d=>{const p=per[d];if(!p.work&&!p.calls)return '';return `<tr><td>${dl(d)}</td><td><b>${hmin(p.paid)}</b></td><td>${hmin(p.work)}</td><td>${hmin(p.brk)}${p.brk>30?' <span class="small" style="color:#8a5a00">(+'+Math.round(p.brk-30)+'m unpaid)</span>':''}</td><td>${hmin(p.lunch)}</td><td>${p.calls}${p.work?` <span class="small muted">(${(p.calls/(p.work/60)).toFixed(1)}/hr)</span>`:''}</td><td>${p.reached}</td><td>${p.appt}</td><td class="small">${p.idle?`<b style="color:${p.idle>=60?'var(--red)':'#8a5a00'}">${hmin(p.idle)}</b><br>${p.idleList.map(esc).join('<br>')}`:'—'}</td></tr>`}).join('')||'<tr><td colspan="9" class="muted">No clock-ins this week.</td></tr>'}</table>
+      <div><div class="small muted">Idle while clocked in</div><b style="font-size:20px;color:${tot.idle>=60?'var(--red)':'inherit'}">${hmin(tot.idle)}</b> <span class="small muted">${IDLE}+ min with no call, dial, lookup or card opened</span></div>
+      <div><div class="small muted">Lookups this week</div><b style="font-size:20px">${tot.lkF+tot.lkN}</b> <span class="small muted">${tot.lkF} found (${tot.nums} numbers) · ${tot.lkN} no number${tot.lkLeft?` · <b style="color:#8a5a00">${tot.lkLeft} left unsaved</b>`:''}${lkAvg?` · ${Math.round(lkAvg)} min each`:''}${lkLeft!==null?` · ${lkLeft} still need a lookup`:''}</span></div></div>
+     ${EVW===null?'<p class="small" style="margin:0 0 8px"><b>Timeline setup:</b> run <code>sql/caller_events.sql</code> in Supabase (SQL Editor, paste, Run) so card opens show up here.</p>':''}
+     <p class="small muted" style="margin:0 0 8px">Calls = seller leads + builder dialer calls. Lookups count as activity, not calls. Open a day's Timeline to see what she did, minute by minute.</p>
+     <table><tr><th>Day</th><th>Paid</th><th>Calling</th><th>Breaks (paid up to 30m)</th><th>Lunch (unpaid)</th><th>Calls</th><th>Reached</th><th>Appts</th><th>Lookups</th><th>Idle</th></tr>
+      ${days.map(d=>{const p=per[d];if(!p.work&&!p.calls&&!p.lkF&&!p.lkN)return '';return `<tr><td>${dl(d)}</td><td><b>${hmin(p.paid)}</b></td><td>${hmin(p.work)}</td><td>${hmin(p.brk)}${p.brk>30?' <span class="small" style="color:#8a5a00">(+'+Math.round(p.brk-30)+'m unpaid)</span>':''}</td><td>${hmin(p.lunch)}</td><td>${p.calls}${p.work?` <span class="small muted">(${(p.calls/(p.work/60)).toFixed(1)}/hr)</span>`:''}</td><td>${p.reached}</td><td>${p.appt}</td><td class="small">${p.lkF+p.lkN?`${p.lkF} found · ${p.lkN} none`:'0'}${p.lkLeft?`<br><b style="color:#8a5a00">${p.lkLeft} left unsaved</b>`:''}</td><td class="small">${p.idle?`<b style="color:${p.idle>=60?'var(--red)':'#8a5a00'}">${hmin(p.idle)}</b><br>${p.idleList.map(esc).join('<br>')}`:'—'}</td></tr>${timeline(d)}`}).join('')||'<tr><td colspan="10" class="muted">No clock-ins this week.</td></tr>'}</table>
      ${byCRows.length?`<p class="small" style="margin:10px 0 4px"><b>By county</b> (which markets turn calls into appointments)</p><table><tr><th>County</th><th>Calls</th><th>Reached</th><th>Appts</th><th>Appts per 100 calls</th></tr>${byCRows.map(([n,o])=>`<tr><td>${esc(n)}</td><td>${o.calls}</td><td>${o.reached}</td><td>${o.appt}</td><td>${o.calls?(o.appt*100/o.calls).toFixed(1):'0'}</td></tr>`).join('')}</table>`:''}
      ${appts.length?`<p class="small" style="margin:10px 0 4px"><b>Appointments she set</b> (current column shows if it held)</p><table>${appts.map(c=>`<tr><td class="small">${c.appt_at?new Date(c.appt_at).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET':''}</td><td class="small"><a href="#" onclick="openDeal(${c.deal_id});return false">${esc(String(c.deals?.property_label||'deal').slice(0,60))}</a></td><td class="small">${esc(String(window._BSN[c.deals?.stage_id]||'').replace('Duet - ',''))}</td></tr>`).join('')}</table>`:''}
      <p class="small muted" style="margin:8px 0 0"><a href="#" onclick="window.CALLER_TS_WEEK='${dayOf(prev)}';vCallers();return false">← Previous week</a>${wk<callerWeek()?` · <a href="#" onclick="window.CALLER_TS_WEEK='${dayOf(next)}';vCallers();return false">Next week →</a>`:''}</p></div>`}).join('');
