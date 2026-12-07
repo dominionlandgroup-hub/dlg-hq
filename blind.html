@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Blind Offer Check</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--red:#b23b3b;--green:#2f6b3a;--gold:#D5A940}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.4}
+main{max-width:1280px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;margin:0 0 2px;color:var(--brand)}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.stats{display:flex;flex-wrap:wrap;gap:10px}.st{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:120px}.st b{display:block;font-size:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,input{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.tw{overflow-x:auto;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:1100px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:#f1eef6;font-size:12px;cursor:pointer;white-space:nowrap;position:sticky;top:0}
+td.r,th.r{text-align:right}tr.good{background:#eef7ef}tr.cut{background:#fbeeee;opacity:.7}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 9px}
+button.g{border-color:var(--green);color:var(--green)}button.c{border-color:var(--red);color:var(--red)}
+a{color:var(--brand)}.err{color:var(--red);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+ <h1>Blind Offer Check</h1>
+ <div class="muted small" id="sub">Loading…</div>
+ <div class="card small" id="rule"></div>
+ <div class="stats" id="stats" style="margin-top:12px"></div>
+ <div class="card"><div class="row">
+  <label>County <select id="fc"><option value="">All</option></select></label>
+  <label>Min fee <select id="ff"><option value="0">Any</option><option value="5000">$5,000+</option><option value="10000" selected>$10,000+</option><option value="20000">$20,000+</option></select></label>
+  <label>Comp within <select id="fd"><option value="0.5">½ mile</option><option value="0.25">¼ mile</option></select></label>
+  <label>Show <select id="fs"><option value="">All</option><option value="todo">Not checked</option><option value="good">Good</option><option value="cut">Cut</option></select></label>
+  <input id="fq" placeholder="Search address or parcel" style="min-width:200px">
+  <span class="muted small" id="cnt"></span>
+ </div></div>
+ <div class="tw"><table><thead><tr id="hd"></tr></thead><tbody id="tb"></tbody></table></div>
+ <div class="muted small" style="margin-top:8px">Shows the first 300 rows that match. Good / Cut marks save to DLG HQ so Claude can read them.</div>
+</main>
+<script>
+// Blind offer spot check (Dec 6, 2026). Damien: blind offers make the money; price each clean lot off ONE best comp, not an average.
+// Reads hub_targets 'blind_offers_v1' (built by Claude from Canopy closed lot/acreage sales) and saves Good/Cut marks to 'blind_offers_marks_v1'.
+const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'$'+Math.round(+n||0).toLocaleString();
+let D=null,R=[],M={},S={k:'fee',d:-1};
+const COLS=[['county','County'],['lot','Lot (parcel · address)'],['acres','Acres','r'],['comp','Comp sold (MLS)'],['comp_price','Comp price','r'],['comp_acres','Comp acres','r'],['comp_date','Sold'],['comp_miles','Miles','r'],['offer','Offer','r'],['fee','Fee','r'],['mark','Check']];
+async function load(){
+  const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
+  const [{data:a,error:e1},{data:b}]=await Promise.all([sb.from('hub_targets').select('data').eq('key','blind_offers_v1').single(),sb.from('hub_targets').select('data').eq('key','blind_offers_marks_v1').maybeSingle()]);
+  if(e1||!a){$('sub').innerHTML='<span class="err">No blind offer pricing saved yet.</span>';return}
+  D=a.data;M=(b&&b.data&&b.data.m)||{};const c=D.cols;
+  R=D.rows.map(x=>Object.fromEntries(c.map((k,i)=>[k,x[i]])));
+  $('sub').textContent=`Priced ${new Date(D.made+'T12:00:00').toLocaleDateString()} · ${R.length.toLocaleString()} clean lots with a comp`;
+  $('rule').innerHTML='<b>How each lot is priced:</b> '+esc(D.rule);
+  [...new Set(R.map(r=>r.county))].sort().forEach(x=>$('fc').insertAdjacentHTML('beforeend',`<option>${esc(x)}</option>`));
+  $('hd').innerHTML=COLS.map(([k,l,cl])=>`<th class="${cl||''}" data-k="${k}">${l}</th>`).join('');
+  $('hd').onclick=e=>{const k=e.target.dataset.k;if(!k||k==='mark'||k==='lot'||k==='comp')return;S.d=S.k===k?-S.d:-1;S.k=k;draw()};
+  ['fc','ff','fd','fs'].forEach(id=>$(id).onchange=draw);$('fq').oninput=draw;draw()}
+function draw(){
+  const c=$('fc').value,f=+$('ff').value,d=+$('fd').value,s=$('fs').value,q=$('fq').value.trim().toLowerCase();
+  let L=R.filter(r=>(!c||r.county===c)&&r.fee>=f&&r.comp_miles<=d&&(!s||(s==='todo'?!M[r.property_id]:M[r.property_id]===s))&&(!q||(r.address+' '+r.apn+' '+r.comp_address).toLowerCase().includes(q)));
+  L.sort((a,b)=>((a[S.k]>b[S.k])?1:(a[S.k]<b[S.k])?-1:0)*S.d);
+  const fees=L.map(r=>r.fee).sort((a,b)=>a-b),med=fees.length?fees[Math.floor(fees.length/2)]:0;
+  const g=Object.values(M).filter(v=>v==='good').length,x=Object.values(M).filter(v=>v==='cut').length;
+  $('stats').innerHTML=[['Lots shown',L.length.toLocaleString()],['Middle fee',money(med)],['Comp within ¼ mile',L.filter(r=>r.comp_miles<=0.25).length.toLocaleString()],['Marked good',g],['Marked cut',x]].map(([l,v])=>`<div class="st"><span class="muted small">${l}</span><b>${v}</b></div>`).join('');
+  $('cnt').textContent=L.length>300?`showing 300 of ${L.length.toLocaleString()}`:'';
+  const gm=a=>'https://www.google.com/maps/search/'+encodeURIComponent(a);
+  $('tb').innerHTML=L.slice(0,300).map(r=>{const m=M[r.property_id]||'';return `<tr class="${m}" data-id="${r.property_id}"><td>${esc(r.county)}</td><td><b>${esc(r.apn)}</b><br>${r.address?`<a href="${gm(r.address+', '+r.county+' County NC')}" target="_blank" rel="noopener">${esc(r.address)}</a>`:'<span class="muted">no street address</span>'}</td><td class="r">${(+r.acres).toFixed(2)}</td><td><a href="${gm(r.comp_address)}" target="_blank" rel="noopener">${esc(r.comp_address)}</a><br><span class="muted small">MLS ${esc(r.comp_mls)}${r.comps_in_band>1?` · ${r.comps_in_band} comps nearby`:''}</span></td><td class="r">${money(r.comp_price)}</td><td class="r">${(+r.comp_acres).toFixed(2)}</td><td>${esc(r.comp_date)}</td><td class="r">${(+r.comp_miles).toFixed(2)}</td><td class="r"><b>${money(r.offer)}</b></td><td class="r" style="color:var(--green)"><b>${money(r.fee)}</b></td><td style="white-space:nowrap"><button class="g" data-m="good">Good</button> <button class="c" data-m="cut">Cut</button></td></tr>`}).join('')||'<tr><td colspan="11" class="muted">Nothing matches.</td></tr>'}
+$('tb').onclick=async e=>{const b=e.target.closest('button[data-m]');if(!b)return;const id=b.closest('tr').dataset.id;M[id]=M[id]===b.dataset.m?undefined:b.dataset.m;if(!M[id])delete M[id];draw();
+  const {data:ex}=await sb.from('hub_targets').select('key').eq('key','blind_offers_marks_v1');const body={m:M,updated:new Date().toISOString()};
+  const r=ex&&ex.length?await sb.from('hub_targets').update({data:body}).eq('key','blind_offers_marks_v1'):await sb.from('hub_targets').insert({key:'blind_offers_marks_v1',data:body});if(r.error)$('cnt').textContent='Could not save: '+r.error.message};
+load();
+</script>
+</body>
+</html>
