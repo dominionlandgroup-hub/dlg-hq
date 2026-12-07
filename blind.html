@@ -60,13 +60,13 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n==null||n===''?'—':'$'+Math.round(+n||0).toLocaleString();
 const dt=s=>s?new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
-let D=null,R=[],M={},S={k:'fee1',d:-1},PG=0;const PS=300;
+let D=null,R=[],M={},N={},S={k:'fee1',d:-1},PG=0;const PS=300;
 const COLS=[['county','County'],['lot','Lot (parcel · address)'],['acres','Acres','r'],['comp1','Comp, your rules','s1'],['comp_price','Comp price','r s1'],['offer1','Offer','r s1'],['fee1','Fee','r s1'],['offer2','Outlier-safe offer','r s2'],['fee2','Outlier-safe fee','r s2'],['mark','Check']];
 async function load(){
   const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
   const [{data:a,error:e1},{data:b}]=await Promise.all([sb.from('hub_targets').select('data').eq('key','blind_offers_v2').single(),sb.from('hub_targets').select('data').eq('key','blind_offers_marks_v1').maybeSingle()]);
   if(e1||!a){$('sub').innerHTML='<span class="err">No blind offer pricing saved yet.</span>';return}
-  D=a.data;M=(b&&b.data&&b.data.m)||{};const c=D.cols;
+  D=a.data;M=(b&&b.data&&b.data.m)||{};N=(b&&b.data&&b.data.n)||{};const c=D.cols;
   R=D.rows.map(x=>Object.fromEntries(c.map((k,i)=>[k,x[i]])));
   R.forEach(r=>{if(r.offer2==null&&r.c2_price==null){r.offer2=r.offer1;r.fee2=r.fee1}r.comp_price=r.c1_price});
   $('sub').textContent=`Priced ${dt(D.made)} · ${R.length.toLocaleString()} clean lots with a comp · comps from ${D.sales||'Canopy closed lot/acreage sales'}`;
@@ -86,16 +86,19 @@ function draw(){
   L.sort((a,b)=>((a[S.k]??-1)>(b[S.k]??-1)?1:(a[S.k]??-1)<(b[S.k]??-1)?-1:0)*S.d);
   const med=k=>{const v=L.map(r=>r[k]).filter(x=>x!=null).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:0};
   const g=Object.values(M).filter(v=>v==='good').length,x=Object.values(M).filter(v=>v==='cut').length;
-  $('stats').innerHTML=[['Lots shown',L.length.toLocaleString()],['Middle offer, your rules',money(med('offer1'))],['Middle offer, outlier-safe',money(med('offer2'))],['Sets differ',L.filter(diff).length.toLocaleString()],['Older comp',L.filter(r=>r.c1_old).length.toLocaleString()],['Marked good',g],['Marked cut',x]].map(([l,v])=>`<div class="st"><span class="muted small">${l}</span><b>${v}</b></div>`).join('');
+  $('stats').innerHTML=[['Lots shown',L.length.toLocaleString()],['Middle offer, your rules',money(med('offer1'))],['Middle offer, outlier-safe',money(med('offer2'))],['Sets differ',L.filter(diff).length.toLocaleString()],['Older comp',L.filter(r=>r.c1_old).length.toLocaleString()],['Marked good',g],['Marked cut',x],['With notes',Object.keys(N).length]].map(([l,v])=>`<div class="st"><span class="muted small">${l}</span><b>${v}</b></div>`).join('');
   const NP=Math.max(1,Math.ceil(L.length/PS));if(PG>NP-1)PG=NP-1;if(PG<0)PG=0;const pt=`Page ${PG+1} of ${NP} · lots ${L.length?(PG*PS+1).toLocaleString():0}–${Math.min(L.length,(PG+1)*PS).toLocaleString()} of ${L.length.toLocaleString()}`;$('pinfo').textContent=$('pinfo2').textContent=pt;['pp','pp2'].forEach(id=>$(id).disabled=PG===0);['pn','pn2'].forEach(id=>$(id).disabled=PG>=NP-1);$('cnt').textContent='';
   const gm=a=>'https://www.google.com/maps/search/'+encodeURIComponent(a);
   $('tb').innerHTML=L.slice(PG*PS,(PG+1)*PS).map(r=>{const m=M[r.property_id]||'';const df=diff(r);return `<tr class="${m}" data-id="${r.property_id}"><td>${esc(r.county)}</td><td><b>${esc(r.apn)}</b><br>${r.address?`<a href="${gm(r.address+', '+r.county+' County')}" target="_blank" rel="noopener">${esc(r.address)}</a>`:'<span class="muted">no street address</span>'}</td><td class="r">${(+r.acres).toFixed(2)}</td>
 <td class="s1">${compCell(r,'c1')}</td><td class="r s1">${money(r.c1_price)}</td><td class="r s1 big"><b>${money(r.offer1)}</b><br><span class="muted small">${r.pct1}% of comp</span></td><td class="r s1" style="color:var(--green)"><b>${money(r.fee1)}</b></td>
 <td class="r s2 big">${df?`<b>${money(r.offer2)}</b><br><span class="tag t-diff">different</span>${r.c2_addr?`<div class="small muted" style="text-align:left;min-width:180px">uses ${compCell(r,'c2')}<br>comp ${money(r.c2_price)}</div>`:'<div class="small muted">no comp under the outlier limit</div>'}`:`<span class="muted">same</span>`}</td><td class="r s2" style="color:var(--green)">${df?`<b>${money(r.fee2)}</b>`:''}</td>
-<td style="white-space:nowrap"><button class="g" data-m="good">Good</button> <button class="c" data-m="cut">Cut</button></td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Nothing matches.</td></tr>'}
-$('tb').onclick=async e=>{const b=e.target.closest('button[data-m]');if(!b)return;const id=b.closest('tr').dataset.id;M[id]=M[id]===b.dataset.m?undefined:b.dataset.m;if(!M[id])delete M[id];draw();
-  const {data:ex}=await sb.from('hub_targets').select('key').eq('key','blind_offers_marks_v1');const body={m:M,updated:new Date().toISOString()};
-  const r=ex&&ex.length?await sb.from('hub_targets').update({data:body}).eq('key','blind_offers_marks_v1'):await sb.from('hub_targets').insert({key:'blind_offers_marks_v1',data:body});if(r.error)$('cnt').textContent='Could not save: '+r.error.message};
+<td style="min-width:210px"><div style="white-space:nowrap"><button class="g" data-m="good">Good</button> <button class="c" data-m="cut">Cut</button></div><textarea class="nt" rows="2" placeholder="Notes: why, or your comp (address + price)" style="width:100%;margin-top:6px;font:inherit;font-size:12.5px;padding:5px 7px;border:1px solid var(--line);border-radius:8px">${esc(N[r.property_id]||'')}</textarea><div class="small muted ns"></div></td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Nothing matches.</td></tr>'}
+async function saveMarks(){const {data:cur}=await sb.from('hub_targets').select('data').eq('key','blind_offers_marks_v1').maybeSingle();const body={m:M,n:N,updated:new Date().toISOString()};
+  const r=cur?await sb.from('hub_targets').update({data:body}).eq('key','blind_offers_marks_v1'):await sb.from('hub_targets').insert({key:'blind_offers_marks_v1',data:body});return r.error}
+$('tb').onclick=async e=>{const b=e.target.closest('button[data-m]');if(!b)return;const id=b.closest('tr').dataset.id;M[id]=M[id]===b.dataset.m?undefined:b.dataset.m;if(!M[id])delete M[id];
+  const tr=b.closest('tr');tr.className=M[id]||'';const err=await saveMarks();if(err)$('cnt').textContent='Could not save: '+err.message};
+$('tb').addEventListener('change',async e=>{const t=e.target.closest('textarea.nt');if(!t)return;const tr=t.closest('tr'),id=tr.dataset.id,v=t.value.trim();if(v)N[id]=v;else delete N[id];
+  const st=tr.querySelector('.ns');st.textContent='Saving…';const err=await saveMarks();st.textContent=err?'Could not save: '+err.message:'Saved';});
 load();
 </script>
 </body>
