@@ -192,6 +192,9 @@ function toast(m){const t=document.createElement('div');t.className='toast';t.te
 const etFmt=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
 const myFmt=d=>new Date(d).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}],caller_builder_lookups:a=>['owner_preview_builder_lookups',{}]};
+// activity timeline (sql/caller_events.sql): each card opened is logged with the time; the Guide tells her so
+let LKOPEN=null;function ev(kind,ref){if(PREVIEW||!TOK)return;rpc('caller_event',{tok:TOK,p_kind:kind,p_ref:ref}).catch(()=>{})}
+function leaveLookup(nextId){if(LKOPEN&&LKOPEN!==nextId){ev('left_lookup',LKOPEN);toast('That lookup was not saved. Every lookup ends with Save numbers or Couldn\'t find a number.')}LKOPEN=null}
 async function rpc(fn,args){if(PREVIEW){if(!PV_FN[fn]){toast('Preview only - nothing was saved');throw new Error('Preview only - nothing was saved')}[fn,args]=PV_FN[fn](args)}
   const {data,error}=await sb.rpc(fn,args);if(error){if(/sign in again/i.test(error.message)){signOut(true)}throw new Error(error.message)}return data}
 
@@ -324,7 +327,8 @@ Problems or questions:</pre>
    <li>Open the most recent filing at the top. It's usually the <b>Annual Report</b>.</li>
    <li>On the annual report, find the owner (company official / manager / member) and the <b>phone number</b>.</li>
    <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
-   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>`],
+   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>
+  <p><b>Every lookup ends with one of the two buttons:</b> Save numbers, or Couldn't find a number. Opening another card without pressing one counts as a lookup left unsaved. The screen logs the time you open each card, the same way it logs your calls, so Damien can see your lookups next to your calls.</p>`],
  ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held and a bonus of $250 to $2,000 for every deal that closes from an appointment you set. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
    <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
@@ -453,7 +457,7 @@ function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');
   return P.map(p=>({...p,ctx:p.ctx.replace(/^MAIN\?\s*/,'')}))}
 function bLine(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi${first?' '+first:''}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. Are you buying lots right now?`}
 function bText(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi ${first||'there'}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. If you're buying lots, can you fill out our 2-minute buy box so we can send you deals that fit? ${B.code?BB_URL+B.code:'dominionlandgroup.land/buybox'} Reply STOP to unsubscribe`}
-async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let B;try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadBQueue();return}
   BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=builderPhones(B),act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.(?:\s*\w[\w ]*: \d+ new homes[^.]*\.)*)/)||[])[1]||'',mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'';
@@ -531,7 +535,7 @@ async function openBuilder(id){BOUT=null;$('main').innerHTML='<div class="empty"
       const n=$('bNote');if(n&&!/Started texts/.test(n.value))n.value=(n.value?n.value+'\n':'')+'Started texts to '+b.dataset.d;toast(r.added?'Texts started - 4 texts over 2 weeks':'This number is already getting texts')}
     catch(e){b.disabled=false;toast(e.message)}});
   markCalled();$('bForm').onsubmit=saveBLog}
-async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openLookup(id){leaveLookup(id);LKOPEN=id;ev('open_lookup',id);BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let B;try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
   BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'',act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.)/)||[])[1]||'';
@@ -568,11 +572,11 @@ async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">
     if(!P.length)return $('lkErr').textContent='Type at least one person and their number.';
     const bad=P.find(p=>p.name.length<3||!p.nums.length);if(bad)return $('lkErr').textContent=(bad.name?bad.name:'A person')+' needs a name and at least one 10-digit number.';
     $('lkSave').disabled=true;
-    try{let total=0;for(const p of P){const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:p.name+' ('+p.title+')',p_numbers:p.nums.map(x=>x.d+' '+x.t).join('\n'),p_note:$('lkNote').value});total+=r.numbers}
+    LKOPEN=null;try{let total=0;for(const p of P){const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:p.name+' ('+p.title+')',p_numbers:p.nums.map(x=>x.d+' '+x.t).join('\n'),p_note:$('lkNote').value});total+=r.numbers}
       markActive();toast(`Saved ${P.length} ${P.length>1?'people':'person'}, ${total} number(s) - ${B.name} is in your call list`);await next()}
     catch(err){$('lkErr').textContent=err.message}finally{const b=$('lkSave');if(b)b.disabled=false}};
   $('lkNone').onclick=async()=>{const why=$('lkNote').value.trim()||'Searched NC Secretary of State - no phone on the annual report';
-    try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:(people()[0]||{}).name||'',p_note:why,p_when:null});toast('Saved - off your lookup list');await next()}catch(err){$('lkErr').textContent=err.message}}}
+    LKOPEN=null;try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:(people()[0]||{}).name||'',p_note:why,p_when:null});toast('Saved - off your lookup list');await next()}catch(err){$('lkErr').textContent=err.message}}}
 async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
   const phone=(document.querySelector('#bForm input[name=ph]:checked')||{}).value||'';
   if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
@@ -646,7 +650,7 @@ function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER N
    ${groups.length?groups.map(g=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div style="font-weight:600">${esc(g.label)}</div>
      ${g.nums.map(x=>`<div class="small" style="${x.bad?'text-decoration:line-through;color:var(--red)':''}">${esc(x.fmt)}${x.kind?' · '+x.kind:' · type not marked'}${x.bad?' · bad number':''}</div>`).join('')}</div>`).join('')
      :'<p class="small muted">No numbers on this lead yet.</p>'}`}
-async function openLead(id){OUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let L;try{L=await rpc('caller_lead',{tok:TOK,did:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadQueue();return}
   CUR=L;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=phonesFrom(L);
