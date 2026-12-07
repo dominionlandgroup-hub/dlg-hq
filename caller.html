@@ -543,20 +543,36 @@ async function openLookup(id){BOUT=null;$('main').innerHTML='<div class="empty">
      <li>Click the company. Make sure it's the right one: name matches, <b>Current-Active</b>, address or county fits.</li>
      <li>Click <b>View Filings</b>, then open the most recent filing at the top (usually the <b>Annual Report</b>).</li>
      <li>Find the owner (company official / manager / member) and the <b>phone number</b> on the report.</li>
-     <li>Type them below. Note: "NC SOS annual report [year]".</li></ol></div></div>
+     <li>Type each person below with their title and number(s). More than one person? Press <b>+ Add another person</b>. Same person listed twice (like "John Smith" and "John Smith II") with the same number? Put both names in one person and enter the number once.</li></ol></div></div>
    <div><form class="card" id="lkForm"><h3 style="font-size:16px">What you found</h3>
-     <label for="lkOwner">Owner's name</label><input id="lkOwner" type="text" placeholder="e.g. Mike Jones">
-     <label for="lkNums">Phone numbers <span class="muted">(one per line, write mobile or landline)</span></label><textarea id="lkNums" placeholder="(919) 555-1212 mobile&#10;(919) 555-3434 landline"></textarea>
-     <label for="lkNote">Note <span class="muted">(optional: title, where you found them)</span></label><input id="lkNote" type="text" placeholder="e.g. NC SOS annual report 2026, Member/Manager">
+     <div id="lkPeople"></div>
+     <button class="btn ghost wide" type="button" id="lkAddP" style="margin:4px 0 10px">+ Add another person</button>
+     <label for="lkNote">Note <span class="muted">(optional: where you found them)</span></label><input id="lkNote" type="text" placeholder="e.g. NC SOS annual report 2026">
      <button class="btn wide" type="submit" id="lkSave">Save numbers - move to my call list</button>
      <button class="btn ghost wide" type="button" id="lkNone" style="margin-top:8px">Couldn't find a number</button>
      <div class="err" id="lkErr" role="alert"></div></form></div></div>`;
+  // Dec 7, 2026 (Damien): a filing can list several officials (Chairman, Manager, Member...), each with their own number(s).
+  const TITLES=['Owner','Member','Manager','Member/Manager','President','Chairman','Director','CEO','Registered agent','Other'];
+  const numRow=()=>`<div class="lkNum" style="display:flex;gap:6px;margin-top:6px"><input type="tel" class="lkPh" placeholder="(919) 555-1212" style="flex:1"><select class="lkPt"><option>mobile</option><option>landline</option></select><button type="button" class="btn ghost lkDelN" title="Remove number">✕</button></div>`;
+  const addPerson=()=>{const n=document.querySelectorAll('#lkPeople .lkP').length+1;$('lkPeople').insertAdjacentHTML('beforeend',`<div class="lkP" style="border:1px solid var(--line,#e5e5e5);border-radius:10px;padding:10px;margin-bottom:10px"><div style="display:flex;justify-content:space-between;align-items:center"><b class="small">Person ${n}${n===1?' (main contact)':''}</b>${n>1?'<button type="button" class="btn ghost lkDelP" style="padding:2px 8px">Remove</button>':''}</div>
+    <label>Name</label><input type="text" class="lkNm" placeholder="e.g. Mike Jones">
+    <label>Title on the filing</label><select class="lkTt">${TITLES.map(t=>`<option>${t}</option>`).join('')}</select>
+    <label>Phone number(s)</label><div class="lkNums">${numRow()}</div><button type="button" class="btn ghost lkAddN" style="margin-top:6px;padding:4px 10px">+ Add another number</button></div>`)};
+  addPerson();$('lkAddP').onclick=addPerson;
+  $('lkPeople').onclick=e=>{const t=e.target;if(t.classList.contains('lkAddN'))t.previousElementSibling.insertAdjacentHTML('beforeend',numRow());
+    else if(t.classList.contains('lkDelN')){const box=t.closest('.lkNums');if(box.children.length>1)t.closest('.lkNum').remove();else t.closest('.lkNum').querySelector('.lkPh').value=''}
+    else if(t.classList.contains('lkDelP'))t.closest('.lkP').remove()};
+  const people=()=>[...document.querySelectorAll('#lkPeople .lkP')].map(p=>({name:p.querySelector('.lkNm').value.trim(),title:p.querySelector('.lkTt').value,nums:[...p.querySelectorAll('.lkNum')].map(r=>({d:r.querySelector('.lkPh').value.replace(/\D/g,'').slice(-10),t:r.querySelector('.lkPt').value})).filter(x=>x.d.length===10)})).filter(p=>p.name||p.nums.length);
   const next=async()=>{await loadBQueue();const L=window.BLK||[],nx=L[0];if(nx)openLookup(nx.id);else if(BQ[0])openBuilder(BQ[0].id);else $('main').innerHTML='<div class="empty"><h2>All caught up</h2></div>'};
-  $('lkForm').onsubmit=async e=>{e.preventDefault();$('lkErr').textContent='';$('lkSave').disabled=true;
-    try{const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:$('lkOwner').value,p_numbers:$('lkNums').value,p_note:$('lkNote').value});markActive();toast(`Saved ${r.numbers} number(s) - ${B.name} is in your call list`);await next()}
+  $('lkForm').onsubmit=async e=>{e.preventDefault();$('lkErr').textContent='';const P=people();
+    if(!P.length)return $('lkErr').textContent='Type at least one person and their number.';
+    const bad=P.find(p=>p.name.length<3||!p.nums.length);if(bad)return $('lkErr').textContent=(bad.name?bad.name:'A person')+' needs a name and at least one 10-digit number.';
+    $('lkSave').disabled=true;
+    try{let total=0;for(const p of P){const r=await rpc('caller_builder_add_numbers',{tok:TOK,bid:B.id,p_owner:p.name+' ('+p.title+')',p_numbers:p.nums.map(x=>x.d+' '+x.t).join('\n'),p_note:$('lkNote').value});total+=r.numbers}
+      markActive();toast(`Saved ${P.length} ${P.length>1?'people':'person'}, ${total} number(s) - ${B.name} is in your call list`);await next()}
     catch(err){$('lkErr').textContent=err.message}finally{const b=$('lkSave');if(b)b.disabled=false}};
   $('lkNone').onclick=async()=>{const why=$('lkNote').value.trim()||'Searched NC Secretary of State - no phone on the annual report';
-    try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:$('lkOwner').value,p_note:why,p_when:null});toast('Saved - off your lookup list');await next()}catch(err){$('lkErr').textContent=err.message}}}
+    try{await rpc('caller_builder_log',{tok:TOK,bid:B.id,p_outcome:'lookup_none',p_phone:'',p_talked_to:(people()[0]||{}).name||'',p_note:why,p_when:null});toast('Saved - off your lookup list');await next()}catch(err){$('lkErr').textContent=err.message}}}
 async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
   const phone=(document.querySelector('#bForm input[name=ph]:checked')||{}).value||'';
   if(!BOUT)return $('bErr').textContent='Pick what happened (step 3).';
