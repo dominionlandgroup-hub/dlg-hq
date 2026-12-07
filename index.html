@@ -2828,6 +2828,11 @@ const hmin=m=>{m=Math.max(0,Math.round(m));return Math.floor(m/60)+'h '+String(m
 async function ccWithDeals(res,cols){const rows=res.data||[];const ids=[...new Set(rows.map(r=>r.deal_id).filter(Boolean))];const D={};
   for(let i=0;i<ids.length;i+=200){const {data}=await sb.from('deals').select('id,'+cols).in('id',ids.slice(i,i+200));(data||[]).forEach(d=>D[d.id]=d)}
   rows.forEach(r=>r.deals=D[r.deal_id]||null);return {data:rows,error:res.error}}
+// builder dialer calls (builder_calls) count on the time clock and KPIs too, mapped to the seller outcome words:
+// filled buy box / hot = a win (counted with appointments), lookups count only as activity (not calls)
+const BC_MAP={filled_bb:'appointment',hot:'appointment',sent_link:'follow_up',follow_up:'follow_up',not_interested:'not_interested',not_builder:'not_interested',do_not_call:'not_interested',voicemail:'voicemail',no_answer:'no_answer',wrong_number:'wrong_number',all_bad:'wrong_number'};
+async function builderCalls(since,until){let q=sb.from('builder_calls').select('caller_id,outcome,note,created_at').gte('created_at',since);if(until)q=q.lt('created_at',until);const {data}=await q.order('created_at').limit(5000);
+  const calls=[],acts=[];for(const r of data||[]){acts.push(r);if(BC_MAP[r.outcome])calls.push({caller_id:r.caller_id,outcome:BC_MAP[r.outcome],note:r.note,created_at:r.created_at,builder:true})}return {calls,acts}}
 async function callerTimesheet(A,wk){
   const t0=etMidnight(wk),t1=new Date(t0.getTime()+7*86400000);
   const [{data:sh,error:se},{data:cl},{data:acc2}]=await Promise.all([
@@ -2836,6 +2841,7 @@ async function callerTimesheet(A,wk){
     sb.from('caller_accounts').select('id,hourly_rate,quo_line'),sb.from('board_stages').select('id,name')]).then(r=>(window._BSN=Object.fromEntries((r[3].data||[]).map(b=>[b.id,b.name])),r));
   if(se)return `<div class="card"><b>Time clock: one-time setup needed.</b><p class="small">Run <code>sql/caller_timeclock.sql</code> in Supabase (SQL Editor, paste, Run), then reload.</p></div>`;
   const rate=id=>Number((acc2||[]).find(a=>a.id===id)?.hourly_rate||0);
+  const BCW=await builderCalls(t0.toISOString(),t1.toISOString());
   const dayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(t));
   const days=[...Array(7)].map((_,i)=>dayOf(t0.getTime()+i*86400000+12*3600000));
   const IDLE=20; // minutes clocked in with no call logged and no dial from the caller's Quo line
@@ -2845,7 +2851,7 @@ async function callerTimesheet(A,wk){
   const dialsOf=id=>{const ln=d10((acc2||[]).find(a=>a.id===id)?.quo_line||'7042755457');return (dials||[]).filter(m=>d10(m.our_number)===ln).map(m=>new Date(m.created_at))};
   const prev=new Date(etMidnight(wk).getTime()-7*86400000+12*3600000),next=new Date(t0.getTime()+7*86400000+12*3600000);
   const out=A.filter(a=>a.active||(sh||[]).some(x=>x.caller_id===a.id)).map(a=>{
-    const S=(sh||[]).filter(x=>x.caller_id===a.id),K=(cl||[]).filter(x=>x.caller_id===a.id),DL=dialsOf(a.id);
+    const S=(sh||[]).filter(x=>x.caller_id===a.id),K0=(cl||[]).filter(x=>x.caller_id===a.id),K=[...K0,...BCW.calls.filter(x=>x.caller_id===a.id)],DL=[...dialsOf(a.id),...BCW.acts.filter(x=>x.caller_id===a.id).map(x=>new Date(x.created_at))];
     // working blocks: in/break_end opens, break_start/out closes
     const blocks=[],breaks=[],lunches=[];let open=null,bopen=null,lopen=null;
     for(const x of S){const t=new Date(x.at);if(x.kind==='in'||x.kind==='break_end'||x.kind==='lunch_end'){open=t;if(x.kind==='break_end'&&bopen){breaks.push([bopen,t]);bopen=null}if(x.kind==='lunch_end'&&lopen){lunches.push([lopen,t]);lopen=null}}
@@ -2864,11 +2870,11 @@ async function callerTimesheet(A,wk){
     for(const c of K){const p=per[dayOf(c.created_at)];if(!p)continue;p.calls++;if(['appointment','follow_up','not_interested','transferred'].includes(c.outcome))p.reached++;if(c.outcome==='appointment')p.appt++}
     const tot=days.reduce((o,d)=>{for(const k of ['work','brk','lunch','paid','calls','reached','appt','idle'])o[k]+=per[d][k];return o},{work:0,brk:0,lunch:0,paid:0,calls:0,reached:0,appt:0,idle:0});
     const hrs=tot.work/60,pay=(tot.paid/60)*rate(a.id),cph=hrs?tot.calls/hrs:0;
-    const appts=K.filter(c=>c.outcome==='appointment');
+    const appts=K0.filter(c=>c.outcome==='appointment'),bwins=K.filter(c=>c.builder&&c.outcome==='appointment').length;
     // by county: from the lead label (e.g. "NEW Cabarrus - ...", "Gaston #17 ..."), else the column name
     const CTY=['Union','Gaston','Cabarrus','Mecklenburg','Iredell','York','Lincoln','Rowan','Stanly','Cleveland','Catawba','Lancaster'];
     const ctyOf=c=>{const s=String(c.deals?.property_label||'')+' '+String(window._BSN[c.deals?.stage_id]||'');return CTY.find(n=>new RegExp('\\b'+n+'\\b','i').test(s))||'Other'};
-    const byC={};for(const c of K){const n=ctyOf(c);const o=byC[n]||(byC[n]={calls:0,reached:0,appt:0});o.calls++;if(['appointment','follow_up','not_interested','transferred'].includes(c.outcome))o.reached++;if(c.outcome==='appointment')o.appt++}
+    const byC={};for(const c of K0){const n=ctyOf(c);const o=byC[n]||(byC[n]={calls:0,reached:0,appt:0});o.calls++;if(['appointment','follow_up','not_interested','transferred'].includes(c.outcome))o.reached++;if(c.outcome==='appointment')o.appt++}
     const byCRows=Object.entries(byC).sort((x,y)=>y[1].appt-x[1].appt||y[1].calls-x[1].calls);
     const dl=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
     return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px"><b>Time clock · ${esc(a.call_name||a.name)} · week of ${dl(wk)}</b>
@@ -2876,8 +2882,9 @@ async function callerTimesheet(A,wk){
      <div style="display:flex;gap:18px;flex-wrap:wrap;margin:10px 0"><div><div class="small muted">Paid hours</div><b style="font-size:20px">${hmin(tot.paid)}</b> <span class="small muted">calling ${hmin(tot.work)} + paid breaks</span></div>
       <div><div class="small muted">Pay this week</div><b style="font-size:20px">$${pay.toFixed(2)}</b></div>
       <div><div class="small muted">Calls per hour</div><b style="font-size:20px;color:${hrs&&cph<15?'#8a5a00':'inherit'}">${cph.toFixed(1)}</b> <span class="small muted">target 15+</span></div>
-      <div><div class="small muted">Appointments</div><b style="font-size:20px">${tot.appt}</b></div>
-      <div><div class="small muted">Idle while clocked in</div><b style="font-size:20px;color:${tot.idle>=60?'var(--red)':'inherit'}">${hmin(tot.idle)}</b> <span class="small muted">${IDLE}+ min with no call logged</span></div></div>
+      <div><div class="small muted">Appointments</div><b style="font-size:20px">${tot.appt}</b>${bwins?` <span class="small muted">incl. ${bwins} builder buy box / hot</span>`:''}</div>
+      <div><div class="small muted">Idle while clocked in</div><b style="font-size:20px;color:${tot.idle>=60?'var(--red)':'inherit'}">${hmin(tot.idle)}</b> <span class="small muted">${IDLE}+ min with no call, dial or lookup</span></div></div>
+     <p class="small muted" style="margin:0 0 8px">Calls = seller leads + builder dialer calls (number lookups count as activity, not calls).</p>
      <table><tr><th>Day</th><th>Paid</th><th>Calling</th><th>Breaks (paid up to 30m)</th><th>Lunch (unpaid)</th><th>Calls</th><th>Reached</th><th>Appts</th><th>Idle</th></tr>
       ${days.map(d=>{const p=per[d];if(!p.work&&!p.calls)return '';return `<tr><td>${dl(d)}</td><td><b>${hmin(p.paid)}</b></td><td>${hmin(p.work)}</td><td>${hmin(p.brk)}${p.brk>30?' <span class="small" style="color:#8a5a00">(+'+Math.round(p.brk-30)+'m unpaid)</span>':''}</td><td>${hmin(p.lunch)}</td><td>${p.calls}${p.work?` <span class="small muted">(${(p.calls/(p.work/60)).toFixed(1)}/hr)</span>`:''}</td><td>${p.reached}</td><td>${p.appt}</td><td class="small">${p.idle?`<b style="color:${p.idle>=60?'var(--red)':'#8a5a00'}">${hmin(p.idle)}</b><br>${p.idleList.map(esc).join('<br>')}`:'—'}</td></tr>`}).join('')||'<tr><td colspan="9" class="muted">No clock-ins this week.</td></tr>'}</table>
      ${byCRows.length?`<p class="small" style="margin:10px 0 4px"><b>By county</b> (which markets turn calls into appointments)</p><table><tr><th>County</th><th>Calls</th><th>Reached</th><th>Appts</th><th>Appts per 100 calls</th></tr>${byCRows.map(([n,o])=>`<tr><td>${esc(n)}</td><td>${o.calls}</td><td>${o.reached}</td><td>${o.appt}</td><td>${o.calls?(o.appt*100/o.calls).toFixed(1):'0'}</td></tr>`).join('')}</table>`:''}
@@ -2902,7 +2909,7 @@ async function vCallers(){
   const probRows=Object.entries(PB).sort((a,b)=>b[1].appt-a[1].appt||b[1].calls-a[1].calls);
   let skipDeals=[];if(skipSt){const {data}=await sb.from('deals').select('id,property_label').eq('stage_id',skipSt.id).limit(200);skipDeals=data||[]}
   if(e1){$('view').innerHTML=`<div class="card"><b>One-time setup needed.</b><p class="small">Run <code>sql/callers.sql</code> in Supabase (SQL Editor, paste, Run). Then reload this page.</p><p class="small muted">${esc(e1.message)}</p></div>`;return}
-  const C=calls||[],A=acc||[];
+  const C=calls||[],A=acc||[];const CK=[...C,...(await builderCalls(since)).calls];
   const TS=await callerTimesheet(A,window.CALLER_TS_WEEK||callerWeek());
   const day=c=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(c.created_at));
   const kp=list=>{const n=o=>list.filter(c=>o.includes(c.outcome)).length;return {calls:list.length,reached:n(['appointment','follow_up','not_interested']),appt:n(['appointment']),fu:n(['follow_up']),ni:n(['not_interested']),na:n(['no_answer','voicemail']),bad:n(['wrong_number'])}};
@@ -2923,8 +2930,8 @@ async function vCallers(){
    ${probRows.map(([k,b])=>`<tr><td>${esc(k)}</td><td>${b.leads.size}</td><td>${b.calls}</td><td>${b.reached}</td><td><b>${b.appt}</b></td><td>${b.calls?(100*b.appt/b.calls).toFixed(1):'0'}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">No calls in the last 30 days yet. After a couple of weeks this shows which kind of lead to pull more of.</td></tr>'}</table></div>
   ${TS}
   <div class="card" style="padding:0"><table><tr><th>KPIs</th><th>Calls made (Quo)</th><th>Texts (Quo)</th><th>Calls logged</th><th>Reached</th><th>Appts</th><th>Follow-ups</th><th>Not int.</th><th>No answer / VM</th><th>Bad #</th></tr>
-   ${A.map(a=>{const mine=C.filter(c=>c.caller_id===a.id);return krow(esc(a.name)+' · today',kp(mine.filter(c=>day(c)===etDay)),quo(a,true))+krow(esc(a.name)+' · last 7 days',kp(mine),quo(a,false))}).join('')||'<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</table></div>
-  ${A.filter(a=>a.active).map(a=>{const mine=C.filter(c=>c.caller_id===a.id),k=kp(mine),r=(revs||[]).find(x=>x.caller_id===a.id)||{};
+   ${A.map(a=>{const mine=CK.filter(c=>c.caller_id===a.id);return krow(esc(a.name)+' · today',kp(mine.filter(c=>day(c)===etDay)),quo(a,true))+krow(esc(a.name)+' · last 7 days',kp(mine),quo(a,false))}).join('')||'<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</table></div>
+  ${A.filter(a=>a.active).map(a=>{const mine=CK.filter(c=>c.caller_id===a.id),k=kp(mine),r=(revs||[]).find(x=>x.caller_id===a.id)||{};
     const hit=(ok)=>ok?'<b style="color:var(--green)">on target</b>':'<b style="color:#8a5a00">below</b>';
     const rp=k.calls?Math.round(100*k.reached/k.calls):0,noted=mine.filter(c=>String(c.note||'').trim().length>=5).length;
     return `<div class="card"><b>Weekly review · ${esc(a.call_name||a.name)}</b> <span class="small muted">last 7 days, week of ${callerWeek()}</span>
