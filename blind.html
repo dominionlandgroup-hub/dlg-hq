@@ -44,8 +44,10 @@ a{color:var(--brand)}.err{color:var(--red);font-weight:600}
   <input id="fq" placeholder="Search address or parcel" style="min-width:200px">
   <span class="muted small" id="cnt"></span>
  </div></div>
+ <div class="row" style="margin-top:10px"><button id="pp">‹ Previous</button><span class="small" id="pinfo"></span><button id="pn">Next ›</button></div>
  <div class="tw"><table><thead><tr id="hd"></tr></thead><tbody id="tb"></tbody></table></div>
- <div class="muted small" style="margin-top:8px">Shows the first 300 rows that match. Sort by clicking a column. Good / Cut marks save to DLG HQ so Claude can read them.</div>
+ <div class="row" style="margin-top:10px"><button id="pp2">‹ Previous</button><span class="small" id="pinfo2"></span><button id="pn2">Next ›</button></div>
+ <div class="muted small" style="margin-top:8px">300 lots per page. Sort by clicking a column. Good / Cut marks save to DLG HQ so Claude can read them.</div>
 </main>
 <script>
 // Blind offer spot check. v2 (Dec 7, 2026): two price sets side by side.
@@ -58,7 +60,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n==null||n===''?'—':'$'+Math.round(+n||0).toLocaleString();
 const dt=s=>s?new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
-let D=null,R=[],M={},S={k:'fee1',d:-1};
+let D=null,R=[],M={},S={k:'fee1',d:-1},PG=0;const PS=300;
 const COLS=[['county','County'],['lot','Lot (parcel · address)'],['acres','Acres','r'],['comp1','Comp, your rules','s1'],['comp_price','Comp price','r s1'],['offer1','Offer','r s1'],['fee1','Fee','r s1'],['offer2','Outlier-safe offer','r s2'],['fee2','Outlier-safe fee','r s2'],['mark','Check']];
 async function load(){
   const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
@@ -71,8 +73,9 @@ async function load(){
   $('rule').innerHTML=D.rule;
   [...new Set(R.map(r=>r.county))].sort().forEach(x=>$('fc').insertAdjacentHTML('beforeend',`<option>${esc(x)}</option>`));
   $('hd').innerHTML=COLS.map(([k,l,cl])=>`<th class="${cl||''}" data-k="${k}">${l}</th>`).join('');
-  $('hd').onclick=e=>{const k=e.target.dataset.k;if(!k||k==='mark'||k==='lot'||k==='comp1')return;S.d=S.k===k?-S.d:-1;S.k=k;draw()};
-  ['fc','ff','fd','fs'].forEach(id=>$(id).onchange=draw);$('fq').oninput=draw;draw()}
+  $('hd').onclick=e=>{const k=e.target.dataset.k;if(!k||k==='mark'||k==='lot'||k==='comp1')return;S.d=S.k===k?-S.d:-1;S.k=k;PG=0;draw()};
+  ['fc','ff','fd','fs'].forEach(id=>$(id).onchange=()=>{PG=0;draw()});$('fq').oninput=()=>{PG=0;draw()};
+  const mv=d=>{PG+=d;draw();window.scrollTo(0,0)};['pp','pp2'].forEach(id=>$(id).onclick=()=>mv(-1));['pn','pn2'].forEach(id=>$(id).onclick=()=>mv(1));draw()}
 const diff=r=>r.offer2!==r.offer1;
 function compCell(r,p){const gm=a=>'https://www.google.com/maps/search/'+encodeURIComponent(a);const a=r[p+'_addr'];if(!a)return '<span class="tag t-none">no comp passes</span>';
   return `<a href="${gm(a)}" target="_blank" rel="noopener">${esc(a)}</a><br><span class="muted small">${(+r[p+'_acres']).toFixed(2)} ac · sold ${dt(r[p+'_date'])} · ${r[p+'_dom']!=null?r[p+'_dom']+' days on market':'DOM n/a'} · ${(+r[p+'_miles']).toFixed(2)} mi · MLS ${esc(r[p+'_mls'])}</span>`+
@@ -84,9 +87,9 @@ function draw(){
   const med=k=>{const v=L.map(r=>r[k]).filter(x=>x!=null).sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:0};
   const g=Object.values(M).filter(v=>v==='good').length,x=Object.values(M).filter(v=>v==='cut').length;
   $('stats').innerHTML=[['Lots shown',L.length.toLocaleString()],['Middle offer, your rules',money(med('offer1'))],['Middle offer, outlier-safe',money(med('offer2'))],['Sets differ',L.filter(diff).length.toLocaleString()],['Older comp',L.filter(r=>r.c1_old).length.toLocaleString()],['Marked good',g],['Marked cut',x]].map(([l,v])=>`<div class="st"><span class="muted small">${l}</span><b>${v}</b></div>`).join('');
-  $('cnt').textContent=L.length>300?`showing 300 of ${L.length.toLocaleString()}`:'';
+  const NP=Math.max(1,Math.ceil(L.length/PS));if(PG>NP-1)PG=NP-1;if(PG<0)PG=0;const pt=`Page ${PG+1} of ${NP} · lots ${L.length?(PG*PS+1).toLocaleString():0}–${Math.min(L.length,(PG+1)*PS).toLocaleString()} of ${L.length.toLocaleString()}`;$('pinfo').textContent=$('pinfo2').textContent=pt;['pp','pp2'].forEach(id=>$(id).disabled=PG===0);['pn','pn2'].forEach(id=>$(id).disabled=PG>=NP-1);$('cnt').textContent='';
   const gm=a=>'https://www.google.com/maps/search/'+encodeURIComponent(a);
-  $('tb').innerHTML=L.slice(0,300).map(r=>{const m=M[r.property_id]||'';const df=diff(r);return `<tr class="${m}" data-id="${r.property_id}"><td>${esc(r.county)}</td><td><b>${esc(r.apn)}</b><br>${r.address?`<a href="${gm(r.address+', '+r.county+' County')}" target="_blank" rel="noopener">${esc(r.address)}</a>`:'<span class="muted">no street address</span>'}</td><td class="r">${(+r.acres).toFixed(2)}</td>
+  $('tb').innerHTML=L.slice(PG*PS,(PG+1)*PS).map(r=>{const m=M[r.property_id]||'';const df=diff(r);return `<tr class="${m}" data-id="${r.property_id}"><td>${esc(r.county)}</td><td><b>${esc(r.apn)}</b><br>${r.address?`<a href="${gm(r.address+', '+r.county+' County')}" target="_blank" rel="noopener">${esc(r.address)}</a>`:'<span class="muted">no street address</span>'}</td><td class="r">${(+r.acres).toFixed(2)}</td>
 <td class="s1">${compCell(r,'c1')}</td><td class="r s1">${money(r.c1_price)}</td><td class="r s1 big"><b>${money(r.offer1)}</b><br><span class="muted small">${r.pct1}% of comp</span></td><td class="r s1" style="color:var(--green)"><b>${money(r.fee1)}</b></td>
 <td class="r s2 big">${df?`<b>${money(r.offer2)}</b><br><span class="tag t-diff">different</span>${r.c2_addr?`<div class="small muted" style="text-align:left;min-width:180px">uses ${compCell(r,'c2')}<br>comp ${money(r.c2_price)}</div>`:'<div class="small muted">no comp under the outlier limit</div>'}`:`<span class="muted">same</span>`}</td><td class="r s2" style="color:var(--green)">${df?`<b>${money(r.fee2)}</b>`:''}</td>
 <td style="white-space:nowrap"><button class="g" data-m="good">Good</button> <button class="c" data-m="cut">Cut</button></td></tr>`}).join('')||'<tr><td colspan="10" class="muted">Nothing matches.</td></tr>'}
