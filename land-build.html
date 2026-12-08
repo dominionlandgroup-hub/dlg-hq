@@ -115,7 +115,7 @@ const COUNTIES={
   // the state map has no acres for Cleveland; pull from the county (no sale dates there, so the 3-year ownership rule can't run)
   pull:{url:'https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query',where:"(COUNTY_BUILDING_VALUE IS NULL OR COUNTY_BUILDING_VALUE=0) AND GIS_Calculated_Acres>=0.2 AND GIS_Calculated_Acres<=3.05",fields:'COUNTY_PID,COUNTY_ADDRESS,COUNTY_OWNER_1,COUNTY_OWNER_2,COUNTY_MAILING_ADDRESS,COUNTY_CITY,COUNTY_STATE,COUNTY_ZIP,COUNTY_DESC_3,GIS_Calculated_Acres,COUNTY_LAND_VALUE,COUNTY_TOTAL_VALUE',
    map:a=>({parno:String(a.COUNTY_PID||'').trim(),owner:(a.COUNTY_OWNER_1||'').trim(),owner2:(a.COUNTY_OWNER_2||'').trim()||null,mail_addr:a.COUNTY_MAILING_ADDRESS,mail_city:a.COUNTY_CITY,mail_state:a.COUNTY_STATE,mail_zip:a.COUNTY_ZIP,site_addr:a.COUNTY_ADDRESS,site_city:null,acres:a.GIS_Calculated_Acres,sqft:Math.round(a.GIS_Calculated_Acres*43560),land_val:a.COUNTY_LAND_VALUE,impr_val:0,total_val:a.COUNTY_TOTAL_VALUE,use_code:a.COUNTY_DESC_3,use_desc:a.COUNTY_DESC_3,sale_date:null,years_owned:null})},
-  useOK:r=>/^R/.test(r.use_code||''),
+  useOK:r=>/^R/.test(r.use_desc||''),
   zoning:[['Shelby_Zoning',2,'Shelby'],['KingsMountain_Zoning',0,'Kings Mountain'],['BoilingSprings_Zoning',1,'Boiling Springs'],['ClevelandCounty_Zoning',0,'Cleveland County']].map(([n,i,m])=>({url:'https://gis.clevelandcounty.com/arcgis/rest/services/GISWebsite/'+n+'/MapServer/'+i+'/query',field:'ZoneType',muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/-(CU|CZ|CD)$/,'').trim();if(!c||c==='N/A')return true;return /^(R\d*|R-\d+C?|R15|R20|RA|RR|RU|SR|SU|SU-RU|SU-SU|SU-SR|AU|SU-AU)$/.test(c)},
   mlsKey:'land_mls_cleveland_v1'},
