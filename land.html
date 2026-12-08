@@ -71,6 +71,9 @@ const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,40]
 const okey=r=>((r.owner||'').trim()+'|'+(r.mail_addr||'').trim()).toUpperCase();let OWNN={};
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 const lbr=r=>{const d=ZDIM[zbase(r)];if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d[1]),Math.floor(r.sqft/d[0])))};
+// Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
+let TR={lots:{}};async function loadTR(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_train_v1').maybeSingle();TR=data?.data||{lots:{}};if(!TR.lots)TR.lots={}}
+async function saveTR(id,patch){await loadTR();TR.lots[id]={...(TR.lots[id]||{}),...patch,at:new Date().toISOString()};const {error}=await sb.from('hub_targets').upsert({key:'land_train_v1',data:TR,updated_at:new Date().toISOString()});return error}
 let ALL=[],L=[],PG=0;const PS=200;let map,layer;
 async function load(){
   const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
@@ -84,7 +87,7 @@ async function loadCounty(){const c=$('fCounty').value;$('sub').textContent='Loa
   const pulled=ALL.reduce((m,r)=>r.pulled_at>m?r.pulled_at:m,'');
   $('sub').textContent=`${c} County · ${ALL.length.toLocaleString()} parcels from 0.2 to 3 acres with no building value · pulled ${pulled?new Date(pulled).toLocaleString():'—'} from the state parcel map, Canopy and FEMA`;
   $('rule').textContent='Mail = residential lot up to 3 acres (10,000 sq ft minimum), owned 3+ years, not listed or sold on MLS in the last 3 years, residential zoning, no flood zone and no wetlands at all, no creek/pond or waterfront, not HOA/government/utility/college (churches kept), not one of your buyers or builders, fronts a city/town/state-maintained road (50+ ft), no house-size building on it, not an odd shape, under 30% of the lot steeper than 15% grade. Under half an acre: skipped as likely septic when septic homes sold on its county map page in the last 5 years (MLS). No comps or offers until you train them. Everything else is Skip, with the reason shown.';
-  apply()}
+  await loadTR();apply()}
 function apply(){const V=$('fV').value?$('fV').value.split(','):null,mn=+$('fMin').value||0,[ma,mx]=$('fAc').value.split('-').map(Number),yr=+$('fYrs').value||0,sw=$('fSew').value,zf=$('fZ').value,fr=+$('fFr').value||0,lb=+$('fLbr').value||0,ow=$('fOwn').value,q=$('fQ').value.trim().toLowerCase();
   L=ALL.filter(r=>(!V||V.includes(r.verdict))&&(r.sqft||0)>=mn&&(r.acres||0)>ma-(ma?0:1)&&(r.acres||0)<=mx+(mx<99?0.05:0)&&(r.years_owned==null||r.years_owned>=yr)&&(!sw||r.sewer===sw)&&(!zf||zbase(r)===zf)&&(!fr||(r.frontage_ft||0)>=fr)&&(!lb||(lb>=4?(lbr(r)||0)>=4:lbr(r)===lb))
     &&(ow!=='out'||(r.mail_state&&r.mail_state!=='NC'))&&(ow!=='person'||!/\b(LLC|INC|CORP|CO|LP|LTD|TRUST|HOLDINGS|PROPERTIES|HOMES|BUILDERS|PARTNERS|COMPANY)\b/i.test(r.owner||''))&&(ow!=='co'||/\b(LLC|L L C|INC|CORP|CORPORATION|CO|LP|LLP|LTD|HOLDINGS|PROPERTIES|PARTNERS|COMPANY|ENTERPRISES|INVESTMENTS|GROUP|VENTURES|REALTY)\b/i.test(r.owner||''))
@@ -107,7 +110,13 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
-const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(r.parno)}</b> <button type="button" class="cpy" data-apn="${esc(r.parno)}" style="padding:1px 8px;font-size:12px">Copy</button><br>Offer: —<br>Comp: —<br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
+const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(r.parno)}</b> <button type="button" class="cpy" data-apn="${esc(r.parno)}" style="padding:1px 8px;font-size:12px">Copy</button><br>Offer: —<br>${TR.lots[r.id]?.comp?`<b>Your comp: ${money(TR.lots[r.id].comp)}</b>${TR.lots[r.id].ref?' · '+esc(TR.lots[r.id].ref):''}<br>`:'Comp: —<br>'}
+<div class="trn" data-id="${r.id}" style="margin:6px 0;padding:6px;border:1px solid #ccc;border-radius:6px">
+<b>Your comp</b><br><input class="tc" type="number" placeholder="Comp price" style="width:110px" value="${TR.lots[r.id]?.comp||''}"> <input class="tr" placeholder="Comp address or MLS #" style="width:150px" value="${esc(TR.lots[r.id]?.ref||'')}"><br>
+<input class="tn" placeholder="Note (why this comp)" style="width:266px;margin-top:4px" value="${esc(TR.lots[r.id]?.note||'')}"><br>
+<button type="button" class="tsave" style="margin-top:4px">Save comp</button>
+<hr style="margin:6px 0"><b>Throw out</b><br><select class="to"><option>Bad shape or access</option><option>Wet / flood / creek</option><option>Too steep</option><option>Building or encroachment on it</option><option>Commercial / not residential</option><option>Owner won't sell</option><option>Bad area / not a builder lot</option><option>Other</option></select>
+<button type="button" class="tout">Throw out</button> <span class="tmsg small"></span></div>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
   pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
@@ -124,15 +133,20 @@ async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if
   if(!(id in RINGS)){const {data}=await sb.from('land_parcels').select('id,rings').eq('id',id).maybeSingle();RINGS[id]=data?.rings||null}
   const rg=RINGS[id];if(rg){map.fitBounds(window.L.latLngBounds(rg[0].map(p=>[p[1],p[0]])),{maxZoom:19,padding:[60,60]})}else map.setView([r.lat,r.lng],18);
   setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
-document.addEventListener('click',e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
-  if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(()=>{const s=window.getSelection(),r=document.createRange();r.selectNodeContents(b.previousElementSibling);s.removeAllRanges();s.addRange(r)});});
+const onCard=async e=>{const sv=e.target.closest('.tsave'),ot=e.target.closest('.tout');if(!sv&&!ot)return;const box=e.target.closest('.trn');const id=+box.dataset.id;const msg=box.querySelector('.tmsg');
+  if(sv){const c=+box.querySelector('.tc').value||null;const err=await saveTR(id,{comp:c,ref:box.querySelector('.tr').value.trim(),note:box.querySelector('.tn').value.trim()});msg.textContent=err?'Not saved: '+err.message:'Saved';return}
+  const why=box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
+  const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out';setTimeout(()=>{apply()},600)};
+const onCopy=e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(()=>{const s=window.getSelection(),r=document.createRange();r.selectNodeContents(b.previousElementSibling);s.removeAllRanges();s.addRange(r)})};
+const wireCard=el=>{if(!el||el._w)return;el._w=1;el.addEventListener('click',e=>{onCopy(e);onCard(e)})};
 function L_init(){const m=window.L.map('map',{maxZoom:20});
   const sat=window.L.layerGroup([window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'}),
     window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}),
     window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]);
   const street=window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
   sat.addTo(m);window.L.control.layers({'Satellite':sat,'Street map':street},null,{collapsed:false}).addTo(m);
-  m.on('moveend',()=>outlines());return m}
+  m.on('moveend',()=>outlines());m.on('popupopen',ev=>wireCard(ev.popup.getElement()));return m}
 function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','LotsOwned','Why'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[r.parno],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(r.parno);x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
   const rows=src.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
