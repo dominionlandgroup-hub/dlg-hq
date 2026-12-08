@@ -54,7 +54,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="csv">Export CSV</button>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
- <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
+ <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.<br><b>Gaston:</b> county R-1 / R-2 / R-3 12,000 sq ft with public sewer (30,000 on septic) &amp; 80 ft · RS-20 20,000 &amp; 70 ft · RS-12 12,000 &amp; 65 ft · RS-8 8,000 &amp; 60 ft (Gaston County UDO Table 7.1-2; Gastonia RS uses the same sizes). Town zones named for their size (R-12 = 12,000 sq ft) are estimates. Lowell SFR, Belmont R-R, Bessemer City R and Ranlo not loaded.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
  <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Likely lots</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -72,7 +72,18 @@ const COLS='id,county,state,parno,owner,owner2,owner_first,owner_last,mail_addr,
 const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
 const okey=r=>((r.owner||'').trim()+'|'+(r.mail_addr||'').trim()).toUpperCase();let OWNN={};
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
-const lbr=r=>{const d=ZDIM[zbase(r)];if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d[1]),Math.floor(r.sqft/d[0])))};
+// Dec 8, 2026: Gaston. Gaston County UDO Tables 7.1-2(A)/(B), single-family: R-1/R-2/R-3 = 12,000 sq ft with public water + sewer
+// (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
+// Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
+const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test(r.zoning||''))return ZDIM[z]?{a:ZDIM[z][0],w:ZDIM[z][1]}:null;
+  if(r.county!=='Gaston')return null;const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'';
+  const cty=town==='Gaston County',sew=r.sewer==='likely sewer';
+  if(cty&&/^R-[123]$/.test(zz))return {a:sew?12000:30000,w:80};
+  if(cty&&zz==='RLD')return {a:87120,w:100};
+  const RS={'RS-20':[20000,70],'RS-12':[12000,65],'RS-8':[8000,60]};if(RS[zz]&&(cty||town==='Gastonia'))return {a:RS[zz][0],w:RS[zz][1]};
+  const m=zz.match(/^RS?-(\d+)(SF)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
+  return null};
+const lbr=r=>{const d=zdim(r);if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d.w),Math.floor(r.sqft/d.a)))};
 // Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
 let SGX={lots:{}};async function loadSG(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_suggest_v1').maybeSingle();SGX=data?.data||{lots:{}};if(!SGX.lots)SGX.lots={}}
 const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
