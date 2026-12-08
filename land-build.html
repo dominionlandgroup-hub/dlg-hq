@@ -86,7 +86,7 @@ const COUNTIES={
  },
  Iredell:{
   onemap:'Iredell', pid:a=>String(a||'').replace(/\.0+$/,'').trim(), minAc:0.2, maxAc:3.05, jsonp:'maps.iredellcountync.gov', useOK:r=>RES_OK(r.use_desc),
-  roads:{url:IR+'Streets/MapServer/0/query',where:"1=1",fields:'Street,SR_Num,LCityLim,RCityLim',name:'Street',isPub:a=>!!String(a.SR_Num||'').trim()||(!!a.LCityLim&&a.LCityLim!=='UNINCORPORATED'),isState:a=>!!String(a.SR_Num||'').trim()},
+  roads:NG911('IREDELL'),
   buildings:IR+'buildings_poly_2022/MapServer/0/query',
   zoning:[[3,'Mooresville'],[1,'Statesville'],[2,'Troutman'],[4,'Harmony'],[5,'Love Valley'],[6,'Davidson'],[0,'Iredell County']].map(([i,m])=>({url:IR+'Zoning/MapServer/'+i+'/query',field:'ZONING',muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().trim();if(/^(STVL|STLV|MOORVL|TROUT|TROUTM|HARMNY|LOVVLY|DAVDSN)$/.test(c))return true;return /^(RLS|RLI|RG|TN|RA|RR|RU-R|R-?\d+[A-Z]?|R-A|R-\d+M|R-?\d+CZ)$/.test(c)&&!/MF/.test(c)},
