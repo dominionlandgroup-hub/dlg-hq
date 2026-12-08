@@ -49,6 +49,8 @@ const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=id=>document.getElementById(id);
 const MG='https://meckgis.mecklenburgcountync.gov/server/rest/services/';
+const UB='https://atlas.unioncountync.gov/server/rest/services/OperationalLayers/MapServer/';
+let TOWNS=null;const inTown=mid=>!!TOWNS&&!!mid&&TOWNS.some(t=>inPoly(mid,t));
 const COUNTIES={
  Mecklenburg:{
   onemap:'Mecklenburg', pad:8, minAc:0.2, maxAc:3.05,
@@ -64,6 +66,20 @@ const COUNTIES={
   utility:MG+'UtilityRightofWay/MapServer/0/query',
   buffers:MG+'WaterQualityBuffers/MapServer/0/query',
   mlsKey:'land_mls_mecklenburg_v1'
+ },
+ Union:{
+  onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
+  // the state map has no building values for Union; pull straight from the county (no year built = no house)
+  pull:{url:UB+'215/query',where:"(YEARBLT IS NULL OR YEARBLT=0) AND mapped_acres>=0.2 AND mapped_acres<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,mapped_acres,TOTVAL,property_use,DESC1_DESC,subdivision,s1_SALEDATE,s1_SALESAMT',
+   map:a=>{const sd=a.s1_SALEDATE?new Date(a.s1_SALEDATE):null;return {parno:String(a.PID||'').trim().toUpperCase(),owner:(a.CURR_NAME1||'').trim(),owner2:(a.CURR_NAME2||'').trim()||null,mail_addr:[a.CURR_ADDR1,a.CURR_ADDR2].filter(Boolean).join(' '),mail_city:a.CURR_CITY,mail_state:a.CURR_STATE,mail_zip:a.CURR_ZIPCODE,site_addr:/^0\s/.test(a.PHYSSTRADD||'')?(a.PHYSSTRADD||'').replace(/^0\s+/,''):a.PHYSSTRADD,site_city:null,subdivision:a.subdivision,acres:a.mapped_acres,sqft:Math.round(a.mapped_acres*43560),land_val:a.TOTVAL,impr_val:0,total_val:a.TOTVAL,use_code:a.property_use,use_desc:a.DESC1_DESC||a.property_use,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
+  useOK:r=>/^RES/.test(r.use_code||'')||/^RESIDENTIAL/.test(r.use_desc||''),
+  // public = NCDOT road (has a state road number) or a street inside town limits; driveways and unnumbered county roads are private
+  roads:{url:UB+'170/query',where:"FullName<>'Driveway'",fields:'FullName,SR_NUM',name:'FullName',isPub:(a,mid)=>!!String(a.SR_NUM||'').trim()||inTown(mid),isState:a=>!!String(a.SR_NUM||'').trim()},
+  towns:'https://atlas.unioncountync.gov/server/rest/services/Municipalities/MapServer/0/query',
+  buildings:UB+'171/query',
+  zoning:[{url:UB+'180/query',field:'NEW_ZONING',muni:'Monroe'},{url:UB+'174/query',field:'NEW_ZONIN',muni:'Indian Trail'},{url:UB+'181/query',field:'CurrentZon',muni:'Stallings'},{url:UB+'183/query',field:'ZoneDesc',muni:'Waxhaw'},{url:UB+'184/query',field:'ZONE',muni:'Weddington'},{url:UB+'177/query',field:'Marvin_Zon',muni:'Marvin'},{url:UB+'175/query',field:'LP_Zone',muni:'Lake Park'},{url:UB+'176/query',field:'ZoneDesc',muni:'Marshville'},{url:UB+'173/query',field:'ZONE',muni:'Fairview'},{url:UB+'190/query',field:'ZONE',muni:'Union County'}],
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/\b(CU|CZ|CD|UNION COUNTY|WAXHAW|MARSHVILLE|WESLEY CHAPEL|MARVIN)\b/g,' ').replace(/^CZ-/,'').trim();return /^(R|RA|RE|RR|RSF|RLD|RMD|SF|SFR)[-\dA-Z ]*$/.test(c)||/SINGLE FAMILY|^R\d|RES\/AGR|RESIDENTIAL \d/.test(c)},
+  mlsKey:'land_mls_union_v1'
  }
 };
 // ---------- shared sources (any NC county) ----------
@@ -89,7 +105,7 @@ const MIN_FRONT=50, MIN_SQFT=10000, MIN_YEARS=3, MAIL_HOLD_DAYS=90, STEEP_PCT=30
 let STOP=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const log=s=>{$('log').textContent+=s+'\n';$('log').scrollTop=1e9};
 const prog=(t,d,n)=>{$('prog').textContent=t+(n?` · ${d.toLocaleString()} of ${n.toLocaleString()}`:'');$('bar').style.width=n?(100*d/n).toFixed(1)+'%':'0'};
-const norm8=(a,pad)=>String(a||'').replace(/\D/g,'').padStart(pad,'0').slice(-pad);
+const norm8=(a,pad)=>CFG&&CFG.pid?CFG.pid(a):String(a||'').replace(/\D/g,'').padStart(pad,'0').slice(-pad);
 async function getJSON(url,body){for(let t=0;t<4;t++){try{const r=body?await fetch(url,{method:'POST',body}):await fetch(url);const j=await r.json();if(!j.error)return j}catch(e){}await sleep(1500*(t+1))}return null}
 async function pool(items,n,fn,label){let i=0,d=0;prog(label,0,items.length);await Promise.all([...Array(n)].map(async()=>{while(i<items.length&&!STOP){const x=items[i++];try{await fn(x)}catch(e){log('  error: '+e.message)}d++;if(d%10==0||d==items.length)prog(label,d,items.length)}}))}
 async function allRows(sel,filt){let out=[],last=0;for(;;){let q=sb.from('land_parcels').select(sel).gt('id',last).order('id').limit(1000);q=filt(q);const {data,error}=await q;if(error)throw error;if(!data.length)break;last=data.at(-1).id;out.push(...data)}return out}
@@ -116,9 +132,10 @@ async function slope(g){const body=new URLSearchParams({geometry:JSON.stringify(
 // roads: publicly maintained centerlines; frontage = lot lines running alongside the street the lot fronts
 let ROADS=null;
 async function loadRoads(cfg){if(ROADS)return ROADS;const R=cfg.roads;let segs=[],off=0;log('Loading road centerlines…');
- for(;;){const j=await getJSON(R.url+'?where='+encodeURIComponent(R.where)+'&outFields='+R.name+','+R.maint+'&outSR=4326&orderByFields=objectid&resultOffset='+off+'&resultRecordCount=2000&f=json');if(!j)throw new Error('road layer not reachable');segs=segs.concat(j.features);prog('Loading roads',segs.length,0);if(j.features.length<2000)break;off+=2000}
- const PUB=new Set(R.pub),C=400,grid=new Map(),edges=[];
- segs.forEach(f=>{const m=f.attributes[R.maint];if(!PUB.has(m))return;const st=m===R.state;const nm=(f.attributes[R.name]||'').toUpperCase();(f.geometry&&f.geometry.paths||[]).forEach(p=>{for(let i=1;i<p.length;i++){const a=P(p[i-1]),b=P(p[i]);const id=edges.push({a,b,st,nm})-1;
+ if(cfg.towns&&!TOWNS){const j=await getJSON(cfg.towns+'?where=1%3D1&outFields=*&outSR=4326&f=json');TOWNS=(j?.features||[]).flatMap(f=>(f.geometry?.rings||[]).map(r=>[r.map(P)]));log('  '+TOWNS.length+' town limit pieces')}
+ for(;;){const j=await getJSON(R.url+'?where='+encodeURIComponent(R.where)+'&outFields='+(R.fields||R.name+','+R.maint)+'&outSR=4326&orderByFields=objectid&resultOffset='+off+'&resultRecordCount=2000&f=json');if(!j)throw new Error('road layer not reachable');segs=segs.concat(j.features);prog('Loading roads',segs.length,0);if(j.features.length<2000)break;off+=2000}
+ const PUB=new Set(R.pub||[]),C=400,grid=new Map(),edges=[];
+ segs.forEach(f=>{const m=f.attributes[R.maint];const p0=f.geometry&&f.geometry.paths&&f.geometry.paths[0];const mid=p0?P(p0[Math.floor(p0.length/2)]):null;if(R.isPub?!R.isPub(f.attributes,mid):!PUB.has(m))return;const st=R.isState?R.isState(f.attributes):m===R.state;const nm=(f.attributes[R.name]||'').toUpperCase();(f.geometry&&f.geometry.paths||[]).forEach(p=>{for(let i=1;i<p.length;i++){const a=P(p[i-1]),b=P(p[i]);const id=edges.push({a,b,st,nm})-1;
   for(let gx=Math.floor(Math.min(a[0],b[0])/C);gx<=Math.floor(Math.max(a[0],b[0])/C);gx++)for(let gy=Math.floor(Math.min(a[1],b[1])/C);gy<=Math.floor(Math.max(a[1],b[1])/C);gy++){const k=gx+','+gy;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(id)}}})});
  log(`  ${edges.length.toLocaleString()} public road pieces`);ROADS={grid,edges,C};return ROADS}
 function frontageByStreet(g){const {grid,edges,C}=ROADS;const pts=[];g.forEach(rg=>{for(let i=1;i<rg.length;i++){const a=P(rg[i-1]),b=P(rg[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<0.5)continue;const n=Math.max(1,Math.ceil(L/5));const u=[(b[0]-a[0])/L,(b[1]-a[1])/L];for(let k=0;k<n;k++)pts.push({p:[a[0]+(b[0]-a[0])*(k+.5)/n,a[1]+(b[1]-a[1])*(k+.5)/n],w:L/n,u})}});
@@ -133,7 +150,7 @@ function frontOnOwnStreet(r,by){const st=(r.site_addr||'').toUpperCase().replace
 function shapeOf(g){let A=0,Pm=0;g.forEach(x=>{const p=x.map(P);for(let i=1;i<p.length;i++){A+=p[i-1][0]*p[i][1]-p[i][0]*p[i-1][1];Pm+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1])}});A=Math.abs(A/2);return {parts:g.length,cmp:Pm?4*Math.PI*A/(Pm*Pm):0}}
 // ---------- steps ----------
 let CFG,CTX={};
-async function stepPull(){log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
+async function stepPull(){if(CFG.pull)return pullCounty();log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
  const w=`cntyname='${CFG.onemap}' AND gisacres>=${CFG.minAc} AND gisacres<=${CFG.maxAc} AND (improvval=0 OR improvval IS NULL)`;let feats=[],off=0;
  for(;;){const j=await getJSON(ONEMAP,new URLSearchParams({where:w,outFields:'parno,altparno,ownname,mailadd,mcity,mstate,mzip,siteadd,scity,subdivisio,gisacres,landval,improvval,parval,struct,parusecode,parusedesc,saledate',outSR:'4326',geometryPrecision:'6',orderByFields:'objectid',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('state parcel map not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(j.features.length<1000)break;off+=1000}
  const have=new Set((await allRows('parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));
@@ -141,6 +158,12 @@ async function stepPull(){log('\n1. Pull new parcels from the state parcel map (
   return {county:CFG.onemap,state:'NC',parno:norm8(a.parno,CFG.pad),altparno:a.altparno,owner:(a.ownname||'').trim(),mail_addr:a.mailadd,mail_city:a.mcity,mail_state:a.mstate,mail_zip:a.mzip,site_addr:a.siteadd,site_city:a.scity,subdivision:a.subdivisio,acres:a.gisacres,sqft:Math.round(a.gisacres*43560),land_val:a.landval,impr_val:a.improvval||0,total_val:a.parval,use_code:a.parusecode,use_desc:a.parusedesc,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null,lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:rg,pulled_at:new Date().toISOString()}});
  for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
  log(`  ${feats.length.toLocaleString()} parcels on the state map, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
+async function pullCounty(){const Q=CFG.pull;log('\n1. Pull new parcels from the county ('+CFG.minAc+' to '+CFG.maxAc+' acres, no building)');let feats=[],off=0;
+ for(;;){const j=await getJSON(Q.url,new URLSearchParams({where:Q.where,outFields:Q.fields,outSR:'4326',geometryPrecision:'6',orderByFields:'OBJECTID',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('county parcel layer not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(j.features.length<1000)break;off+=1000}
+ const have=new Set((await allRows('parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));const seen=new Set();
+ const rows=feats.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length).map(f=>{const p=f.geometry.rings[0];return {county:CFG.onemap,state:'NC',...Q.map(f.attributes),lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:f.geometry.rings,pulled_at:new Date().toISOString()}}).filter(r=>r.parno&&!have.has(r.parno)&&!seen.has(r.parno)&&seen.add(r.parno));
+ for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
+ log(`  ${feats.length.toLocaleString()} parcels at the county, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
 async function loadContext(){log('\nLoading DLG HQ checks (suppression, deals, tags, recent mail), buyers and MLS data…');const norm=a=>norm8(a,CFG.pad);
  let sup=[],f=0;for(;;){const {data}=await sb.from('suppression').select('apn,reason').range(f,f+999);sup=sup.concat(data||[]);if(!data||data.length<1000)break;f+=1000}
  const props=[];let last=0;for(;;){const {data}=await sb.from('properties').select('id,apn,tags').ilike('county','%'+CFG.onemap+'%').gt('id',last).order('id').limit(1000);if(!data||!data.length)break;last=data.at(-1).id;props.push(...data)}
@@ -168,12 +191,12 @@ async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Ref
 async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
   const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const zs=j.features.map(fe=>({a:fe.attributes,r:(fe.geometry.rings||[]).map(x=>x.map(P))}));const cnt=new Map();
   for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
-  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
- for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
+ for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
- if(!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
+ if(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
  if((r.sqft||0)<MIN_SQFT)skip.push('Under 10,000 sq ft');
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 3 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
@@ -187,11 +210,11 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  const [fl,wl,cr,pdn,wf]=await Promise.all([countHits(FEMA,g,{where:"SFHA_TF='T'"}),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
  if(fl)skip.push('In a FEMA flood zone');if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
  if(skip.length)return {skip,u};
- const z=await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
+ const z=await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(CFG.zoneOK?!CFG.zoneOK(z.code):z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
  if(CFG.buildings){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
  if(CFG.utility){const c=await coverage(CFG.utility,g);if(c&&c.pct>=UTIL_PCT)return {skip:['Utility / power line easement covers '+c.pct+'% of the lot ('+(c.attrs[0]?.utility_name||'utility')+')'],u};if(c&&c.pct>0)info.push('Utility easement touches '+c.pct+'% of the lot')}
  if(CFG.buffers){const c=await coverage(CFG.buffers,g);if(c&&c.pct>0)info.push('Stream buffer covers '+c.pct+'% of the lot (may be exempt if platted before the buffer rules)')}
- const sv=sewerVote(r.lat,r.lng);const pages=CTX.mls.septic_pages?.[r.parno.slice(0,5)]||0;let sewer=sv?sv.lab:(pages>=2||(pages==1&&(r.site_city||'')!='CHARLOTTE')?'likely septic':pages==0?'likely sewer':'unknown');u.sewer=sewer;
+ const sv=sewerVote(r.lat,r.lng);const pages=CTX.mls.septic_pages?.[r.parno.slice(0,5)]||0;const noMls=!Object.keys(CTX.mls.land||{}).length;let sewer=sv?sv.lab:noMls?'unknown':(pages>=2||(pages==1&&(r.site_city||'')!='CHARLOTTE')?'likely septic':pages==0?'likely sewer':'unknown');u.sewer=sewer;
  if((r.acres||0)<0.5&&sewer=='likely septic')return {skip:['Likely septic under half an acre ('+(sv?sv.t+' of '+(sv.s+sv.t)+' nearby MLS land listings are septic':pages+' septic home(s) sold on this map page, MLS 5 yrs')+')'],u};
  info.push('Sewer: '+sewer+(sv?' ('+sv.s+' sewer / '+sv.t+' septic MLS land listings within ¼ mi)':''));
  if(!r.slope_buckets){const s=await slope(g);if(s){u.slope_buckets=s.buckets;u.slope_avg=s.avg;u.slope_max=s.max;r.slope_buckets=s.buckets}}
