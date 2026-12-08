@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>DLG Land Build</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--red:#b23b3b;--green:#2f6b3a}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
+main{max-width:1100px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;margin:0 0 2px;color:var(--brand)}h2{font-size:16px;margin:0 0 6px}.muted{color:var(--muted)}.small{font-size:12.5px}.err{color:var(--red);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px}
+button.p{background:var(--brand);border-color:var(--brand);color:#fff}button:disabled{opacity:.5;cursor:default}
+ol{margin:6px 0 0 18px;padding:0}li{margin:3px 0}
+#log{white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace;background:#1d1726;color:#e9e4f2;border-radius:10px;padding:10px;max-height:420px;overflow:auto;margin-top:10px}
+.bar{height:8px;background:#eee;border-radius:6px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--brand);width:0}
+table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+ <h1>DLG Land Build</h1>
+ <div class="muted small" id="sub">Runs every Land data rule on a county, in order. Lots you threw out by hand are never changed.</div>
+ <div class="card">
+  <div class="row">
+   <label>County<select id="county"></select></label>
+   <label>Which lots<select id="scope"><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option></select></label>
+   <button class="p" id="runAll">Run all steps</button>
+   <button id="stop" disabled>Stop</button>
+  </div>
+  <ol class="small" id="steps"></ol>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="small muted" id="prog"></div>
+ </div>
+ <div class="card"><h2>Results</h2><table id="res"></table><div id="log"></div></div>
+</main>
+<script>
+// Land Build (Dec 7, 2026). One place for every rule Damien set for Land data. Each county gets a config below.
+// Statewide/national sources work for any NC county. County GIS sources (roads with who maintains them, building outlines,
+// owner records, zoning, utility easements, stream buffers) have to be added per county.
+const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const MG='https://meckgis.mecklenburgcountync.gov/server/rest/services/';
+const COUNTIES={
+ Mecklenburg:{
+  onemap:'Mecklenburg', pad:8, minAc:0.2, maxAc:3.05,
+  roads:{url:MG+'StreetCenterline/MapServer/0/query',where:"lifecyclestatus IN ('Active','In Construction')",name:'wholestname',maint:'maint_by',
+         pub:['CHARLOTTE','STATE','PINEVILLE','HUNTERVILLE','MATTHEWS','MINT HILL','DAVIDSON','STALLINGS','CORNELIUS'],state:'STATE'},
+  buildings:MG+'BuildingFootprints/MapServer/0/query',
+  owners:{url:MG+'TaxParcel_camadata/MapServer/0/query',pid:'pid',num:'ownernum',last:'ownrlstnme',first:'ownrfrstnme',m1:'mailaddr1',m2:'mailaddr2',city:'city',st:'state',zip:'zipcode',sale:'saledate',price:'saleprice'},
+  bldValue:{url:MG+'CamaDataTables/MapServer/3/query',pid:'parcelid',val:'totalbuildingvalue'},
+  zoning:[{url:'https://gis.charlottenc.gov/arcgis/rest/services/PLN/Zoning/MapServer/0/query',field:'ZoneDes',city:true},
+          {url:MG+'UnincorporatedCountyandTownsZoning/MapServer/0/query',field:'zone_des',muni:'munic'}],
+  cityZoneOK:/^N[12]-[A-F]/,
+  townZoneOK:/^(R|NR|GR|TR|RP|NE|VI|TND-U|R-\d+|R-MH)$/,
+  utility:MG+'UtilityRightofWay/MapServer/0/query',
+  buffers:MG+'WaterQualityBuffers/MapServer/0/query',
+  mlsKey:'land_mls_mecklenburg_v1'
+ }
+};
+// ---------- shared sources (any NC county) ----------
+const ONEMAP='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
+const FEMA='https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query';
+const NWI='https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0/query';
+const NHD='https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/';
+const DEP='https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/computeStatisticsHistograms';
+// ---------- rules Damien set ----------
+const USE=new Set(['SINGLE FAMILY RESIDENTIAL','SINGLE FAMILY RESIDENTIAL - ACREAGE','SINGLE FAMILY RESIDENTIAL - GOLF COURSE','SINGLE FAMILY RESIDENTIAL - LAKE','SINGLE FAMILY RESIDENTIAL - RIVER','RURAL HOMESITE','TOWN HOUSE SFR','MOBILE HOME SUBDIVISION']);
+const CHURCH=/CHURCH|MINISTR|BAPTIST|METHODIST|PRESBYTERIAN|TEMPLE|SYNAGOGUE|MOSQUE|CATHEDRAL|CONGREGATION/;
+const NEVER=[[/HOMEOWNERS|OWNERS ASSOC|\bHOA\b|PROPERTY OWNERS|MASTER ASSOC|TOWNHOME(S)? ASSOC|\bASSOCIATION\b/,'HOA'],
+ [/^(CITY|TOWN|COUNTY|STATE) OF\b|MECKLENBURG COUNTY|CITY OF CHARLOTTE|HOUSING AUTHORITY|UNITED STATES|TRANSPORTATION|\bNCDOT\b|PARKS? (AND|&) RECREATION/,'government'],
+ [/DUKE (ENERGY|POWER)|PIEDMONT NATURAL GAS|UTILIT|WATER SERVICE|WATER (AND|&) SEWER|\bAQUA\b/,'utility company'],
+ [/BOARD OF EDUCATION|\bSCHOOLS?\b|COLLEGE|UNIVERSITY/,'school or college'],[/HOSPITAL|ATRIUM HEALTH|NOVANT/,'hospital'],[/CEMETERY|MEMORIAL GARDENS/,'cemetery'],
+ [/LAND TRUST|CONSERVANCY|COMMUNITY LAND|AFFORDABLE HOUSING|COMMUNITY DEVELOPMENT|\bFOUNDATION\b/,'nonprofit or land trust'],[/RAILROAD|RAILWAY|NORFOLK SOUTHERN|\bCSX\b/,'railroad'],
+ [/FIRE (DEPT|DEPARTMENT|DISTRICT|STATION)|VOLUNTEER FIRE|RESCUE SQUAD/,'fire department'],[/\bCLUB\b|\bLODGE\b|AMERICAN LEGION|\bVFW\b|MASONIC/,'club or lodge'],
+ [/BOWMAN DEV/,'Bowman Development'],[/HABITAT/,'Habitat for Humanity']];
+const NATIONAL=/\bCENTEX\b|\bPULTE\b|\bLENNAR\b|D\.?\s?R\.? HORTON|\bNVR\b|\bRYAN HOMES\b|\bTOLL BROTHERS\b|\bMERITAGE\b|TAYLOR MORRISON|\bM\/I HOMES\b|\bKB HOME\b|\bSHEA\b|STANDARD PACIFIC|\bRYLAND\b|\bTRUE HOMES\b|\bEASTWOOD HOMES\b|\bMATTAMY\b|DREAM FINDERS|\bDAVID WEEKLEY\b|\bSTANLEY MARTIN\b|\bCLAYTON PROPERTIES\b|\bBEAZER\b|\bMCKEE HOMES\b|\bEPCON\b|AMERICAN HOMES 4 RENT|INVITATION HOMES|PROGRESS RESIDENTIAL|TRI POINTE|CENTURY COMMUNITIES|\bLGI HOMES\b|SMITH DOUGLAS|\bDAN RYAN\b|ASHTON WOODS/;
+const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,40],'N1-E':[3000,30],'N1-F':[3000,30]};
+const MIN_FRONT=50, MIN_SQFT=10000, MIN_YEARS=3, MAIL_HOLD_DAYS=90, STEEP_PCT=30, UTIL_PCT=10;
+// ---------- helpers ----------
+let STOP=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const log=s=>{$('log').textContent+=s+'\n';$('log').scrollTop=1e9};
+const prog=(t,d,n)=>{$('prog').textContent=t+(n?` · ${d.toLocaleString()} of ${n.toLocaleString()}`:'');$('bar').style.width=n?(100*d/n).toFixed(1)+'%':'0'};
+const norm8=(a,pad)=>String(a||'').replace(/\D/g,'').padStart(pad,'0').slice(-pad);
+async function getJSON(url,body){for(let t=0;t<4;t++){try{const r=body?await fetch(url,{method:'POST',body}):await fetch(url);const j=await r.json();if(!j.error)return j}catch(e){}await sleep(1500*(t+1))}return null}
+async function pool(items,n,fn,label){let i=0,d=0;prog(label,0,items.length);await Promise.all([...Array(n)].map(async()=>{while(i<items.length&&!STOP){const x=items[i++];try{await fn(x)}catch(e){log('  error: '+e.message)}d++;if(d%10==0||d==items.length)prog(label,d,items.length)}}))}
+async function allRows(sel,filt){let out=[],last=0;for(;;){let q=sb.from('land_parcels').select(sel).gt('id',last).order('id').limit(1000);q=filt(q);const {data,error}=await q;if(error)throw error;if(!data.length)break;last=data.at(-1).id;out.push(...data)}return out}
+const ringsOf=r=>{let g=r.rings;if(typeof g=='string')g=JSON.parse(g);if(g&&g.rings)g=g.rings;return g};
+const KX=297500,KY=364000;let LAT0=35.2,LNG0=-80.85;const P=([x,y])=>[(x-LNG0)*KX*Math.cos(LAT0*Math.PI/180)/Math.cos(35.2*Math.PI/180),(y-LAT0)*KY];
+const inPoly=(pt,rings)=>{let c=false;rings.forEach(rg=>{for(let i=0,j=rg.length-1;i<rg.length;j=i++){const [xi,yi]=rg[i],[xj,yj]=rg[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c}});return c};
+const pd=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
+const polyBody=(g,extra={})=>new URLSearchParams({geometry:JSON.stringify({rings:g,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',inSR:'4326',spatialRel:'esriSpatialRelIntersects',f:'json',...extra});
+async function countHits(url,g,extra){const j=await getJSON(url,polyBody(g,{returnCountOnly:'true',...extra}));return j?j.count:null}
+// share of the lot covered by polygons from a layer, and the sq ft
+async function coverage(url,g){const j=await getJSON(url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j)return null;if(!j.features.length)return {pct:0,sf:0,attrs:[]};
+ const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const fr=j.features.map(f=>(f.geometry.rings||[]).map(x=>x.map(P)));let inL=0,inB=0;const st=3;
+ for(let x=Math.min(...xs);x<=Math.max(...xs);x+=st)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=st){if(!inPoly([x,y],lr))continue;inL++;if(fr.some(b=>inPoly([x,y],b)))inB++}
+ return {pct:inL?Math.round(100*inB/inL):0,sf:inB*st*st,attrs:j.features.map(f=>f.attributes)}}
+// house-size building mostly on the lot, or 1,000+ sq ft of building on it (a neighbor's shed corner doesn't count)
+async function building(url,g){const j=await getJSON(url,polyBody(g,{outFields:'objectid',returnGeometry:'true',outSR:'4326'}));if(!j)return null;const lr=g.map(x=>x.map(P));let tot=0,house=0;const st=2;
+ j.features.forEach(fe=>{const br=fe.geometry.rings.map(x=>x.map(P));const xs=br.flat().map(p=>p[0]),ys=br.flat().map(p=>p[1]);let a=0,inn=0;
+  for(let x=Math.min(...xs);x<=Math.max(...xs);x+=st)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=st){if(!inPoly([x,y],br))continue;a++;if(inPoly([x,y],lr))inn++}
+  const A=a*st*st,I=inn*st*st;tot+=I;if(A>=400&&I/A>=0.5)house=Math.max(house,A)});return {tot:Math.round(tot),house:Math.round(house)}}
+async function slope(g){const body=new URLSearchParams({geometry:JSON.stringify({rings:g,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',renderingRule:JSON.stringify({rasterFunction:'Slope Degrees'}),pixelSize:JSON.stringify({x:1,y:1,spatialReference:{wkid:3857}}),f:'json'});
+ const j=await getJSON(DEP,body);if(!j||!j.histograms||!j.histograms[0])return null;const h=j.histograms[0];const w=(h.max-h.min)/h.size;let tot=0,b={flat:0,gentle:0,moderate:0,steep:0,extreme:0},sum=0,mx=0;
+ h.counts.forEach((c,i)=>{if(!c)return;const g2=Math.tan((h.min+(i+0.5)*w)*Math.PI/180)*100;tot+=c;sum+=c*g2;mx=Math.max(mx,g2);b[g2<2?'flat':g2<5?'gentle':g2<10?'moderate':g2<15?'steep':'extreme']+=c});
+ for(const k in b)b[k]=Math.round(100*b[k]/tot);return {buckets:b,avg:+(sum/tot).toFixed(1),max:+mx.toFixed(1)}}
+// roads: publicly maintained centerlines; frontage = lot lines running alongside the street the lot fronts
+let ROADS=null;
+async function loadRoads(cfg){if(ROADS)return ROADS;const R=cfg.roads;let segs=[],off=0;log('Loading road centerlines…');
+ for(;;){const j=await getJSON(R.url+'?where='+encodeURIComponent(R.where)+'&outFields='+R.name+','+R.maint+'&outSR=4326&orderByFields=objectid&resultOffset='+off+'&resultRecordCount=2000&f=json');if(!j)throw new Error('road layer not reachable');segs=segs.concat(j.features);prog('Loading roads',segs.length,0);if(j.features.length<2000)break;off+=2000}
+ const PUB=new Set(R.pub),C=400,grid=new Map(),edges=[];
+ segs.forEach(f=>{const m=f.attributes[R.maint];if(!PUB.has(m))return;const st=m===R.state;const nm=(f.attributes[R.name]||'').toUpperCase();(f.geometry&&f.geometry.paths||[]).forEach(p=>{for(let i=1;i<p.length;i++){const a=P(p[i-1]),b=P(p[i]);const id=edges.push({a,b,st,nm})-1;
+  for(let gx=Math.floor(Math.min(a[0],b[0])/C);gx<=Math.floor(Math.max(a[0],b[0])/C);gx++)for(let gy=Math.floor(Math.min(a[1],b[1])/C);gy<=Math.floor(Math.max(a[1],b[1])/C);gy++){const k=gx+','+gy;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(id)}}})});
+ log(`  ${edges.length.toLocaleString()} public road pieces`);ROADS={grid,edges,C};return ROADS}
+function frontageByStreet(g){const {grid,edges,C}=ROADS;const pts=[];g.forEach(rg=>{for(let i=1;i<rg.length;i++){const a=P(rg[i-1]),b=P(rg[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<0.5)continue;const n=Math.max(1,Math.ceil(L/5));const u=[(b[0]-a[0])/L,(b[1]-a[1])/L];for(let k=0;k<n;k++)pts.push({p:[a[0]+(b[0]-a[0])*(k+.5)/n,a[1]+(b[1]-a[1])*(k+.5)/n],w:L/n,u})}});
+ const xs=pts.map(q=>q.p[0]),ys=pts.map(q=>q.p[1]);const cand=new Set();for(let gx=Math.floor((Math.min(...xs)-150)/C);gx<=Math.floor((Math.max(...xs)+150)/C);gx++)for(let gy=Math.floor((Math.min(...ys)-150)/C);gy<=Math.floor((Math.max(...ys)+150)/C);gy++)(grid.get(gx+','+gy)||[]).forEach(i=>cand.add(i));
+ const ce=[...cand].map(i=>edges[i]);const by={};pts.forEach(q=>{let best=null,bd=1e9;ce.forEach(e=>{const d=pd(q.p,e.a,e.b);if(d<=(e.st?85:65)&&d<bd){bd=d;best=e}});if(!best)return;const L=Math.hypot(best.b[0]-best.a[0],best.b[1]-best.a[1])||1;
+  if(Math.abs((q.u[0]*(best.b[0]-best.a[0])+q.u[1]*(best.b[1]-best.a[1]))/L)<0.8)return;by[best.nm]=(by[best.nm]||0)+q.w});return by}
+const stNorm=s=>s.replace(/\bAVENUE\b|\bAVE?\b/,'AV').replace(/\bBOULEVARD\b|\bBLVD\b/,'BV').replace(/\bDRIVE\b/,'DR').replace(/\bSTREET\b/,'ST').replace(/\bROAD\b/,'RD').replace(/[^A-Z0-9 ]/g,'').trim();
+function frontOnOwnStreet(r,by){const st=(r.site_addr||'').toUpperCase().replace(/^[\d\-A-Z]*\d[\dA-Z\-]*\s+/,'').replace(/\s+(CHARLOTTE|UNINC|HUNTERSVILLE|MATTHEWS|MINT HILL|CORNELIUS|DAVIDSON|PINEVILLE|STALLINGS)\b.*$/,'').replace(/\s+NC\b.*$/,'').trim();
+ let fr=null,on=null;for(const [nm,v] of Object.entries(by))if(st&&stNorm(nm)===stNorm(st)){fr=v;on=nm}
+ if(fr==null)for(const [nm,v] of Object.entries(by)){const w=stNorm(nm).split(' ')[0];if(st&&w&&stNorm(st).startsWith(w)){fr=v;on=nm}}
+ if(fr==null){const e=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];if(e){fr=e[1];on=e[0]}}return {fr:Math.round(fr||0),on}}
+function shapeOf(g){let A=0,Pm=0;g.forEach(x=>{const p=x.map(P);for(let i=1;i<p.length;i++){A+=p[i-1][0]*p[i][1]-p[i][0]*p[i-1][1];Pm+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1])}});A=Math.abs(A/2);return {parts:g.length,cmp:Pm?4*Math.PI*A/(Pm*Pm):0}}
+// ---------- steps ----------
+let CFG,CTX={};
+async function stepPull(){log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
+ const w=`cntyname='${CFG.onemap}' AND gisacres>=${CFG.minAc} AND gisacres<=${CFG.maxAc} AND (improvval=0 OR improvval IS NULL)`;let feats=[],off=0;
+ for(;;){const j=await getJSON(ONEMAP,new URLSearchParams({where:w,outFields:'parno,altparno,ownname,mailadd,mcity,mstate,mzip,siteadd,scity,subdivisio,gisacres,landval,improvval,parval,struct,parusecode,parusedesc,saledate',outSR:'4326',geometryPrecision:'6',orderByFields:'objectid',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('state parcel map not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(j.features.length<1000)break;off+=1000}
+ const have=new Set((await allRows('parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));
+ const rows=feats.filter(f=>f.geometry&&!have.has(norm8(f.attributes.parno,CFG.pad))).map(f=>{const a=f.attributes,rg=f.geometry.rings,p=rg[0];const sd=a.saledate?new Date(a.saledate):null;
+  return {county:CFG.onemap,state:'NC',parno:norm8(a.parno,CFG.pad),altparno:a.altparno,owner:(a.ownname||'').trim(),mail_addr:a.mailadd,mail_city:a.mcity,mail_state:a.mstate,mail_zip:a.mzip,site_addr:a.siteadd,site_city:a.scity,subdivision:a.subdivisio,acres:a.gisacres,sqft:Math.round(a.gisacres*43560),land_val:a.landval,impr_val:a.improvval||0,total_val:a.parval,use_code:a.parusecode,use_desc:a.parusedesc,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null,lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:rg,pulled_at:new Date().toISOString()}});
+ for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
+ log(`  ${feats.length.toLocaleString()} parcels on the state map, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
+async function loadContext(){log('\nLoading DLG HQ checks (suppression, deals, tags, recent mail), buyers and MLS data…');const norm=a=>norm8(a,CFG.pad);
+ let sup=[],f=0;for(;;){const {data}=await sb.from('suppression').select('apn,reason').range(f,f+999);sup=sup.concat(data||[]);if(!data||data.length<1000)break;f+=1000}
+ const props=[];let last=0;for(;;){const {data}=await sb.from('properties').select('id,apn,tags').ilike('county','%'+CFG.onemap+'%').gt('id',last).order('id').limit(1000);if(!data||!data.length)break;last=data.at(-1).id;props.push(...data)}
+ let deals=[];f=0;for(;;){const {data}=await sb.from('deals').select('property_id,extra_property_ids').range(f,f+999);deals=deals.concat(data||[]);if(!data||data.length<1000)break;f+=1000}
+ const dealProps=new Set();deals.forEach(d=>{if(d.property_id)dealProps.add(d.property_id);(d.extra_property_ids||[]).forEach(x=>dealProps.add(x))});
+ const camps=(await sb.from('campaigns').select('id,name,drop_date,mail_sent_at')).data||[];const dt=c=>c.mail_sent_at||c.drop_date;const recent=camps.filter(c=>dt(c)&&(Date.now()-new Date(dt(c)))<MAIL_HOLD_DAYS*864e5&&!/REMOVED/i.test(c.name));
+ const mailed=new Map();if(recent.length){const cn=Object.fromEntries(recent.map(c=>[c.id,c.name.split(' - ').slice(0,2).join(' - ')]));let l2=0;for(;;){const {data}=await sb.from('campaign_records').select('id,property_id,campaign_id').in('campaign_id',recent.map(c=>c.id)).gt('id',l2).order('id').limit(1000);if(!data||!data.length)break;l2=data.at(-1).id;data.forEach(r=>{if(r.property_id)mailed.set(r.property_id,cn[r.campaign_id])})}}
+ const byApn={};props.forEach(p=>byApn[norm(p.apn)]=p);
+ const buyers=new Set();(await allRows('owner,flags',q=>q.eq('county',CFG.onemap).eq('verdict','skip'))).forEach(r=>{if((r.flags||[]).some(x=>/buyers or builders list/.test(x)))buyers.add(r.owner)});
+ const {data:mls}=await sb.from('hub_targets').select('data').eq('key',CFG.mlsKey).maybeSingle();const M=mls?.data||{land:{},septic_pages:{}};
+ // locate MLS land listings that say sewer or septic, for the sewer vote
+ const ids=Object.entries(M.land||{}).filter(([p,v])=>v.w).map(([p])=>p.slice(0,8));const pts=[];
+ for(let i=0;i<ids.length;i+=150){const j=await getJSON(ONEMAP,new URLSearchParams({where:`cntyname='${CFG.onemap}' AND parno IN ('${ids.slice(i,i+150).join("','")}')`,outFields:'parno',returnGeometry:'true',outSR:'4326',geometryPrecision:'5',f:'json'}));(j?.features||[]).forEach(fe=>{if(!fe.geometry)return;const p=fe.geometry.rings[0];pts.push([p.reduce((s,q)=>s+q[1],0)/p.length,p.reduce((s,q)=>s+q[0],0)/p.length,M.land[fe.attributes.parno]?.w])})}
+ CTX={sup:new Map(sup.map(s=>[norm(s.apn),s.reason])),byApn,dealProps,mailed,buyers,mls:M,mlsPts:pts};
+ log(`  ${sup.length.toLocaleString()} suppressed, ${dealProps.size.toLocaleString()} deal parcels, ${mailed.size.toLocaleString()} mailed in ${MAIL_HOLD_DAYS} days, ${buyers.size} buyer/builder owners, ${Object.keys(M.land||{}).length} MLS land listings (${M.made||'no date'}), ${pts.length} placed for sewer`)}
+function sewerVote(lat,lng){const near=CTX.mlsPts.map(p=>[Math.hypot((p[0]-lat)*69,(p[1]-lng)*56.6),p[2]]).filter(x=>x[0]<=0.25).sort((a,b)=>a[0]-b[0]).slice(0,5);if(!near.length)return null;const s=near.filter(x=>x[1]=='S').length,t=near.length-s;return {s,t,lab:s>t?'likely sewer':t>s?'likely septic':(near[0][1]=='S'?'likely sewer':'likely septic')}}
+async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Refresh owners and sale dates from the county (the state map runs months behind)');const recs={};
+ for(let i=0;i<rows.length&&!STOP;i+=80){const ids=rows.slice(i,i+80).map(r=>r.parno);const j=await getJSON(O.url+'?where='+encodeURIComponent(`${O.pid} IN ('${ids.join("','")}')`)+'&outFields=*&returnGeometry=false&f=json');(j?.features||[]).forEach(x=>{const a=x.attributes;(recs[a[O.pid]]=recs[a[O.pid]]||[]).push(a)});prog('County owner records',Math.min(i+80,rows.length),rows.length)}
+ const nm=a=>[a[O.first],a[O.last]].filter(Boolean).join(' ').trim();let gone=0;
+ rows.forEach(r=>{const rs=(recs[r.parno]||[]).sort((x,y)=>(+x[O.num]||0)-(+y[O.num]||0));if(!rs.length){r._gone=true;gone++;return}const a=rs[0];
+  Object.assign(r,{owner:nm(a),owner2:rs[1]?nm(rs[1]):null,owner_first:a[O.first]||null,owner_last:a[O.first]?a[O.last]:null,mail_addr:[a[O.m1],a[O.m2]].filter(Boolean).join(' '),mail_city:a[O.city],mail_state:a[O.st],mail_zip:a[O.zip]});
+  if(a[O.sale]){const sd=new Date(a[O.sale]);r.sale_date=sd.toISOString().slice(0,10);r.years_owned=+((Date.now()-sd)/3.15576e10).toFixed(1);r._price=a[O.price]}r._fresh=true});
+ log(`  ${rows.length-gone} refreshed, ${gone} parcel numbers no longer exist at the county`)}
+// zoning = the zone covering most of the lot (lots on a zoning line used to get the wrong one from their center point)
+async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
+  const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const zs=j.features.map(fe=>({a:fe.attributes,r:(fe.geometry.rings||[]).map(x=>x.map(P))}));const cnt=new Map();
+  for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
+  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
+ for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+// every rule, cheapest first; stops at the first reason to skip
+async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
+ if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
+ if(!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
+ if((r.sqft||0)<MIN_SQFT)skip.push('Under 10,000 sq ft');
+ if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 3 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
+ const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
+ if(NATIONAL.test(o))skip.push('Owner is a national builder (buys lots, not a seller)');else if(!CHURCH.test(o)){const n=NEVER.find(([re])=>re.test(o));if(n)skip.push('Owner never sells: '+n[1])}
+ if(CTX.buyers.has(r.owner))skip.push('Owner is on your buyers or builders list');
+ const k=norm(r.parno);if(CTX.sup.get(k))skip.push('On DLG HQ suppression list ('+CTX.sup.get(k)+')');const hp=CTX.byApn[k];
+ if(hp){const tg=(hp.tags||[]).filter(x=>/Due Diligence|New lead|Motivated|Do Not Mail/i.test(x));if(tg.length)skip.push('In DLG HQ ('+tg.join(', ')+')');if(CTX.dealProps.has(hp.id))skip.push('Has a deal in DLG HQ');if(CTX.mailed.get(hp.id))skip.push('Mailed in the last 90 days ('+CTX.mailed.get(hp.id)+')')}
+ if(skip.length)return {skip,u};const g=ringsOf(r);if(!g)return {skip:['No parcel shape'],u};
+ const sh=shapeOf(g);if(sh.parts>1)return {skip:['Lot is in separate pieces'],u};if(sh.cmp<0.25)return {skip:['Odd shape (long strip or irregular)'],u};
+ const ft=frontOnOwnStreet(r,frontageByStreet(g));u.frontage_ft=ft.fr;if(ft.fr<MIN_FRONT)return {skip:[ft.fr<1?'Landlocked: no city, town or state road touches the lot':'Under 50 ft on the street it fronts ('+ft.fr+' ft on '+(ft.on||'no public road')+')'],u};
+ const [fl,wl,cr,pdn,wf]=await Promise.all([countHits(FEMA,g,{where:"SFHA_TF='T'"}),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
+ if(fl)skip.push('In a FEMA flood zone');if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
+ if(skip.length)return {skip,u};
+ const z=await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
+ if(CFG.buildings){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
+ if(CFG.utility){const c=await coverage(CFG.utility,g);if(c&&c.pct>=UTIL_PCT)return {skip:['Utility / power line easement covers '+c.pct+'% of the lot ('+(c.attrs[0]?.utility_name||'utility')+')'],u};if(c&&c.pct>0)info.push('Utility easement touches '+c.pct+'% of the lot')}
+ if(CFG.buffers){const c=await coverage(CFG.buffers,g);if(c&&c.pct>0)info.push('Stream buffer covers '+c.pct+'% of the lot (may be exempt if platted before the buffer rules)')}
+ const sv=sewerVote(r.lat,r.lng);const pages=CTX.mls.septic_pages?.[r.parno.slice(0,5)]||0;let sewer=sv?sv.lab:(pages>=2||(pages==1&&(r.site_city||'')!='CHARLOTTE')?'likely septic':pages==0?'likely sewer':'unknown');u.sewer=sewer;
+ if((r.acres||0)<0.5&&sewer=='likely septic')return {skip:['Likely septic under half an acre ('+(sv?sv.t+' of '+(sv.s+sv.t)+' nearby MLS land listings are septic':pages+' septic home(s) sold on this map page, MLS 5 yrs')+')'],u};
+ info.push('Sewer: '+sewer+(sv?' ('+sv.s+' sewer / '+sv.t+' septic MLS land listings within ¼ mi)':''));
+ if(!r.slope_buckets){const s=await slope(g);if(s){u.slope_buckets=s.buckets;u.slope_avg=s.avg;u.slope_max=s.max;r.slope_buckets=s.buckets}}
+ if(r.slope_buckets&&r.slope_buckets.extreme>=STEEP_PCT)return {skip:['Too steep: '+r.slope_buckets.extreme+'% of the lot is over 15% grade'],u};
+ return {skip:[],info,u}}
+const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
+async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
+ try{CFG=COUNTIES[$('county').value];const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
+  await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
+  const scope=$('scope').value;const rows=await allRows('id,parno,owner,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:q.or('verdict.eq.mail,verdict.is.null')});
+  const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;await loadRoads(CFG)}
+  log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
+  await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
+  await pool(work,5,async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
+   if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
+   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
+   u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
+  log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
+$('county').innerHTML=Object.keys(COUNTIES).map(c=>`<option>${c}</option>`).join('');
+$('steps').innerHTML=['Pull any new parcels from the state parcel map (0.2 to 3 acres, no building value)','Load your DLG HQ checks, buyers list and saved MLS data','Refresh owners and sale dates from the county (catches sales and splits)','Use, size (10,000 sq ft+), owned 3+ years, listed or sold on MLS in 3 years','Owner never sells (HOA, government, utilities, schools, clubs, cemeteries, nonprofits; churches kept), national builders, your buyers list','DLG HQ: suppression list, Due Diligence / lead tags, deals, mailed in the last 90 days','Shape, then 50+ ft on the street the lot fronts (publicly maintained roads)','No flood zone, wetland, creek, pond or waterfront','Zoning: Charlotte N1/N2 only; towns their residential codes','No house-size building, power-line easement under 10%, stream buffer noted (may be exempt)','Sewer from nearby MLS land listings and septic home sales; septic only OK at ½ acre+','Not too steep (under 30% of the lot over 15% grade)'].map(s=>`<li>${s}</li>`).join('');
+$('runAll').onclick=run;$('stop').onclick=()=>{STOP=true;log('Stopping after the current lots…')};
+</script>
+</body>
+</html>

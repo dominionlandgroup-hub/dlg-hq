@@ -51,6 +51,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="go" class="p">Apply</button>
   <label style="flex-direction:row;align-items:center;gap:6px"><input id="fOne" type="checkbox" checked> One letter per owner</label>
   <button id="csv">Export CSV</button>
+  <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
  <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 40 ft · N1-E / N1-F 3,000 sq ft &amp; 30 ft. Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
  <div class="stats" id="stats"></div>
@@ -115,8 +116,8 @@ const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres
 <b>Your comp</b><br><input class="tc" type="number" placeholder="Comp price" style="width:110px" value="${TR.lots[r.id]?.comp||''}"> <input class="tr" placeholder="Comp address or MLS #" style="width:150px" value="${esc(TR.lots[r.id]?.ref||'')}"><br>
 <input class="tn" placeholder="Note (why this comp)" style="width:266px;margin-top:4px" value="${esc(TR.lots[r.id]?.note||'')}"><br>
 <button type="button" class="tsave" style="margin-top:4px">Save comp</button>
-<hr style="margin:6px 0"><b>Throw out</b><br><select class="to"><option>Recently sold</option><option>Already split / builder bought it</option><option>Owned by a builder or LLC</option><option>Listed on MLS</option><option>No road / landlocked</option><option>Parking lot</option><option>Zoning no good</option><option>Bad shape or access</option><option>Wet / flood / creek</option><option>Too steep</option><option>Building or encroachment on it</option><option>Commercial / not residential</option><option>Owner won't sell</option><option>Bad area / not a builder lot</option><option>Other</option></select>
-<button type="button" class="tout">Throw out</button> <span class="tmsg small"></span></div>${(r.flags||[]).map(esc).join('<br>')}`;
+<hr style="margin:6px 0"><b>Throw out</b><br><select class="to"><option>No comps to support</option><option>Recently sold</option><option>Already split / builder bought it</option><option>Owned by a builder or LLC</option><option>Listed on MLS</option><option>No road / landlocked</option><option>Utility / power line easement</option><option>Stream buffer</option><option>Parking lot</option><option>Zoning no good</option><option>Bad shape or access</option><option>Wet / flood / creek</option><option>Too steep</option><option>Building or encroachment on it</option><option>Commercial / not residential</option><option>Owner won't sell</option><option>Bad area / not a builder lot</option><option>Other</option></select>
+<input class="tx" placeholder="Or type your own reason" style="width:266px;margin-top:4px"><br><button type="button" class="tout">Throw out</button> <span class="tmsg small"></span></div>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
   pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
@@ -135,8 +136,8 @@ async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if
   setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
 const onCard=async e=>{const sv=e.target.closest('.tsave'),ot=e.target.closest('.tout');if(!sv&&!ot)return;const box=e.target.closest('.trn');const id=+box.dataset.id;const msg=box.querySelector('.tmsg');
   if(sv){const c=+box.querySelector('.tc').value||null;const err=await saveTR(id,{comp:c,ref:box.querySelector('.tr').value.trim(),note:box.querySelector('.tn').value.trim()});msg.textContent=err?'Not saved: '+err.message:'Saved';return}
-  const why=box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
-  const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out';setTimeout(()=>{apply()},600)};
+  const why=(box.querySelector('.tx').value.trim())||box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
+  const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out. Close this card when you are done; the map stays put.';draw()};
 const onCopy=e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
   if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(()=>{const s=window.getSelection(),r=document.createRange();r.selectNodeContents(b.previousElementSibling);s.removeAllRanges();s.addRange(r)})};
 const wireCard=el=>{if(!el||el._w)return;el._w=1;el.addEventListener('click',e=>{onCopy(e);onCard(e)})};
