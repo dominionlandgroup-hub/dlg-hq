@@ -49,6 +49,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <label>Owner<select id="fOwn"><option value="">Anyone</option><option value="out">Out of state</option><option value="person">People only (no companies)</option></select></label>
   <label>Search<input id="fQ" placeholder="street, owner, zoning, parcel"></label>
   <button id="go" class="p">Apply</button>
+  <label style="flex-direction:row;align-items:center;gap:6px"><input id="fOne" type="checkbox" checked> One letter per owner</label>
   <button id="csv">Export CSV</button>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
  <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 40 ft · N1-E / N1-F 3,000 sq ft &amp; 30 ft. Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
@@ -67,6 +68,7 @@ const money=n=>n==null||n===''?'—':'$'+Math.round(+n).toLocaleString();
 const COLS='id,county,state,parno,owner,owner2,owner_first,owner_last,mail_addr,mail_city,mail_state,mail_zip,site_addr,site_city,site_zip,acres,sqft,land_val,use_desc,sale_date,years_owned,lat,lng,mls_status,mls_date,zoning,sewer,flood_pct,frontage_ft,flags,verdict,pulled_at';
 // Minimum lot area (sq ft) and width (ft) per zoning, Charlotte UDO Table 4-1. Towns not loaded yet.
 const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,40],'N1-E':[3000,30],'N1-F':[3000,30]};
+const okey=r=>((r.owner||'').trim()+'|'+(r.mail_addr||'').trim()).toUpperCase();let OWNN={};
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 const lbr=r=>{const d=ZDIM[zbase(r)];if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d[1]),Math.floor(r.sqft/d[0])))};
 let ALL=[],L=[],PG=0;const PS=200;let map,layer;
@@ -77,6 +79,7 @@ async function load(){
   await loadCounty();}
 async function loadCounty(){const c=$('fCounty').value;$('sub').textContent='Loading '+c+'…';ALL=[];let last=0;
   for(;;){const {data,error}=await sb.from('land_parcels').select(COLS).eq('county',c).gt('id',last).order('id').limit(1000);if(error){$('sub').innerHTML='<span class="err">'+esc(error.message)+'</span>';return}if(!data.length)break;last=data.at(-1).id;ALL.push(...data);$('sub').textContent='Loading '+c+'… '+ALL.length.toLocaleString()}
+  OWNN={};ALL.forEach(r=>{if(r.verdict==='mail'){const k=okey(r);OWNN[k]=(OWNN[k]||0)+1}});
   {const zs=[...new Set(ALL.map(zbase).filter(Boolean))].sort();$('fZ').innerHTML='<option value="">Any</option>'+zs.map(z=>`<option>${esc(z)}</option>`).join('')}
   const pulled=ALL.reduce((m,r)=>r.pulled_at>m?r.pulled_at:m,'');
   $('sub').textContent=`${c} County · ${ALL.length.toLocaleString()} parcels from 0.2 to 3 acres with no building value · pulled ${pulled?new Date(pulled).toLocaleString():'—'} from the state parcel map, Canopy and FEMA`;
@@ -94,7 +97,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
    return `<tr class="lot" data-id="${r.id}" title="Click to see this lot on the map"><td><span class="v v-${r.verdict}">${r.verdict==='mail'?'Mail':r.verdict==='check'?'Check':'Skip'}</span></td>
     <td><b>${esc(r.site_addr||'(no street address)')}</b><br><span class="fl">${esc(r.parno)} · <a href="${g}" target="_blank" rel="noopener">Map</a>${r.county==='Mecklenburg'?` · <a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(r.parno)}" target="_blank" rel="noopener">Polaris</a>`:''}</span></td>
     <td>${r.acres?(+r.acres).toFixed(2):'—'}<br><span class="fl">${r.sqft?r.sqft.toLocaleString()+' sf':''}</span></td>
-    <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span></td>
+    <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span>${OWNN[okey(r)]>1?`<br><b class="fl">Owner has ${OWNN[okey(r)]} lots</b>`:''}</td>
     <td>${r.years_owned!=null?r.years_owned+' yrs':'<span class="fl">no date</span>'}</td>
     <td class="fl">${esc(r.zoning||'—')}</td><td>${r.frontage_ft?r.frontage_ft+' ft':'—'}</td><td>${lbr(r)>=2?`<b>Likely ${lbr(r)} lots</b>`:lbr(r)===1?'1 lot':'<span class="fl">—</span>'}</td><td class="fl">${esc(r.sewer||'—')}</td><td>${r.flood_pct!=null?r.flood_pct+'%':'—'}</td>
     <td class="fl">${esc(r.mls_status||'')}${r.mls_date?'<br>'+esc(r.mls_date):''}</td>
@@ -130,8 +133,9 @@ function L_init(){const m=window.L.map('map',{maxZoom:20});
   const street=window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
   sat.addTo(m);window.L.control.layers({'Satellite':sat,'Street map':street},null,{collapsed:false}).addTo(m);
   m.on('moveend',()=>outlines());return m}
-function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','Why'];
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=L.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,lbr(r),(r.flags||[]).join('; ')].map(q).join(','));
+function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','LotsOwned','Why'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[r.parno],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(r.parno);x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
+  const rows=src.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
   const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
 $('go').onclick=apply;$('fQ').addEventListener('keydown',e=>{if(e.key==='Enter')apply()});$('csv').onclick=csv;$('fCounty').onchange=loadCounty;
 $('pp').onclick=()=>{PG--;draw();window.scrollTo(0,$('map').offsetTop)};$('pn').onclick=()=>{PG++;draw();window.scrollTo(0,$('map').offsetTop)};
