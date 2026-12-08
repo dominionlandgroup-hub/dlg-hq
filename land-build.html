@@ -31,7 +31,7 @@ table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-b
  <div class="card">
   <div class="row">
    <label>County<select id="county"></select></label>
-   <label>Which lots<select id="scope"><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option></select></label>
+   <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option></select></label>
    <button class="p" id="runAll">Run all steps</button>
    <button id="stop" disabled>Stop</button>
   </div>
@@ -59,7 +59,7 @@ const UB='https://atlas.unioncountync.gov/server/rest/services/OperationalLayers
 let TOWNS=null;const inTown=mid=>!!TOWNS&&!!mid&&TOWNS.some(t=>inPoly(mid,t));
 const COUNTIES={
  Mecklenburg:{
-  onemap:'Mecklenburg', pad:8, minAc:0.2, maxAc:3.05,
+  onemap:'Mecklenburg', pad:8, minAc:0.2, maxAc:10.05,
   roads:{url:MG+'StreetCenterline/MapServer/0/query',where:"lifecyclestatus IN ('Active','In Construction')",name:'wholestname',maint:'maint_by',
          pub:['CHARLOTTE','STATE','PINEVILLE','HUNTERVILLE','MATTHEWS','MINT HILL','DAVIDSON','STALLINGS','CORNELIUS'],state:'STATE'},
   buildings:MG+'BuildingFootprints/MapServer/0/query',
@@ -74,8 +74,8 @@ const COUNTIES={
   mlsKey:'land_mls_mecklenburg_v1'
  },
  Gaston:{
-  onemap:'Gaston', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'gis.gastoncountync.gov',
-  pull:{url:GG+'Parcels/MapServer/11/query',where:"FMV_IMPRV=0 AND (YEARBLT IS NULL OR YEARBLT=0) AND (SQFT IS NULL OR SQFT=0) AND CALCAC>=0.2 AND CALCAC<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,POSTAL,ZIP,CALCAC,TOTVAL,FMV_LAND,DESC1_DESC,DESC1_CODE,SALEDATE,SALESAMT',
+  onemap:'Gaston', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, jsonp:'gis.gastoncountync.gov',
+  pull:{url:GG+'Parcels/MapServer/11/query',where:"FMV_IMPRV=0 AND (YEARBLT IS NULL OR YEARBLT=0) AND (SQFT IS NULL OR SQFT=0) AND CALCAC>=0.2 AND CALCAC<=10.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,POSTAL,ZIP,CALCAC,TOTVAL,FMV_LAND,DESC1_DESC,DESC1_CODE,SALEDATE,SALESAMT',
    map:a=>{const sd=a.SALEDATE?new Date(a.SALEDATE):null;return {parno:String(a.PID||'').trim(),owner:(a.CURR_NAME1||'').trim(),owner2:(a.CURR_NAME2||'').trim()||null,mail_addr:[a.CURR_ADDR1,a.CURR_ADDR2].filter(Boolean).join(' '),mail_city:a.CURR_CITY,mail_state:a.CURR_STATE,mail_zip:a.CURR_ZIPCODE,site_addr:(a.PHYSSTRADD||'').replace(/^0\s+/,''),site_city:a.POSTAL||null,site_zip:a.ZIP||null,acres:a.CALCAC,sqft:Math.round(a.CALCAC*43560),land_val:a.FMV_LAND,impr_val:0,total_val:a.TOTVAL,use_code:a.DESC1_CODE,use_desc:a.DESC1_DESC,sale_date:sd&&sd.getFullYear()>1900?sd.toISOString().slice(0,10):null,years_owned:sd&&sd.getFullYear()>1900?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
   useOK:r=>/^(Vacant|Residential 1 Family|Waterfront Vacant|Non Perc Land)/i.test(r.use_desc||'')&&!/10 Acres/i.test(r.use_desc||''),
   roads:{url:GG+'Streets/MapServer/12/query',where:"OWNER IN ('PUB','NCDOT','MUN','SCDOT')",fields:'FULLNAME,OWNER',name:'FULLNAME',isPub:a=>/^(PUB|NCDOT|MUN|SCDOT)$/.test(a.OWNER||''),isState:a=>/DOT$/.test(a.OWNER||'')},
@@ -85,7 +85,7 @@ const COUNTIES={
   mlsKey:'land_mls_gaston_v1'
  },
  Iredell:{
-  onemap:'Iredell', pid:a=>String(a||'').replace(/\.0+$/,'').trim(), minAc:0.2, maxAc:3.05, jsonp:'maps.iredellcountync.gov', useOK:r=>RES_OK(r.use_desc),
+  onemap:'Iredell', pid:a=>String(a||'').replace(/\.0+$/,'').trim(), minAc:0.2, maxAc:10.05, jsonp:'maps.iredellcountync.gov', useOK:r=>RES_OK(r.use_desc),
   roads:NG911('IREDELL'),
   buildings:IR+'buildings_poly_2022/MapServer/0/query',
   zoning:[[3,'Mooresville'],[1,'Statesville'],[2,'Troutman'],[4,'Harmony'],[5,'Love Valley'],[6,'Davidson'],[0,'Iredell County']].map(([i,m])=>({url:IR+'Zoning/MapServer/'+i+'/query',field:'ZONING',muni:m})),
@@ -93,36 +93,36 @@ const COUNTIES={
   mlsKey:'land_mls_iredell_v1'
  },
  Cabarrus:{
-  onemap:'Cabarrus', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'location.cabarruscounty.us', useOK:r=>RES_OK(r.use_desc),
+  onemap:'Cabarrus', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, jsonp:'location.cabarruscounty.us', useOK:r=>RES_OK(r.use_desc),
   roads:NG911('CABARRUS'),
   zoning:[[6,'Concord','Concord_Zoning.ZONINGCODE'],[4,'Kannapolis','Kannapolis_Zoning.ZONINGCODE'],[5,'Harrisburg','Harrisburg_Zoning.ZONINGCODE'],[1,'Mt Pleasant','MtPleasant_Zoning.ZONINGCODE'],[2,'Midland','Midland_Zoning.ZONINGCODE'],[3,'Locust','Locust_Zoning.ZONING'],[7,'Cabarrus County','CabarrusCounty_Zoning.ZONINGCODE']].map(([i,m,f])=>({url:CB+'Zoning/MapServer/'+i+'/query',field:'cabarrusgis.CAB_DBO.'+f,muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(R|RL|RM-?1|RV|RE|LDR|MDR|CR|AO|A-?O|AG|SF)/.test(c)&&!/^(RC|RM-?2|RMF|RI|RO)/.test(c)},
   mlsKey:'land_mls_cabarrus_v1'
  },
  Rowan:{
-  onemap:'Rowan', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'gis.rowancountync.gov', useOK:r=>RES_OK(r.use_desc),
+  onemap:'Rowan', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, jsonp:'gis.rowancountync.gov', useOK:r=>RES_OK(r.use_desc),
   roads:NG911('ROWAN'),
   zoning:[{url:'https://gis.rowancountync.gov/arcgis/rest/services/Public/Alll_Zoning/MapServer/0/query',get:a=>a.ZONING||a.ZONINGCODE||a.basedist||a.TYPE||a.District||a.ZoningClas,muni:'MERGE_SRC'}],
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU|CUD)$/,'').trim();return /^(R|RA|RS|RR|RL|SFR|GR|NR|RD|CR)/.test(c)&&!/^(RMF|RM\b|R-?MF|RT\b)/.test(c)},
   mlsKey:'land_mls_rowan_v1'
  },
- Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[],
+ Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[],
   // county ArcGIS server is down; zoning comes from the county's zoning.zip download (county, Lincolnton, Maiden), saved per parcel
   zoneMapKey:'land_zoning_lincoln_v1',
   zoneOK:code=>/^(R-SF|R-T|R-R|R-S|R-CR|R-\d+|N-Z)$/.test(String(code||'').toUpperCase().trim()),
   mlsKey:'land_mls_lincoln_v1'},
- Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, roads:NG911('CLEVELAND'),
+ Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, roads:NG911('CLEVELAND'),
   // the state map has no acres for Cleveland; pull from the county (no sale dates there, so the 3-year ownership rule can't run)
-  pull:{url:'https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query',where:"(COUNTY_BUILDING_VALUE IS NULL OR COUNTY_BUILDING_VALUE=0) AND GIS_Calculated_Acres>=0.2 AND GIS_Calculated_Acres<=3.05",fields:'COUNTY_PID,COUNTY_ADDRESS,COUNTY_OWNER_1,COUNTY_OWNER_2,COUNTY_MAILING_ADDRESS,COUNTY_CITY,COUNTY_STATE,COUNTY_ZIP,COUNTY_DESC_3,GIS_Calculated_Acres,COUNTY_LAND_VALUE,COUNTY_TOTAL_VALUE',
+  pull:{url:'https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query',where:"(COUNTY_BUILDING_VALUE IS NULL OR COUNTY_BUILDING_VALUE=0) AND GIS_Calculated_Acres>=0.2 AND GIS_Calculated_Acres<=10.05",fields:'COUNTY_PID,COUNTY_ADDRESS,COUNTY_OWNER_1,COUNTY_OWNER_2,COUNTY_MAILING_ADDRESS,COUNTY_CITY,COUNTY_STATE,COUNTY_ZIP,COUNTY_DESC_3,GIS_Calculated_Acres,COUNTY_LAND_VALUE,COUNTY_TOTAL_VALUE',
    map:a=>({parno:String(a.COUNTY_PID||'').trim(),owner:(a.COUNTY_OWNER_1||'').trim(),owner2:(a.COUNTY_OWNER_2||'').trim()||null,mail_addr:a.COUNTY_MAILING_ADDRESS,mail_city:a.COUNTY_CITY,mail_state:a.COUNTY_STATE,mail_zip:a.COUNTY_ZIP,site_addr:a.COUNTY_ADDRESS,site_city:null,acres:a.GIS_Calculated_Acres,sqft:Math.round(a.GIS_Calculated_Acres*43560),land_val:a.COUNTY_LAND_VALUE,impr_val:0,total_val:a.COUNTY_TOTAL_VALUE,use_code:a.COUNTY_DESC_3,use_desc:a.COUNTY_DESC_3,sale_date:null,years_owned:null})},
   useOK:r=>/^R/.test(r.use_desc||''),
   zoning:[['Shelby_Zoning',2,'Shelby'],['KingsMountain_Zoning',0,'Kings Mountain'],['BoilingSprings_Zoning',1,'Boiling Springs'],['ClevelandCounty_Zoning',0,'Cleveland County']].map(([n,i,m])=>({url:'https://gis.clevelandcounty.com/arcgis/rest/services/GISWebsite/'+n+'/MapServer/'+i+'/query',field:'ZoneType',muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/-(CU|CZ|CD)$/,'').trim();if(!c||c==='N/A')return true;return /^(R\d*|R-\d+C?|R15|R20|RA|RR|RU|SR|SU|SU-RU|SU-SU|SU-SR|AU|SU-AU)$/.test(c)},
   mlsKey:'land_mls_cleveland_v1'},
  Union:{
-  onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
+  onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:10.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
-  pull:{url:UB+'215/query',where:"(YEARBLT IS NULL OR YEARBLT=0) AND mapped_acres>=0.2 AND mapped_acres<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,mapped_acres,TOTVAL,property_use,DESC1_DESC,subdivision,s1_SALEDATE,s1_SALESAMT',
+  pull:{url:UB+'215/query',where:"(YEARBLT IS NULL OR YEARBLT=0) AND mapped_acres>=0.2 AND mapped_acres<=10.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,mapped_acres,TOTVAL,property_use,DESC1_DESC,subdivision,s1_SALEDATE,s1_SALESAMT',
    map:a=>{const sd=a.s1_SALEDATE?new Date(a.s1_SALEDATE):null;return {parno:String(a.PID||'').trim().toUpperCase(),owner:(a.CURR_NAME1||'').trim(),owner2:(a.CURR_NAME2||'').trim()||null,mail_addr:[a.CURR_ADDR1,a.CURR_ADDR2].filter(Boolean).join(' '),mail_city:a.CURR_CITY,mail_state:a.CURR_STATE,mail_zip:a.CURR_ZIPCODE,site_addr:/^0\s/.test(a.PHYSSTRADD||'')?(a.PHYSSTRADD||'').replace(/^0\s+/,''):a.PHYSSTRADD,site_city:null,subdivision:a.subdivision,acres:a.mapped_acres,sqft:Math.round(a.mapped_acres*43560),land_val:a.TOTVAL,impr_val:0,total_val:a.TOTVAL,use_code:a.property_use,use_desc:a.DESC1_DESC||a.property_use,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
   useOK:r=>/^RES/.test(r.use_code||'')||/^RESIDENTIAL/.test(r.use_desc||''),
   // public = NCDOT road (has a state road number) or a street inside town limits; driveways and unnumbered county roads are private
@@ -280,7 +280,7 @@ const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
   await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
-  const scope=$('scope').value;const rows=await allRows('id,parno,owner,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:q.or('verdict.eq.mail,verdict.is.null')});
+  const scope=$('scope').value;const rows=await allRows('id,parno,owner,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
@@ -290,7 +290,7 @@ async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=fal
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
 $('county').innerHTML=Object.keys(COUNTIES).map(c=>`<option>${c}</option>`).join('');
-$('steps').innerHTML=['Pull any new parcels from the state parcel map (0.2 to 3 acres, no building value)','Load your DLG HQ checks, buyers list and saved MLS data','Refresh owners and sale dates from the county (catches sales and splits)','Use, size (10,000 sq ft+), owned 3+ years, listed or sold on MLS in 3 years','Owner never sells (HOA, government, utilities, schools, clubs, cemeteries, nonprofits; churches kept), national builders, your buyers list','DLG HQ: suppression list, Due Diligence / lead tags, deals, mailed in the last 90 days','Shape, then 50+ ft on the street the lot fronts (publicly maintained roads)','No flood zone, wetland, creek, pond or waterfront','Zoning: Charlotte N1/N2 only; towns their residential codes','No house-size building, power-line easement under 10%, stream buffer noted (may be exempt)','Sewer from nearby MLS land listings and septic home sales; septic only OK at ½ acre+','Not too steep (under 30% of the lot over 15% grade)'].map(s=>`<li>${s}</li>`).join('');
+$('steps').innerHTML=['Pull any new parcels from the state parcel map (0.2 to 10 acres, no building value)','Load your DLG HQ checks, buyers list and saved MLS data','Refresh owners and sale dates from the county (catches sales and splits)','Use, size (10,000 sq ft+), owned 3+ years, listed or sold on MLS in 3 years','Owner never sells (HOA, government, utilities, schools, clubs, cemeteries, nonprofits; churches kept), national builders, your buyers list','DLG HQ: suppression list, Due Diligence / lead tags, deals, mailed in the last 90 days','Shape, then 50+ ft on the street the lot fronts (publicly maintained roads)','No flood zone, wetland, creek, pond or waterfront','Zoning: Charlotte N1/N2 only; towns their residential codes','No house-size building, power-line easement under 10%, stream buffer noted (may be exempt)','Sewer from nearby MLS land listings and septic home sales; septic only OK at ½ acre+','Not too steep (under 30% of the lot over 15% grade)'].map(s=>`<li>${s}</li>`).join('');
 $('runAll').onclick=run;$('stop').onclick=()=>{STOP=true;log('Stopping after the current lots…')};
 </script>
 </body>
