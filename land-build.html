@@ -49,6 +49,11 @@ const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=id=>document.getElementById(id);
 const MG='https://meckgis.mecklenburgcountync.gov/server/rest/services/';
+const IR='https://maps.iredellcountync.gov/server/rest/services/Data/';
+const CB='https://location.cabarruscounty.us/arcgisservices/rest/services/';
+// statewide NG911 road centerlines (no maintenance field): private only when named private/driveway
+const NG911=cty=>({url:'https://services.nconemap.gov/secure/rest/services/NC1Map_Transportation/FeatureServer/0/query',where:`UPPER(county_l) LIKE '%${cty}%'`,fields:'st_predir,st_name,st_postyp,st_posdir,incmuni_l',nameOf:a=>[a.st_predir,a.st_name,a.st_postyp,a.st_posdir].filter(Boolean).join(' '),isPub:a=>!/PRIVATE|PVT|DRIVEWAY|DRWY/i.test(a.st_name||''),isState:a=>/^(US|NC|I)\s?\d|HWY|HIGHWAY/i.test(a.st_name||'')});
+const RES_OK=d=>{d=String(d||'').toUpperCase();if(/COMMON AREA|COMMERCIAL|CONDO|MULTI|INDUSTR|OFFICE|RIGHT OF WAY|CHURCH|SCHOOL|CEMETER|BURIAL|GOLF COURSE$|UTILIT|EXEMPT|GOVERN|MUNICIPAL|COUNTY|STATE|CELL TOWER|PARKING/.test(d))return false;return !d||/SINGLE FAMILY|RESIDENT|VACANT|RURAL|HOMESITE|SEPTIC\/WELL|MOBILE HOME|LOT|ACREAGE|AGRIC|FARM|WOODLAND|TIMBER|RES\b/.test(d)};
 const GG='https://gis.gastoncountync.gov/publicgis/rest/services/PublicGIS/';
 const UB='https://atlas.unioncountync.gov/server/rest/services/OperationalLayers/MapServer/';
 let TOWNS=null;const inTown=mid=>!!TOWNS&&!!mid&&TOWNS.some(t=>inPoly(mid,t));
@@ -79,6 +84,30 @@ const COUNTIES={
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/^(CD|CU|CZ|PD)[\/ -]+/,'').replace(/[\/ ](CU|CD|CZ)$/,'').trim();return /^(R|RS|RLD|RMD|RL|SF|RR|RE)([-\d]|$|[A-Z]{0,2}-?\d)/.test(c)&&!/^(RMF|R-?MF|RMH|RM\b)/.test(c)},
   mlsKey:'land_mls_gaston_v1'
  },
+ Iredell:{
+  onemap:'Iredell', pid:a=>String(a||'').replace(/\.0+$/,'').trim(), minAc:0.2, maxAc:3.05, jsonp:'maps.iredellcountync.gov', useOK:r=>RES_OK(r.use_desc),
+  roads:{url:IR+'Streets/MapServer/0/query',where:"1=1",fields:'Street,SR_Num,LCityLim,RCityLim',name:'Street',isPub:a=>!!String(a.SR_Num||'').trim()||(!!a.LCityLim&&a.LCityLim!=='UNINCORPORATED'),isState:a=>!!String(a.SR_Num||'').trim()},
+  buildings:IR+'buildings_poly_2022/MapServer/0/query',
+  zoning:[[3,'Mooresville'],[1,'Statesville'],[2,'Troutman'],[4,'Harmony'],[5,'Love Valley'],[6,'Davidson'],[0,'Iredell County']].map(([i,m])=>({url:IR+'Zoning/MapServer/'+i+'/query',field:'ZONING',muni:m})),
+  zoneOK:code=>{const c=String(code||'').toUpperCase().trim();if(/^(STVL|STLV|MOORVL|TROUT|TROUTM|HARMNY|LOVVLY|DAVDSN)$/.test(c))return true;return /^(RLS|RLI|RG|TN|RA|RR|RU-R|R-?\d+[A-Z]?|R-A|R-\d+M|R-?\d+CZ)$/.test(c)&&!/MF/.test(c)},
+  mlsKey:'land_mls_iredell_v1'
+ },
+ Cabarrus:{
+  onemap:'Cabarrus', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'location.cabarruscounty.us', useOK:r=>RES_OK(r.use_desc),
+  roads:{url:CB+'views/landrecords_view/MapServer/1/query',where:"1=1",fields:'street,Category',name:'street',isPub:a=>/Highway|Collector|Neighborhood/i.test(a.Category||''),isState:a=>/Highway/i.test(a.Category||'')},
+  zoning:[[6,'Concord','Concord_Zoning.ZONINGCODE'],[4,'Kannapolis','Kannapolis_Zoning.ZONINGCODE'],[5,'Harrisburg','Harrisburg_Zoning.ZONINGCODE'],[1,'Mt Pleasant','MtPleasant_Zoning.ZONINGCODE'],[2,'Midland','Midland_Zoning.ZONINGCODE'],[3,'Locust','Locust_Zoning.ZONING'],[7,'Cabarrus County','CabarrusCounty_Zoning.ZONINGCODE']].map(([i,m,f])=>({url:CB+'Zoning/MapServer/'+i+'/query',field:'cabarrusgis.CAB_DBO.'+f,muni:m})),
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(R|RL|RM-?1|RV|RE|LDR|MDR|CR|AO|A-?O|AG|SF)/.test(c)&&!/^(RC|RM-?2|RMF|RI|RO)/.test(c)},
+  mlsKey:'land_mls_cabarrus_v1'
+ },
+ Rowan:{
+  onemap:'Rowan', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'gis.rowancountync.gov', useOK:r=>RES_OK(r.use_desc),
+  roads:NG911('ROWAN'),
+  zoning:[{url:'https://gis.rowancountync.gov/arcgis/rest/services/Public/Alll_Zoning/MapServer/0/query',get:a=>a.ZONING||a.ZONINGCODE||a.basedist||a.TYPE||a.District||a.ZoningClas,muni:'MERGE_SRC'}],
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU|CUD)$/,'').trim();return /^(R|RA|RS|RR|RL|SFR|GR|NR|RD|CR)/.test(c)&&!/^(RMF|RM\b|R-?MF|RT\b)/.test(c)},
+  mlsKey:'land_mls_rowan_v1'
+ },
+ Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[], mlsKey:'land_mls_lincoln_v1'},
+ Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CLEVELAND'), zoning:[], mlsKey:'land_mls_cleveland_v1'},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
@@ -150,7 +179,7 @@ async function loadRoads(cfg){if(ROADS)return ROADS;const R=cfg.roads;let segs=[
  if(cfg.towns&&!TOWNS){const j=await getJSON(cfg.towns+'?where=1%3D1&outFields=*&outSR=4326&f=json');TOWNS=(j?.features||[]).flatMap(f=>(f.geometry?.rings||[]).map(r=>[r.map(P)]));log('  '+TOWNS.length+' town limit pieces')}
  for(;;){const j=await getJSON(R.url+'?where='+encodeURIComponent(R.where)+'&outFields='+(R.fields||R.name+','+R.maint)+'&outSR=4326&orderByFields=objectid&resultOffset='+off+'&resultRecordCount=2000&f=json');if(!j)throw new Error('road layer not reachable');segs=segs.concat(j.features);prog('Loading roads',segs.length,0);if(j.features.length<2000)break;off+=2000}
  const PUB=new Set(R.pub||[]),C=400,grid=new Map(),edges=[];
- segs.forEach(f=>{const m=f.attributes[R.maint];const p0=f.geometry&&f.geometry.paths&&f.geometry.paths[0];const mid=p0?P(p0[Math.floor(p0.length/2)]):null;if(R.isPub?!R.isPub(f.attributes,mid):!PUB.has(m))return;const st=R.isState?R.isState(f.attributes):m===R.state;const nm=(f.attributes[R.name]||'').toUpperCase();(f.geometry&&f.geometry.paths||[]).forEach(p=>{for(let i=1;i<p.length;i++){const a=P(p[i-1]),b=P(p[i]);const id=edges.push({a,b,st,nm})-1;
+ segs.forEach(f=>{const m=f.attributes[R.maint];const p0=f.geometry&&f.geometry.paths&&f.geometry.paths[0];const mid=p0?P(p0[Math.floor(p0.length/2)]):null;if(R.isPub?!R.isPub(f.attributes,mid):!PUB.has(m))return;const st=R.isState?R.isState(f.attributes):m===R.state;const nm=(R.nameOf?R.nameOf(f.attributes):(f.attributes[R.name]||'')).toUpperCase();(f.geometry&&f.geometry.paths||[]).forEach(p=>{for(let i=1;i<p.length;i++){const a=P(p[i-1]),b=P(p[i]);const id=edges.push({a,b,st,nm})-1;
   for(let gx=Math.floor(Math.min(a[0],b[0])/C);gx<=Math.floor(Math.max(a[0],b[0])/C);gx++)for(let gy=Math.floor(Math.min(a[1],b[1])/C);gy<=Math.floor(Math.max(a[1],b[1])/C);gy++){const k=gx+','+gy;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(id)}}})});
  log(`  ${edges.length.toLocaleString()} public road pieces`);ROADS={grid,edges,C};return ROADS}
 function frontageByStreet(g){const {grid,edges,C}=ROADS;const pts=[];g.forEach(rg=>{for(let i=1;i<rg.length;i++){const a=P(rg[i-1]),b=P(rg[i]);const L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<0.5)continue;const n=Math.max(1,Math.ceil(L/5));const u=[(b[0]-a[0])/L,(b[1]-a[1])/L];for(let k=0;k<n;k++)pts.push({p:[a[0]+(b[0]-a[0])*(k+.5)/n,a[1]+(b[1]-a[1])*(k+.5)/n],w:L/n,u})}});
@@ -206,8 +235,8 @@ async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Ref
 async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
   const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const zs=j.features.map(fe=>({a:fe.attributes,r:(fe.geometry.rings||[]).map(x=>x.map(P))}));const cnt=new Map();
   for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
-  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
- for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
+ for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&(z.get?z.get(a):a[z.field]))return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
