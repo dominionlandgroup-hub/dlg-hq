@@ -49,6 +49,7 @@ const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=id=>document.getElementById(id);
 const MG='https://meckgis.mecklenburgcountync.gov/server/rest/services/';
+const GG='https://gis.gastoncountync.gov/publicgis/rest/services/PublicGIS/';
 const UB='https://atlas.unioncountync.gov/server/rest/services/OperationalLayers/MapServer/';
 let TOWNS=null;const inTown=mid=>!!TOWNS&&!!mid&&TOWNS.some(t=>inPoly(mid,t));
 const COUNTIES={
@@ -66,6 +67,17 @@ const COUNTIES={
   utility:MG+'UtilityRightofWay/MapServer/0/query',
   buffers:MG+'WaterQualityBuffers/MapServer/0/query',
   mlsKey:'land_mls_mecklenburg_v1'
+ },
+ Gaston:{
+  onemap:'Gaston', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'gis.gastoncountync.gov',
+  pull:{url:GG+'Parcels/MapServer/11/query',where:"FMV_IMPRV=0 AND CALCAC>=0.2 AND CALCAC<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,POSTAL,ZIP,CALCAC,TOTVAL,FMV_LAND,DESC1_DESC,DESC1_CODE,SALEDATE,SALESAMT',
+   map:a=>{const sd=a.SALEDATE?new Date(a.SALEDATE):null;return {parno:String(a.PID||'').trim(),owner:(a.CURR_NAME1||'').trim(),owner2:(a.CURR_NAME2||'').trim()||null,mail_addr:[a.CURR_ADDR1,a.CURR_ADDR2].filter(Boolean).join(' '),mail_city:a.CURR_CITY,mail_state:a.CURR_STATE,mail_zip:a.CURR_ZIPCODE,site_addr:(a.PHYSSTRADD||'').replace(/^0\s+/,''),site_city:a.POSTAL||null,site_zip:a.ZIP||null,acres:a.CALCAC,sqft:Math.round(a.CALCAC*43560),land_val:a.FMV_LAND,impr_val:0,total_val:a.TOTVAL,use_code:a.DESC1_CODE,use_desc:a.DESC1_DESC,sale_date:sd&&sd.getFullYear()>1900?sd.toISOString().slice(0,10):null,years_owned:sd&&sd.getFullYear()>1900?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
+  useOK:r=>/^(Vacant|Residential 1 Family|Waterfront Vacant|Non Perc Land)/i.test(r.use_desc||'')&&!/10 Acres/i.test(r.use_desc||''),
+  roads:{url:GG+'Streets/MapServer/12/query',where:"OWNER IN ('PUB','NCDOT','MUN','SCDOT')",fields:'FULLNAME,OWNER',name:'FULLNAME',isPub:a=>/^(PUB|NCDOT|MUN|SCDOT)$/.test(a.OWNER||''),isState:a=>/DOT$/.test(a.OWNER||'')},
+  buildings:GG+'BuildingOutlines/MapServer/5/query',
+  zoning:[{url:GG+'Zoning/MapServer/2/query',field:'ZONE_',muni:'Gastonia'},...[[11,'Belmont'],[7,'Bessemer City'],[13,'Cherryville'],[14,'Cramerton'],[15,'Dallas'],[19,'Kings Mountain'],[9,'Lowell'],[10,'McAdenville'],[16,'Mount Holly'],[20,'Ranlo'],[17,'Stanley'],[1,'Gaston County']].map(([i,m])=>({url:GG+'Zoning/MapServer/'+i+'/query',field:'TYPE',muni:m}))],
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/^(CD|CU|CZ|PD)[\/ -]+/,'').replace(/[\/ ](CU|CD|CZ)$/,'').trim();return /^(R|RS|RLD|RMD|RL|SF|RR|RE)([-\d]|$|[A-Z]{0,2}-?\d)/.test(c)&&!/^(RMF|R-?MF|RMH|RM\b)/.test(c)},
+  mlsKey:'land_mls_gaston_v1'
  },
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
@@ -106,7 +118,10 @@ let STOP=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const log=s=>{$('log').textContent+=s+'\n';$('log').scrollTop=1e9};
 const prog=(t,d,n)=>{$('prog').textContent=t+(n?` · ${d.toLocaleString()} of ${n.toLocaleString()}`:'');$('bar').style.width=n?(100*d/n).toFixed(1)+'%':'0'};
 const norm8=(a,pad)=>CFG&&CFG.pid?CFG.pid(a):String(a||'').replace(/\D/g,'').padStart(pad,'0').slice(-pad);
-async function getJSON(url,body){for(let t=0;t<4;t++){try{const r=body?await fetch(url,{method:'POST',body}):await fetch(url);const j=await r.json();if(!j.error)return j}catch(e){}await sleep(1500*(t+1))}return null}
+const jsonp=url=>new Promise((res,rej)=>{const cb='__jp'+Math.random().toString(36).slice(2);const sc=document.createElement('script');const tm=setTimeout(()=>{delete window[cb];sc.remove();rej(new Error('timeout'))},30000);window[cb]=d=>{clearTimeout(tm);delete window[cb];sc.remove();res(d)};sc.onerror=()=>{clearTimeout(tm);delete window[cb];rej(new Error('load'))};sc.src=url+(url.includes('?')?'&':'?')+'callback='+cb;document.head.appendChild(sc)});
+// some county servers block cross-site requests; ArcGIS still answers as JSONP (GET only)
+async function getJSON(url,body){if(CFG&&CFG.jsonp&&url.includes(CFG.jsonp)){const u=body?url+(url.includes('?')?'&':'?')+body.toString():url;for(let t=0;t<4;t++){try{const j=await jsonp(u);if(!j.error)return j}catch(e){}await sleep(1500*(t+1))}return null}
+ for(let t=0;t<4;t++){try{const r=body?await fetch(url,{method:'POST',body}):await fetch(url);const j=await r.json();if(!j.error)return j}catch(e){}await sleep(1500*(t+1))}return null}
 async function pool(items,n,fn,label){let i=0,d=0;prog(label,0,items.length);await Promise.all([...Array(n)].map(async()=>{while(i<items.length&&!STOP){const x=items[i++];try{await fn(x)}catch(e){log('  error: '+e.message)}d++;if(d%10==0||d==items.length)prog(label,d,items.length)}}))}
 async function allRows(sel,filt){let out=[],last=0;for(;;){let q=sb.from('land_parcels').select(sel).gt('id',last).order('id').limit(1000);q=filt(q);const {data,error}=await q;if(error)throw error;if(!data.length)break;last=data.at(-1).id;out.push(...data)}return out}
 const ringsOf=r=>{let g=r.rings;if(typeof g=='string')g=JSON.parse(g);if(g&&g.rings)g=g.rings;return g};
