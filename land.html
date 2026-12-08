@@ -53,7 +53,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="csv">Export CSV</button>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
- <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 40 ft · N1-E / N1-F 3,000 sq ft &amp; 30 ft. Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
+ <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
  <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Likely lots</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -68,7 +68,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const money=n=>n==null||n===''?'—':'$'+Math.round(+n).toLocaleString();
 const COLS='id,county,state,parno,owner,owner2,owner_first,owner_last,mail_addr,mail_city,mail_state,mail_zip,site_addr,site_city,site_zip,acres,sqft,land_val,use_desc,sale_date,years_owned,lat,lng,mls_status,mls_date,zoning,sewer,flood_pct,frontage_ft,flags,verdict,pulled_at';
 // Minimum lot area (sq ft) and width (ft) per zoning, Charlotte UDO Table 4-1. Towns not loaded yet.
-const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,40],'N1-E':[3000,30],'N1-F':[3000,30]};
+const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
 const okey=r=>((r.owner||'').trim()+'|'+(r.mail_addr||'').trim()).toUpperCase();let OWNN={};
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 const lbr=r=>{const d=ZDIM[zbase(r)];if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d[1]),Math.floor(r.sqft/d[0])))};
