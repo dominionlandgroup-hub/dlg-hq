@@ -94,7 +94,7 @@ const COUNTIES={
  },
  Cabarrus:{
   onemap:'Cabarrus', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'location.cabarruscounty.us', useOK:r=>RES_OK(r.use_desc),
-  roads:{url:CB+'views/landrecords_view/MapServer/1/query',where:"1=1",fields:'street,Category',name:'street',isPub:a=>/Highway|Collector|Neighborhood/i.test(a.Category||''),isState:a=>/Highway/i.test(a.Category||'')},
+  roads:NG911('CABARRUS'),
   zoning:[[6,'Concord','Concord_Zoning.ZONINGCODE'],[4,'Kannapolis','Kannapolis_Zoning.ZONINGCODE'],[5,'Harrisburg','Harrisburg_Zoning.ZONINGCODE'],[1,'Mt Pleasant','MtPleasant_Zoning.ZONINGCODE'],[2,'Midland','Midland_Zoning.ZONINGCODE'],[3,'Locust','Locust_Zoning.ZONING'],[7,'Cabarrus County','CabarrusCounty_Zoning.ZONINGCODE']].map(([i,m,f])=>({url:CB+'Zoning/MapServer/'+i+'/query',field:'cabarrusgis.CAB_DBO.'+f,muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(R|RL|RM-?1|RV|RE|LDR|MDR|CR|AO|A-?O|AG|SF)/.test(c)&&!/^(RC|RM-?2|RMF|RI|RO)/.test(c)},
   mlsKey:'land_mls_cabarrus_v1'
