@@ -104,7 +104,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
-const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>Parcel ${esc(r.parno)}<br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
+const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(r.parno)}</b> <button type="button" class="cpy" data-apn="${esc(r.parno)}" style="padding:1px 8px;font-size:12px">Copy</button><br>Offer: —<br>Comp: —<br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
   pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
@@ -121,6 +121,8 @@ async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if
   if(!(id in RINGS)){const {data}=await sb.from('land_parcels').select('id,rings').eq('id',id).maybeSingle();RINGS[id]=data?.rings||null}
   const rg=RINGS[id];if(rg){map.fitBounds(window.L.latLngBounds(rg[0].map(p=>[p[1],p[0]])),{maxZoom:19,padding:[60,60]})}else map.setView([r.lat,r.lng],18);
   setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
+document.addEventListener('click',e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(()=>{const s=window.getSelection(),r=document.createRange();r.selectNodeContents(b.previousElementSibling);s.removeAllRanges();s.addRange(r)});});
 function L_init(){const m=window.L.map('map',{maxZoom:20});
   const sat=window.L.layerGroup([window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'}),
     window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}),
