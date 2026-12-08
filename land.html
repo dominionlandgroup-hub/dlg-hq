@@ -28,6 +28,7 @@ table{border-collapse:collapse;width:100%;min-width:1200px}th,td{padding:7px 8px
 th{background:#f1eef6;font-size:12px;white-space:nowrap;position:sticky;top:0}
 .v{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;font-weight:600}.v-mail{background:#e6f1ea;color:var(--green)}.v-check{background:#fff3d6;color:var(--amber)}.v-skip{background:#f3e6e6;color:var(--red)}
 .fl{font-size:11.5px;color:var(--muted)}a{color:var(--brand)}
+tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background:#f1eaf7}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 </style>
 </head>
@@ -83,8 +84,8 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;const offers=L.filt
   $('stats').innerHTML=`<div class="st"><span class="small muted">Lots shown</span><b>${L.length.toLocaleString()}</b></div><div class="st"><span class="small muted">Mail</span><b>${n('mail').toLocaleString()}</b></div><div class="st"><span class="small muted">Check</span><b>${n('check').toLocaleString()}</b></div><div class="st"><span class="small muted">Middle offer</span><b>${offers.length?money(offers[Math.floor(offers.length/2)]):'—'}</b></div><div class="st"><span class="small muted">Letters at $0.55</span><b>${money(L.length*0.55)}</b></div>`;
   const P=L.slice(PG*PS,(PG+1)*PS);const pages=Math.max(1,Math.ceil(L.length/PS));
   $('tb').innerHTML=P.map(r=>{const c=r.comp&&r.comp.price?r.comp:null;const g=`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;
-   return `<tr><td><span class="v v-${r.verdict}">${r.verdict==='mail'?'Mail':r.verdict==='check'?'Check':'Skip'}</span></td>
-    <td><b>${esc(r.site_addr||'(no street address)')}</b><br><span class="fl">${esc(r.parno)} · <a href="${g}" target="_blank" rel="noopener">Map</a> · <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lng}" target="_blank" rel="noopener">Street View</a>${r.county==='Mecklenburg'?` · <a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(r.parno)}" target="_blank" rel="noopener">Polaris</a>`:''}</span></td>
+   return `<tr class="lot" data-id="${r.id}" title="Click to see this lot on the map"><td><span class="v v-${r.verdict}">${r.verdict==='mail'?'Mail':r.verdict==='check'?'Check':'Skip'}</span></td>
+    <td><b>${esc(r.site_addr||'(no street address)')}</b><br><span class="fl">${esc(r.parno)} · <a href="${g}" target="_blank" rel="noopener">Map</a>${r.county==='Mecklenburg'?` · <a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(r.parno)}" target="_blank" rel="noopener">Polaris</a>`:''}</span></td>
     <td>${r.acres?(+r.acres).toFixed(2):'—'}<br><span class="fl">${r.sqft?r.sqft.toLocaleString()+' sf':''}</span></td>
     <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span></td>
     <td>${r.years_owned!=null?r.years_owned+' yrs':'<span class="fl">no date</span>'}</td>
@@ -93,11 +94,12 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;const offers=L.filt
     <td class="fl">${c?`${money(c.price)} · ${c.acres} ac · ${esc(c.date)}<br>${esc(c.addr)} · ${c.miles} mi`:'—'}</td>
     <td><b>${money(r.offer)}</b>${c&&c.pct?`<br><span class="fl">${c.pct}%</span>`:''}</td>
     <td class="fl">${(r.flags||[]).map(esc).join('<br>')}</td></tr>`}).join('')||'<tr><td colspan="12" class="muted">No lots match these filters.</td></tr>';
+  document.querySelectorAll('tr.lot').forEach(tr=>tr.addEventListener('click',e=>{if(e.target.closest('a'))return;goLot(+tr.dataset.id)}));
   $('pi').textContent=`Page ${PG+1} of ${pages} · lots ${L.length?PG*PS+1:0}–${Math.min(L.length,(PG+1)*PS)} of ${L.length.toLocaleString()}`;$('pp').disabled=PG===0;$('pn').disabled=PG>=pages-1}
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
-const popup=r=>`<b>${esc(r.site_addr||r.parno)}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>Offer ${money(r.offer)}${r.comp&&r.comp.price?`<br>Comp ${money(r.comp.price)} · ${esc(r.comp.addr)} · ${r.comp.miles} mi`:''}<br>${(r.flags||[]).map(esc).join('<br>')}<br><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lng}" target="_blank" rel="noopener">Street View</a>`;
+const popup=r=>`<b>${esc(r.site_addr||r.parno)}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>Offer ${money(r.offer)}${r.comp&&r.comp.price?`<br>Comp ${money(r.comp.price)} · ${esc(r.comp.addr)} · ${r.comp.miles} mi`:''}<br>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
   pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
@@ -107,6 +109,13 @@ async function outlines(){if(!map)return;if(outl){outl.remove();outl=null}const 
   if(map.getZoom()<16)return;if(outl)outl.remove();outl=window.L.layerGroup().addTo(map);if(layer)layer.remove();
   vis.forEach(r=>{const rg=RINGS[r.id];if(!rg){window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict],fillOpacity:.9}).bindPopup(popup(r)).addTo(outl);return}
    window.L.polygon(rg.map(ring=>ring.map(p=>[p[1],p[0]])),{color:COL[r.verdict]||'#999',weight:2.5,fillOpacity:.18}).bindPopup(popup(r)).bindTooltip(esc(r.site_addr||r.parno),{sticky:true}).addTo(outl)})}
+// clicking a lot in the table flies the map to it, draws its boundary and opens its details
+async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if(!r||r.lat==null)return;
+  document.querySelectorAll('tr.lot').forEach(t=>t.classList.toggle('on',+t.dataset.id===id));
+  $('map').scrollIntoView({behavior:'smooth',block:'center'});
+  if(!(id in RINGS)){const {data}=await sb.from('land_parcels').select('id,rings').eq('id',id).maybeSingle();RINGS[id]=data?.rings||null}
+  const rg=RINGS[id];if(rg){map.fitBounds(window.L.latLngBounds(rg[0].map(p=>[p[1],p[0]])),{maxZoom:19,padding:[60,60]})}else map.setView([r.lat,r.lng],18);
+  setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
 function L_init(){const m=window.L.map('map',{maxZoom:20});
   const sat=window.L.layerGroup([window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'}),
     window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}),
