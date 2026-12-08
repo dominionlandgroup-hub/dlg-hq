@@ -46,7 +46,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <label>Likely splits<select id="fLbr"><option value="">Any</option><option value="2">2+ lots</option><option value="3">3+ lots</option><option value="4">4+ lots</option></select></label>
   <label>Owned at least (yrs)<input id="fYrs" type="number" value="3" step="1"></label>
   <label>Sewer<select id="fSew"><option value="">Any</option><option value="likely sewer">Likely sewer</option><option value="likely septic">Likely septic</option><option value="unknown">Unknown</option></select></label>
-  <label>Owner<select id="fOwn"><option value="">Anyone</option><option value="out">Out of state</option><option value="person">People only (no companies)</option></select></label>
+  <label>Owner<select id="fOwn"><option value="">Anyone</option><option value="out">Out of state</option><option value="person">People only (no companies)</option><option value="co">Companies only (LLC, Inc, etc.)</option></select></label>
   <label>Search<input id="fQ" placeholder="street, owner, zoning, parcel"></label>
   <button id="go" class="p">Apply</button>
   <label style="flex-direction:row;align-items:center;gap:6px"><input id="fOne" type="checkbox" checked> One letter per owner</label>
@@ -87,7 +87,7 @@ async function loadCounty(){const c=$('fCounty').value;$('sub').textContent='Loa
   apply()}
 function apply(){const V=$('fV').value?$('fV').value.split(','):null,mn=+$('fMin').value||0,[ma,mx]=$('fAc').value.split('-').map(Number),yr=+$('fYrs').value||0,sw=$('fSew').value,zf=$('fZ').value,fr=+$('fFr').value||0,lb=+$('fLbr').value||0,ow=$('fOwn').value,q=$('fQ').value.trim().toLowerCase();
   L=ALL.filter(r=>(!V||V.includes(r.verdict))&&(r.sqft||0)>=mn&&(r.acres||0)>ma-(ma?0:1)&&(r.acres||0)<=mx+(mx<99?0.05:0)&&(r.years_owned==null||r.years_owned>=yr)&&(!sw||r.sewer===sw)&&(!zf||zbase(r)===zf)&&(!fr||(r.frontage_ft||0)>=fr)&&(!lb||(lbr(r)||0)>=lb)
-    &&(ow!=='out'||(r.mail_state&&r.mail_state!=='NC'))&&(ow!=='person'||!/\b(LLC|INC|CORP|CO|LP|LTD|TRUST|HOLDINGS|PROPERTIES|HOMES|BUILDERS|PARTNERS|COMPANY)\b/i.test(r.owner||''))
+    &&(ow!=='out'||(r.mail_state&&r.mail_state!=='NC'))&&(ow!=='person'||!/\b(LLC|INC|CORP|CO|LP|LTD|TRUST|HOLDINGS|PROPERTIES|HOMES|BUILDERS|PARTNERS|COMPANY)\b/i.test(r.owner||''))&&(ow!=='co'||/\b(LLC|L L C|INC|CORP|CORPORATION|CO|LP|LLP|LTD|HOLDINGS|PROPERTIES|PARTNERS|COMPANY|ENTERPRISES|INVESTMENTS|GROUP|VENTURES|REALTY)\b/i.test(r.owner||''))
     &&(!q||[r.site_addr,r.owner,r.zoning,r.parno,r.site_city].join(' ').toLowerCase().includes(q)));
   L.sort((a,b)=>(a.verdict>b.verdict?1:a.verdict<b.verdict?-1:0)||String(a.site_addr||'~').localeCompare(String(b.site_addr||'~')));PG=0;draw();drawMap()}
 function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
