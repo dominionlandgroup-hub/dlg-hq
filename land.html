@@ -22,7 +22,7 @@ input[type=number]{width:96px}
 button,.btn{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;color:var(--ink);text-decoration:none}
 button.p{background:var(--brand);border-color:var(--brand);color:#fff}
 .stats{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.st{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:120px}.st b{display:block;font-size:20px}
-#map{height:460px;border-radius:12px;border:1px solid var(--line);margin-top:12px}
+#map{height:560px;border-radius:12px;border:1px solid var(--line);margin-top:12px}
 .tw{overflow-x:auto;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 table{border-collapse:collapse;width:100%;min-width:1200px}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{background:#f1eef6;font-size:12px;white-space:nowrap;position:sticky;top:0}
@@ -50,7 +50,7 @@ th{background:#f1eef6;font-size:12px;white-space:nowrap;position:sticky;top:0}
   <button id="csv">Export CSV</button>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p></div>
  <div class="stats" id="stats"></div>
- <div id="map"></div>
+ <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the owner, offer, comp and reasons.</p>
  <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Comp (12 mo)</th><th>Offer</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
  <div class="pg"><button id="pp">Previous</button><span id="pi" class="small"></span><button id="pn">Next</button></div>
 </main>
@@ -94,12 +94,26 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;const offers=L.filt
     <td><b>${money(r.offer)}</b>${c&&c.pct?`<br><span class="fl">${c.pct}%</span>`:''}</td>
     <td class="fl">${(r.flags||[]).map(esc).join('<br>')}</td></tr>`}).join('')||'<tr><td colspan="12" class="muted">No lots match these filters.</td></tr>';
   $('pi').textContent=`Page ${PG+1} of ${pages} · lots ${L.length?PG*PS+1:0}–${Math.min(L.length,(PG+1)*PS)} of ${L.length.toLocaleString()}`;$('pp').disabled=PG===0;$('pn').disabled=PG>=pages-1}
-function drawMap(){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const col={mail:'#2f6b3a',check:'#b7791f',skip:'#b23b3b'};const pts=L.filter(r=>r.lat).slice(0,4000);
-  pts.forEach(r=>{const m=window.L.circleMarker([r.lat,r.lng],{radius:5,color:col[r.verdict]||'#555',weight:1,fillOpacity:.75}).addTo(layer);
-   m.bindPopup(`<b>${esc(r.site_addr||r.parno)}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>Offer ${money(r.offer)}${r.comp&&r.comp.price?`<br>Comp ${money(r.comp.price)} · ${esc(r.comp.addr)}`:''}<br>${(r.flags||[]).map(esc).join('<br>')}`);
-   m.on('click',()=>{if(r.comp&&r.comp.addr){}})});
-  if(pts.length){const b=window.L.latLngBounds(pts.map(r=>[r.lat,r.lng]));map.fitBounds(b,{padding:[20,20]})}}
-function L_init(){const m=window.L.map('map');window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);return m}
+// Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
+// zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
+const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
+const popup=r=>`<b>${esc(r.site_addr||r.parno)}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>Offer ${money(r.offer)}${r.comp&&r.comp.price?`<br>Comp ${money(r.comp.price)} · ${esc(r.comp.addr)} · ${r.comp.miles} mi`:''}<br>${(r.flags||[]).map(esc).join('<br>')}<br><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lng}" target="_blank" rel="noopener">Street View</a>`;
+function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
+  pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
+  if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
+async function outlines(){if(!map)return;if(outl){outl.remove();outl=null}const z=map.getZoom();if(z<16){if(layer&&!map.hasLayer(layer))layer.addTo(map);return}
+  const bb=map.getBounds();const vis=L.filter(r=>r.lat&&bb.contains([r.lat,r.lng])).slice(0,600);const need=vis.filter(r=>!(r.id in RINGS)).map(r=>r.id);
+  for(let i=0;i<need.length;i+=150){const {data}=await sb.from('land_parcels').select('id,rings').in('id',need.slice(i,i+150));(data||[]).forEach(d=>RINGS[d.id]=d.rings)}
+  if(map.getZoom()<16)return;if(outl)outl.remove();outl=window.L.layerGroup().addTo(map);if(layer)layer.remove();
+  vis.forEach(r=>{const rg=RINGS[r.id];if(!rg){window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict],fillOpacity:.9}).bindPopup(popup(r)).addTo(outl);return}
+   window.L.polygon(rg.map(ring=>ring.map(p=>[p[1],p[0]])),{color:COL[r.verdict]||'#999',weight:2.5,fillOpacity:.18}).bindPopup(popup(r)).bindTooltip(esc(r.site_addr||r.parno),{sticky:true}).addTo(outl)})}
+function L_init(){const m=window.L.map('map',{maxZoom:20});
+  const sat=window.L.layerGroup([window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Imagery © Esri'}),
+    window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}),
+    window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]);
+  const street=window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
+  sat.addTo(m);window.L.control.layers({'Satellite':sat,'Street map':street},null,{collapsed:false}).addTo(m);
+  m.on('moveend',()=>outlines());return m}
 function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','CompPrice','CompAddress','CompDate','Offer','Why'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=L.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.comp?.price,r.comp?.addr,r.comp?.date,r.offer,(r.flags||[]).join('; ')].map(q).join(','));
   const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
