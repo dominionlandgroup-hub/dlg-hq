@@ -75,7 +75,7 @@ const COUNTIES={
  },
  Gaston:{
   onemap:'Gaston', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, jsonp:'gis.gastoncountync.gov',
-  pull:{url:GG+'Parcels/MapServer/11/query',where:"FMV_IMPRV=0 AND CALCAC>=0.2 AND CALCAC<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,POSTAL,ZIP,CALCAC,TOTVAL,FMV_LAND,DESC1_DESC,DESC1_CODE,SALEDATE,SALESAMT',
+  pull:{url:GG+'Parcels/MapServer/11/query',where:"FMV_IMPRV=0 AND (YEARBLT IS NULL OR YEARBLT=0) AND (SQFT IS NULL OR SQFT=0) AND CALCAC>=0.2 AND CALCAC<=3.05",fields:'PID,CURR_NAME1,CURR_NAME2,CURR_ADDR1,CURR_ADDR2,CURR_CITY,CURR_STATE,CURR_ZIPCODE,PHYSSTRADD,POSTAL,ZIP,CALCAC,TOTVAL,FMV_LAND,DESC1_DESC,DESC1_CODE,SALEDATE,SALESAMT',
    map:a=>{const sd=a.SALEDATE?new Date(a.SALEDATE):null;return {parno:String(a.PID||'').trim(),owner:(a.CURR_NAME1||'').trim(),owner2:(a.CURR_NAME2||'').trim()||null,mail_addr:[a.CURR_ADDR1,a.CURR_ADDR2].filter(Boolean).join(' '),mail_city:a.CURR_CITY,mail_state:a.CURR_STATE,mail_zip:a.CURR_ZIPCODE,site_addr:(a.PHYSSTRADD||'').replace(/^0\s+/,''),site_city:a.POSTAL||null,site_zip:a.ZIP||null,acres:a.CALCAC,sqft:Math.round(a.CALCAC*43560),land_val:a.FMV_LAND,impr_val:0,total_val:a.TOTVAL,use_code:a.DESC1_CODE,use_desc:a.DESC1_DESC,sale_date:sd&&sd.getFullYear()>1900?sd.toISOString().slice(0,10):null,years_owned:sd&&sd.getFullYear()>1900?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
   useOK:r=>/^(Vacant|Residential 1 Family|Waterfront Vacant|Non Perc Land)/i.test(r.use_desc||'')&&!/10 Acres/i.test(r.use_desc||''),
   roads:{url:GG+'Streets/MapServer/12/query',where:"OWNER IN ('PUB','NCDOT','MUN','SCDOT')",fields:'FULLNAME,OWNER',name:'FULLNAME',isPub:a=>/^(PUB|NCDOT|MUN|SCDOT)$/.test(a.OWNER||''),isState:a=>/DOT$/.test(a.OWNER||'')},
@@ -115,7 +115,7 @@ const COUNTIES={
   // the state map has no acres for Cleveland; pull from the county (no sale dates there, so the 3-year ownership rule can't run)
   pull:{url:'https://gis.clevelandcounty.com/arcgis/rest/services/Basemap/Parcels/MapServer/0/query',where:"(COUNTY_BUILDING_VALUE IS NULL OR COUNTY_BUILDING_VALUE=0) AND GIS_Calculated_Acres>=0.2 AND GIS_Calculated_Acres<=3.05",fields:'COUNTY_PID,COUNTY_ADDRESS,COUNTY_OWNER_1,COUNTY_OWNER_2,COUNTY_MAILING_ADDRESS,COUNTY_CITY,COUNTY_STATE,COUNTY_ZIP,COUNTY_DESC_3,GIS_Calculated_Acres,COUNTY_LAND_VALUE,COUNTY_TOTAL_VALUE',
    map:a=>({parno:String(a.COUNTY_PID||'').trim(),owner:(a.COUNTY_OWNER_1||'').trim(),owner2:(a.COUNTY_OWNER_2||'').trim()||null,mail_addr:a.COUNTY_MAILING_ADDRESS,mail_city:a.COUNTY_CITY,mail_state:a.COUNTY_STATE,mail_zip:a.COUNTY_ZIP,site_addr:a.COUNTY_ADDRESS,site_city:null,acres:a.GIS_Calculated_Acres,sqft:Math.round(a.GIS_Calculated_Acres*43560),land_val:a.COUNTY_LAND_VALUE,impr_val:0,total_val:a.COUNTY_TOTAL_VALUE,use_code:a.COUNTY_DESC_3,use_desc:a.COUNTY_DESC_3,sale_date:null,years_owned:null})},
-  useOK:r=>/^R/.test(r.use_code||''),
+  useOK:r=>/^R/.test(r.use_desc||''),
   zoning:[['Shelby_Zoning',2,'Shelby'],['KingsMountain_Zoning',0,'Kings Mountain'],['BoilingSprings_Zoning',1,'Boiling Springs'],['ClevelandCounty_Zoning',0,'Cleveland County']].map(([n,i,m])=>({url:'https://gis.clevelandcounty.com/arcgis/rest/services/GISWebsite/'+n+'/MapServer/'+i+'/query',field:'ZoneType',muni:m})),
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/-(CU|CZ|CD)$/,'').trim();if(!c||c==='N/A')return true;return /^(R\d*|R-\d+C?|R15|R20|RA|RR|RU|SR|SU|SU-RU|SU-SU|SU-SR|AU|SU-AU)$/.test(c)},
   mlsKey:'land_mls_cleveland_v1'},
