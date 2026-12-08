@@ -164,7 +164,12 @@ async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Ref
   Object.assign(r,{owner:nm(a),owner2:rs[1]?nm(rs[1]):null,owner_first:a[O.first]||null,owner_last:a[O.first]?a[O.last]:null,mail_addr:[a[O.m1],a[O.m2]].filter(Boolean).join(' '),mail_city:a[O.city],mail_state:a[O.st],mail_zip:a[O.zip]});
   if(a[O.sale]){const sd=new Date(a[O.sale]);r.sale_date=sd.toISOString().slice(0,10);r.years_owned=+((Date.now()-sd)/3.15576e10).toFixed(1);r._price=a[O.price]}r._fresh=true});
  log(`  ${rows.length-gone} refreshed, ${gone} parcel numbers no longer exist at the county`)}
-async function zoneOf(r){for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+// zoning = the zone covering most of the lot (lots on a zoning line used to get the wrong one from their center point)
+async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
+  const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const zs=j.features.map(fe=>({a:fe.attributes,r:(fe.geometry.rings||[]).map(x=>x.map(P))}));const cnt=new Map();
+  for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
+  const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
+ for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&a[z.field])return {code:a[z.field],label:z.city?a[z.field]:a[z.field]+' ('+(a[z.muni]||'').replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
