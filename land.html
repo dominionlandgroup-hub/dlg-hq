@@ -54,7 +54,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="csv">Export CSV</button>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
- <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
+ <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.<br><b>Gaston:</b> county R-1 / R-2 / R-3 12,000 sq ft with public sewer (30,000 on septic) &amp; 80 ft · RS-20 20,000 &amp; 70 ft · RS-12 12,000 &amp; 65 ft · RS-8 8,000 &amp; 60 ft (Gaston County UDO Table 7.1-2; Gastonia RS uses the same sizes). Town zones named for their size (R-12 = 12,000 sq ft) are estimates. Lowell SFR, Belmont R-R, Bessemer City R and Ranlo not loaded.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
  <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Likely lots</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -67,12 +67,25 @@ const sb=supabase.createClient(SB_URL,SB_KEY);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>n==null||n===''?'—':'$'+Math.round(+n).toLocaleString();
-const COLS='id,county,state,parno,owner,owner2,owner_first,owner_last,mail_addr,mail_city,mail_state,mail_zip,site_addr,site_city,site_zip,acres,sqft,land_val,use_desc,sale_date,years_owned,lat,lng,mls_status,mls_date,zoning,sewer,flood_pct,frontage_ft,flags,verdict,pulled_at';
+const COLS='id,county,state,parno,altparno,owner,owner2,owner_first,owner_last,mail_addr,mail_city,mail_state,mail_zip,site_addr,site_city,site_zip,acres,sqft,land_val,use_desc,sale_date,years_owned,lat,lng,mls_status,mls_date,zoning,sewer,flood_pct,frontage_ft,flags,verdict,pulled_at';
 // Minimum lot area (sq ft) and width (ft) per zoning, Charlotte UDO Table 4-1. Towns not loaded yet.
 const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
 const okey=r=>((r.owner||'').trim()+'|'+(r.mail_addr||'').trim()).toUpperCase();let OWNN={};
+// Dec 8, 2026: Gaston lots split for 2027 aren't on the tax bill yet. altparno holds the number on the owner's tax bill; show that one.
+const apn=r=>r.county==='Gaston'&&r.altparno?r.altparno:r.parno;
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
-const lbr=r=>{const d=ZDIM[zbase(r)];if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d[1]),Math.floor(r.sqft/d[0])))};
+// Dec 8, 2026: Gaston. Gaston County UDO Tables 7.1-2(A)/(B), single-family: R-1/R-2/R-3 = 12,000 sq ft with public water + sewer
+// (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
+// Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
+const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test(r.zoning||''))return ZDIM[z]?{a:ZDIM[z][0],w:ZDIM[z][1]}:null;
+  if(r.county!=='Gaston')return null;const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'';
+  const cty=town==='Gaston County',sew=r.sewer==='likely sewer';
+  if(cty&&/^R-[123]$/.test(zz))return {a:sew?12000:30000,w:80};
+  if(cty&&zz==='RLD')return {a:87120,w:100};
+  const RS={'RS-20':[20000,70],'RS-12':[12000,65],'RS-8':[8000,60]};if(RS[zz]&&(cty||town==='Gastonia'))return {a:RS[zz][0],w:RS[zz][1]};
+  const m=zz.match(/^RS?-(\d+)(SF)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
+  return null};
+const lbr=r=>{const d=zdim(r);if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d.w),Math.floor(r.sqft/d.a)))};
 // Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
 let SGX={lots:{}};async function loadSG(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_suggest_v1').maybeSingle();SGX=data?.data||{lots:{}};if(!SGX.lots)SGX.lots={}}
 const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
@@ -99,14 +112,14 @@ const cmpOK=(r,cm)=>{if(!cm)return true;const y=TR.lots[r.id],sg=SGX.lots[r.id],
 function apply(){const V=$('fV').value?$('fV').value.split(','):null,mn=+$('fMin').value||0,[ma,mx]=$('fAc').value.split('-').map(Number),yr=+$('fYrs').value||0,sw=$('fSew').value,zf=$('fZ').value,fr=+$('fFr').value||0,lb=+$('fLbr').value||0,ow=$('fOwn').value,cm=$('fCmp').value,q=$('fQ').value.trim().toLowerCase();
   L=ALL.filter(r=>(!V||V.includes(r.verdict))&&(r.sqft||0)>=mn&&(r.acres||0)>ma-(ma?0:1)&&(r.acres||0)<=mx+(mx<99?0.05:0)&&(r.years_owned==null||r.years_owned>=yr)&&(!sw||r.sewer===sw)&&(!zf||zbase(r)===zf)&&(!fr||(r.frontage_ft||0)>=fr)&&(!lb||(lb>=4?(lbr(r)||0)>=4:lbr(r)===lb))
     &&(ow!=='out'||(r.mail_state&&r.mail_state!=='NC'))&&(ow!=='person'||!/\b(LLC|INC|CORP|CO|LP|LTD|TRUST|HOLDINGS|PROPERTIES|HOMES|BUILDERS|PARTNERS|COMPANY)\b/i.test(r.owner||''))&&(ow!=='co'||/\b(LLC|L L C|INC|CORP|CORPORATION|CO|LP|LLP|LTD|HOLDINGS|PROPERTIES|PARTNERS|COMPANY|ENTERPRISES|INVESTMENTS|GROUP|VENTURES|REALTY)\b/i.test(r.owner||''))
-    &&cmpOK(r,cm)&&(!q||[r.site_addr,r.owner,r.zoning,r.parno,r.site_city,...(r.flags||[])].join(' ').toLowerCase().includes(q)));
+    &&cmpOK(r,cm)&&(!q||[r.site_addr,r.owner,r.zoning,r.parno,r.altparno,r.site_city,...(r.flags||[])].join(' ').toLowerCase().includes(q)));
   L.sort((a,b)=>(a.verdict>b.verdict?1:a.verdict<b.verdict?-1:0)||String(a.site_addr||'~').localeCompare(String(b.site_addr||'~')));PG=0;draw();drawMap()}
 function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
   $('stats').innerHTML=`<div class="st"><span class="small muted">Lots shown</span><b>${L.length.toLocaleString()}</b></div><div class="st"><span class="small muted">Mail</span><b>${n('mail').toLocaleString()}</b></div><div class="st"><span class="small muted">Check</span><b>${n('check').toLocaleString()}</b></div><div class="st"><span class="small muted">Letters at $0.55</span><b>${money(L.length*0.55)}</b></div>`;
   const P=L.slice(PG*PS,(PG+1)*PS);const pages=Math.max(1,Math.ceil(L.length/PS));
   $('tb').innerHTML=P.map(r=>{const g=`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;
    return `<tr class="lot" data-id="${r.id}" title="Click to see this lot on the map"><td><span class="v v-${r.verdict}">${r.verdict==='mail'?'Mail':r.verdict==='check'?'Check':'Skip'}</span></td>
-    <td><b>${esc(r.site_addr||'(no street address)')}</b><br><span class="fl">${esc(r.parno)} · <a href="${g}" target="_blank" rel="noopener">Map</a>${r.county==='Mecklenburg'?` · <a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(r.parno)}" target="_blank" rel="noopener">Polaris</a>`:''}</span></td>
+    <td><b>${esc(r.site_addr||'(no street address)')}</b><br><span class="fl">${esc(apn(r))}${apn(r)!==r.parno?' (tax bill; new county # '+esc(r.parno)+')':''} · <a href="${g}" target="_blank" rel="noopener">Map</a>${r.county==='Mecklenburg'?` · <a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(r.parno)}" target="_blank" rel="noopener">Polaris</a>`:''}</span></td>
     <td>${r.acres?(+r.acres).toFixed(2):'—'}<br><span class="fl">${r.sqft?r.sqft.toLocaleString()+' sf':''}</span></td>
     <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span>${OWNN[okey(r)]>1?`<br><b class="fl">Owner has ${OWNN[okey(r)]} lots</b>`:''}</td>
     <td>${r.years_owned!=null?r.years_owned+' yrs':'<span class="fl">no date</span>'}</td>
@@ -118,7 +131,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
-const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(r.parno)}</b> <button type="button" class="cpy" data-apn="${esc(r.parno)}" style="padding:1px 8px;font-size:12px">Copy</button><br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>Offer: —<br>${TR.lots[r.id]?.comp?`<b>Your comp: ${money(TR.lots[r.id].comp)}</b>${TR.lots[r.id].ref?' · '+esc(TR.lots[r.id].ref):''}<br>`:'Comp: —<br>'}${sgs(r)}
+const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(apn(r))}</b>${apn(r)!==r.parno?' <span class="small">(tax bill; new county # '+esc(r.parno)+')</span>':''} <button type="button" class="cpy" data-apn="${esc(apn(r))}" style="padding:1px 8px;font-size:12px">Copy</button><br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>Offer: —<br>${TR.lots[r.id]?.comp?`<b>Your comp: ${money(TR.lots[r.id].comp)}</b>${TR.lots[r.id].ref?' · '+esc(TR.lots[r.id].ref):''}<br>`:'Comp: —<br>'}${sgs(r)}
 <div class="trn" data-id="${r.id}" style="margin:6px 0;padding:6px;border:1px solid #ccc;border-radius:6px">
 <b>Your comp</b><br><input class="tc" type="number" placeholder="Comp price (per lot)" style="width:110px" value="${TR.lots[r.id]?.comp||''}"> <input class="tr" placeholder="Comp address or MLS #" style="width:150px" value="${esc(TR.lots[r.id]?.ref||'')}"><br>
 <input class="tn" placeholder="Note (why this comp)" style="width:266px;margin-top:4px" value="${esc(TR.lots[r.id]?.note||'')}"><br>
@@ -159,8 +172,8 @@ function L_init(){const m=window.L.map('map',{maxZoom:20});
   let popOpen=false;m.on('popupopen',()=>{popOpen=true});m.on('popupclose',()=>{popOpen=false;setTimeout(()=>outlines(),50)});
   m.on('moveend',()=>{if(popOpen)return;outlines()});m.on('popupopen',ev=>wireCard(ev.popup.getElement()));return m}
 function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','LotsOwned','Why'];
-  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[r.parno],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(r.parno);x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
-  const rows=src.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[apn(r)],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(apn(r));x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
+  const rows=src.map(r=>[r.verdict,r._n?r.parno:apn(r),r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
   const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
 $('go').onclick=apply;$('fQ').addEventListener('keydown',e=>{if(e.key==='Enter')apply()});$('csv').onclick=csv;$('fCounty').onchange=loadCounty;
 $('pp').onclick=()=>{PG--;draw();window.scrollTo(0,$('map').offsetTop)};$('pn').onclick=()=>{PG++;draw();window.scrollTo(0,$('map').offsetTop)};
