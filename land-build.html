@@ -107,7 +107,10 @@ const COUNTIES={
   mlsKey:'land_mls_rowan_v1'
  },
  Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[], mlsKey:'land_mls_lincoln_v1'},
- Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CLEVELAND'), zoning:[], mlsKey:'land_mls_cleveland_v1'},
+ Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CLEVELAND'),
+  zoning:[['Shelby_Zoning',2,'Shelby'],['KingsMountain_Zoning',0,'Kings Mountain'],['BoilingSprings_Zoning',1,'Boiling Springs'],['ClevelandCounty_Zoning',0,'Cleveland County']].map(([n,i,m])=>({url:'https://gis.clevelandcounty.com/arcgis/rest/services/GISWebsite/'+n+'/MapServer/'+i+'/query',field:'ZoneType',muni:m})),
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/-(CU|CZ|CD)$/,'').trim();if(!c||c==='N/A')return true;return /^(R\d*|R-\d+C?|R15|R20|RA|RR|RU|SR|SU|SU-RU|SU-SU|SU-SR|AU|SU-AU)$/.test(c)},
+  mlsKey:'land_mls_cleveland_v1'},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
