@@ -43,7 +43,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <label>Acres<select id="fAc"><option value="0-1" selected>Up to 1 acre</option><option value="1-2">1 to 2 acres</option><option value="2-3">2 to 3 acres</option><option value="0-99">All sizes</option></select></label>
   <label>Zoning<select id="fZ"><option value="">Any</option></select></label>
   <label>Min frontage (ft)<input id="fFr" type="number" value="50" step="10"></label>
-  <label>Lots by right<select id="fLbr"><option value="">Any</option><option value="2">2+</option><option value="3">3+</option><option value="4">4+</option></select></label>
+  <label>Likely splits<select id="fLbr"><option value="">Any</option><option value="2">2+ lots</option><option value="3">3+ lots</option><option value="4">4+ lots</option></select></label>
   <label>Owned at least (yrs)<input id="fYrs" type="number" value="3" step="1"></label>
   <label>Sewer<select id="fSew"><option value="">Any</option><option value="likely sewer">Likely sewer</option><option value="likely septic">Likely septic</option><option value="unknown">Unknown</option></select></label>
   <label>Owner<select id="fOwn"><option value="">Anyone</option><option value="out">Out of state</option><option value="person">People only (no companies)</option></select></label>
@@ -54,7 +54,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
  <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 40 ft · N1-E / N1-F 3,000 sq ft &amp; 30 ft. Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
- <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Lots by right</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Likely lots</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
  <div class="pg"><button id="pp">Previous</button><span id="pi" class="small"></span><button id="pn">Next</button></div>
 </main>
 <script>
@@ -96,7 +96,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
     <td>${r.acres?(+r.acres).toFixed(2):'—'}<br><span class="fl">${r.sqft?r.sqft.toLocaleString()+' sf':''}</span></td>
     <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span></td>
     <td>${r.years_owned!=null?r.years_owned+' yrs':'<span class="fl">no date</span>'}</td>
-    <td class="fl">${esc(r.zoning||'—')}</td><td>${r.frontage_ft?r.frontage_ft+' ft':'—'}</td><td>${lbr(r)??'<span class="fl">—</span>'}</td><td class="fl">${esc(r.sewer||'—')}</td><td>${r.flood_pct!=null?r.flood_pct+'%':'—'}</td>
+    <td class="fl">${esc(r.zoning||'—')}</td><td>${r.frontage_ft?r.frontage_ft+' ft':'—'}</td><td>${lbr(r)>=2?`<b>Likely ${lbr(r)} lots</b>`:lbr(r)===1?'1 lot':'<span class="fl">—</span>'}</td><td class="fl">${esc(r.sewer||'—')}</td><td>${r.flood_pct!=null?r.flood_pct+'%':'—'}</td>
     <td class="fl">${esc(r.mls_status||'')}${r.mls_date?'<br>'+esc(r.mls_date):''}</td>
     <td class="fl">${(r.flags||[]).map(esc).join('<br>')}</td></tr>`}).join('')||'<tr><td colspan="12" class="muted">No lots match these filters.</td></tr>';
   document.querySelectorAll('tr.lot').forEach(tr=>tr.addEventListener('click',e=>{if(e.target.closest('a'))return;goLot(+tr.dataset.id)}));
@@ -104,7 +104,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
-const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>Parcel ${esc(r.parno)}<br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
+const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>Parcel ${esc(r.parno)}<br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}<br>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
   pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
