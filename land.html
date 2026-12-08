@@ -146,7 +146,8 @@ function L_init(){const m=window.L.map('map',{maxZoom:20});
     window.L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19})]);
   const street=window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:20,maxNativeZoom:19,attribution:'© OpenStreetMap'});
   sat.addTo(m);window.L.control.layers({'Satellite':sat,'Street map':street},null,{collapsed:false}).addTo(m);
-  m.on('moveend',()=>outlines());m.on('popupopen',ev=>wireCard(ev.popup.getElement()));return m}
+  let popOpen=false;m.on('popupopen',()=>{popOpen=true});m.on('popupclose',()=>{popOpen=false;setTimeout(()=>outlines(),50)});
+  m.on('moveend',()=>{if(popOpen)return;outlines()});m.on('popupopen',ev=>wireCard(ev.popup.getElement()));return m}
 function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','LotsOwned','Why'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[r.parno],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(r.parno);x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
   const rows=src.map(r=>[r.verdict,r.parno,r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
