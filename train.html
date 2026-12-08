@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Comp Trainer</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--red:#b23b3b;--green:#2f6b3a;--amber:#8a5a00}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
+main{max-width:980px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:22px;margin:0 0 2px;color:var(--brand)}h2{font-size:16px;margin:0 0 6px}
+.muted{color:var(--muted)}.small{font-size:12.5px}.err{color:var(--red);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px 12px;margin-top:10px}
+label{display:block;font-size:12px;color:var(--muted)}label>*{display:block;width:100%;margin-top:3px}
+select,input,textarea{font:inherit;color:var(--ink);padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff}
+textarea{min-height:52px;resize:vertical}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px}
+button.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.links a{margin-right:12px;white-space:nowrap}a{color:var(--brand)}
+.vb{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.vb button.on.m{background:var(--green);border-color:var(--green);color:#fff}.vb button.on.t{background:var(--red);border-color:var(--red);color:#fff}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.cmp>div{border:1px solid var(--line);border-radius:10px;padding:10px}
+.agree{color:var(--green);font-weight:600}.dis{color:var(--red);font-weight:600}
+.saved{font-size:12px;color:var(--muted);margin-left:8px}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.st{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}.st b{display:block;font-size:20px}
+@media (max-width:640px){.cmp{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+ <h1>Comp Trainer</h1>
+ <div class="muted small" id="sub">Loading…</div>
+ <div class="card small">
+  <b>How it works.</b> Comp each lot the way you normally do (Canopy MLS first, then Land id, then Zillow). Pick <b>Mail</b> or <b>Throw out</b>, and fill in the comp you'd use.
+  Claude comped the same lots separately; its picks stay hidden until you press <b>Done, show Claude's picks</b>. Every place you disagree becomes a written rule, and the next round tests it.
+  <br><b>Rules so far:</b> no comp = no mail · comp = closed vacant lot sale, last 12 months, within ½ mile (1 mile max), half to double the acres · no blind offer when the comp is over $300K.
+ </div>
+ <div class="stats" id="stats" style="margin-top:12px"></div>
+ <div id="lots"></div>
+ <div class="card" id="doneBox"></div>
+</main>
+<script>
+// Comp Trainer (Dec 7, 2026): Damien comps a round of 10 lots, Claude's separate picks are revealed after, disagreements
+// become rules. Reads/writes hub_targets 'comp_trainer_v1' = {rounds:[{n,made,lots:[{pid,apn,county,state,address,city,acres,lat,lng,claude:{...}}],damien:{pid:{...}},done}],rules:[]}
+const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>n==null||n===''||isNaN(+n)?'—':'$'+Math.round(+n).toLocaleString();
+const num=s=>{const v=+String(s??'').replace(/[^0-9.]/g,'');return v||null};
+const REASONS=['','No comp within 1 mile','Comp too old (over 12 months)','Lot too small for zoning','Commercial / industrial','Bad shape, access or frontage','Flood, creek or slope','Septic area, too small to perc','Market oversupplied (builders not buying)','Comp over $300K (high-end)','Other'];
+let T=null,RD=null,saveT=null;
+async function load(){
+  const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
+  const {data,error}=await sb.from('hub_targets').select('data').eq('key','comp_trainer_v1').maybeSingle();
+  if(error||!data){$('sub').innerHTML='<span class="err">No training round yet. Ask Claude to make the next round.</span>';return}
+  T=data.data;const sel=new URLSearchParams(location.search).get('round');
+  RD=sel?T.rounds.find(r=>String(r.n)===sel):T.rounds[T.rounds.length-1];RD.damien=RD.damien||{};draw()}
+function linksFor(l){const a=[l.address,l.city,l.state].filter(Boolean).join(', ');const q=encodeURIComponent(a);
+  const L=[`<a href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lng}" target="_blank" rel="noopener">Map</a>`,
+    `<a href="https://www.zillow.com/homes/${q}_rb/" target="_blank" rel="noopener">Zillow</a>`,
+    `<a href="https://id.land/discover" target="_blank" rel="noopener">Land id</a>`,
+    `<a href="https://matrix.canopymls.com/" target="_blank" rel="noopener">Canopy</a>`];
+  if(l.county==='Mecklenburg')L.push(`<a href="https://polaris3g.mecklenburgcountync.gov/pid/${encodeURIComponent(l.apn)}" target="_blank" rel="noopener">Polaris</a>`);
+  return L.join('')}
+function lotCard(l,i){const d=RD.damien[l.pid]||{};const show=RD.done;
+  const mine=`<div class="vb"><button type="button" class="m${d.verdict==='mail'?' on':''}" data-v="mail" data-p="${l.pid}">Mail</button><button type="button" class="t${d.verdict==='throw'?' on':''}" data-v="throw" data-p="${l.pid}">Throw out</button><span class="saved" id="sv${l.pid}"></span></div>
+   <div class="grid">
+    <label>Comp address<input data-p="${l.pid}" data-k="comp_addr" value="${esc(d.comp_addr)}" ${show?'disabled':''}></label>
+    <label>Comp sold price<input data-p="${l.pid}" data-k="comp_price" inputmode="numeric" value="${esc(d.comp_price)}" ${show?'disabled':''}></label>
+    <label>Comp acres<input data-p="${l.pid}" data-k="comp_acres" inputmode="decimal" value="${esc(d.comp_acres)}" ${show?'disabled':''}></label>
+    <label>Comp sold date<input data-p="${l.pid}" data-k="comp_date" placeholder="e.g. Oct 2026" value="${esc(d.comp_date)}" ${show?'disabled':''}></label>
+    <label>Where you found it<select data-p="${l.pid}" data-k="source" ${show?'disabled':''}>${['','Canopy MLS','Land id','Zillow','Other'].map(o=>`<option${o===(d.source||'')?' selected':''}>${o}</option>`).join('')}</select></label>
+    <label>This lot is on<select data-p="${l.pid}" data-k="sewer" ${show?'disabled':''}>${['','Public sewer','Septic','Not sure'].map(o=>`<option${o===(d.sewer||'')?' selected':''}>${o}</option>`).join('')}</select></label>
+    <label>Your offer (optional)<input data-p="${l.pid}" data-k="offer" inputmode="numeric" value="${esc(d.offer)}" ${show?'disabled':''}></label>
+    <label>Main reason<select data-p="${l.pid}" data-k="reason" ${show?'disabled':''}>${REASONS.map(o=>`<option${o===(d.reason||'')?' selected':''}>${o}</option>`).join('')}</select></label>
+   </div>
+   <label style="margin-top:8px">Notes (what you looked at, why)<textarea data-p="${l.pid}" data-k="note" ${show?'disabled':''}>${esc(d.note)}</textarea></label>`;
+  let cmp='';if(show){const c=l.claude||{},cc=c.comp||{};const same=d.verdict&&c.verdict===d.verdict;
+    const pd=num(d.comp_price)&&cc.price?Math.round(100*(cc.price-num(d.comp_price))/num(d.comp_price)):null;
+    cmp=`<div class="cmp"><div><b>You</b><br>${d.verdict==='mail'?'Mail':d.verdict==='throw'?'Throw out':'<span class="muted">no pick</span>'}<br>${d.comp_addr?esc(d.comp_addr)+'<br>':''}${d.comp_price?money(num(d.comp_price)):''} ${d.comp_acres?esc(d.comp_acres)+' ac':''} ${esc(d.comp_date||'')}<br>${esc(d.source||'')} ${d.sewer?'· '+esc(d.sewer):''}${d.offer?'<br>Offer '+money(num(d.offer)):''}${d.reason?'<br>'+esc(d.reason):''}${d.note?'<br><span class="muted">'+esc(d.note)+'</span>':''}</div>
+     <div><b>Claude</b><br>${c.verdict==='mail'?'Mail':'Throw out'}<br>${cc.addr?esc(cc.addr)+'<br>'+money(cc.price)+' · '+esc(cc.acres)+' ac · '+esc(cc.date)+' · '+esc(cc.miles)+' mi'+(cc.sewer?' · comp had '+esc(cc.sewer):'')+'<br>':''}${c.offer?'Offer '+money(c.offer)+'<br>':''}<span class="muted">${esc(c.reason||'')}</span></div></div>
+     <p class="small">${same?'<span class="agree">Same call</span>':'<span class="dis">Different call</span>'}${pd!==null?` · Claude's comp is ${pd>0?'+':''}${pd}% vs yours`:''}</p>`}
+  return `<div class="card"><h2>${i+1}. ${esc(l.address||'(no street address)')}${l.city?', '+esc(l.city):''}</h2>
+   <div class="small muted">${esc(l.county)} County, ${esc(l.state)} · Parcel ${esc(l.apn)} · ${l.acres?esc(l.acres)+' acres':'acres unknown'}</div>
+   <div class="small links" style="margin-top:6px">${linksFor(l)}</div>${show?'':mine}${cmp}</div>`}
+function draw(){const L=RD.lots;const D=RD.damien;const picked=L.filter(l=>D[l.pid]?.verdict).length;
+  $('sub').textContent=`Round ${RD.n} · ${L.length} lots · made ${new Date(RD.made).toLocaleDateString()}${T.rounds.length>1?' · rounds: '+T.rounds.map(r=>r.n).join(', '):''}`;
+  let st=`<div class="st"><span class="small muted">You've picked</span><b>${picked} of ${L.length}</b></div>`;
+  if(RD.done){const ag=L.filter(l=>D[l.pid]?.verdict&&D[l.pid].verdict===l.claude?.verdict).length;st+=`<div class="st"><span class="small muted">Same call as Claude</span><b>${ag} of ${L.length}</b></div><div class="st"><span class="small muted">Goal before Claude runs the full list</span><b>9 of 10, twice</b></div>`}
+  $('stats').innerHTML=st;
+  $('lots').innerHTML=L.map(lotCard).join('');
+  $('doneBox').innerHTML=RD.done?`<b>Round ${RD.n} is checked.</b> <span class="small muted">Tell Claude "round ${RD.n} done" in the chat. Claude turns each different call into a rule and makes the next round.</span>`
+    :`<button class="p" id="fin" ${picked<L.length?'disabled':''}>Done, show Claude's picks</button> <span class="small muted">${picked<L.length?'Pick Mail or Throw out on every lot first.':'Your answers lock when you press this.'}</span>`;
+  document.querySelectorAll('.vb button').forEach(b=>b.onclick=()=>{if(RD.done)return;const p=b.dataset.p;D[p]=D[p]||{};D[p].verdict=b.dataset.v;save(p);draw()});
+  document.querySelectorAll('[data-k]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{const p=el.dataset.p;D[p]=D[p]||{};D[p][el.dataset.k]=el.value;save(p)}));
+  const f=$('fin');if(f)f.onclick=async()=>{RD.done=true;RD.done_at=new Date().toISOString();await persist();draw();window.scrollTo(0,0)}}
+function save(p){const s=$('sv'+p);if(s)s.textContent='Saving…';clearTimeout(saveT);saveT=setTimeout(async()=>{const e=await persist();document.querySelectorAll('.saved').forEach(x=>x.textContent='');const s2=$('sv'+p);if(s2)s2.textContent=e?'Could not save: '+e.message:'Saved'},600)}
+async function persist(){const {data:cur}=await sb.from('hub_targets').select('data').eq('key','comp_trainer_v1').maybeSingle();
+  // merge: keep any newer rounds Claude added; replace this round's Damien answers and done flag
+  const base=cur?.data||T;const r=base.rounds.find(x=>x.n===RD.n);if(r){r.damien=RD.damien;r.done=RD.done;if(RD.done_at)r.done_at=RD.done_at}
+  const {error}=await sb.from('hub_targets').update({data:base}).eq('key','comp_trainer_v1');if(!error)T=base;return error}
+load();
+</script>
+</body>
+</html>
