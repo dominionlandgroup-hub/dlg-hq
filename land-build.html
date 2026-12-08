@@ -106,8 +106,15 @@ const COUNTIES={
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU|CUD)$/,'').trim();return /^(R|RA|RS|RR|RL|SFR|GR|NR|RD|CR)/.test(c)&&!/^(RMF|RM\b|R-?MF|RT\b)/.test(c)},
   mlsKey:'land_mls_rowan_v1'
  },
- Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[], mlsKey:'land_mls_lincoln_v1'},
- Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CLEVELAND'), zoning:[], mlsKey:'land_mls_cleveland_v1'},
+ Lincoln:{onemap:'Lincoln', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('LINCOLN'), zoning:[],
+  // county ArcGIS server is down; zoning comes from the county's zoning.zip download (county, Lincolnton, Maiden), saved per parcel
+  zoneMapKey:'land_zoning_lincoln_v1',
+  zoneOK:code=>/^(R-SF|R-T|R-R|R-S|R-CR|R-\d+|N-Z)$/.test(String(code||'').toUpperCase().trim()),
+  mlsKey:'land_mls_lincoln_v1'},
+ Cleveland:{onemap:'Cleveland', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:3.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CLEVELAND'),
+  zoning:[['Shelby_Zoning',2,'Shelby'],['KingsMountain_Zoning',0,'Kings Mountain'],['BoilingSprings_Zoning',1,'Boiling Springs'],['ClevelandCounty_Zoning',0,'Cleveland County']].map(([n,i,m])=>({url:'https://gis.clevelandcounty.com/arcgis/rest/services/GISWebsite/'+n+'/MapServer/'+i+'/query',field:'ZoneType',muni:m})),
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/-(CU|CZ|CD)$/,'').trim();if(!c||c==='N/A')return true;return /^(R\d*|R-\d+C?|R15|R20|RA|RR|RU|SR|SU|SU-RU|SU-SU|SU-SR|AU|SU-AU)$/.test(c)},
+  mlsKey:'land_mls_cleveland_v1'},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:3.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
@@ -221,7 +228,8 @@ async function loadContext(){log('\nLoading DLG HQ checks (suppression, deals, t
  // locate MLS land listings that say sewer or septic, for the sewer vote
  const ids=Object.entries(M.land||{}).filter(([p,v])=>v.w).map(([p])=>p.slice(0,8));const pts=[];
  for(let i=0;i<ids.length;i+=150){const j=await getJSON(ONEMAP,new URLSearchParams({where:`cntyname='${CFG.onemap}' AND parno IN ('${ids.slice(i,i+150).join("','")}')`,outFields:'parno',returnGeometry:'true',outSR:'4326',geometryPrecision:'5',f:'json'}));(j?.features||[]).forEach(fe=>{if(!fe.geometry)return;const p=fe.geometry.rings[0];pts.push([p.reduce((s,q)=>s+q[1],0)/p.length,p.reduce((s,q)=>s+q[0],0)/p.length,M.land[fe.attributes.parno]?.w])})}
- CTX={sup:new Map(sup.map(s=>[norm(s.apn),s.reason])),byApn,dealProps,mailed,buyers,mls:M,mlsPts:pts};
+ let zmap=null;if(CFG.zoneMapKey){const {data:zm}=await sb.from('hub_targets').select('data').eq('key',CFG.zoneMapKey).maybeSingle();zmap=zm?.data?.z||null}
+ CTX={zmap,sup:new Map(sup.map(s=>[norm(s.apn),s.reason])),byApn,dealProps,mailed,buyers,mls:M,mlsPts:pts};
  log(`  ${sup.length.toLocaleString()} suppressed, ${dealProps.size.toLocaleString()} deal parcels, ${mailed.size.toLocaleString()} mailed in ${MAIL_HOLD_DAYS} days, ${buyers.size} buyer/builder owners, ${Object.keys(M.land||{}).length} MLS land listings (${M.made||'no date'}), ${pts.length} placed for sewer`)}
 function sewerVote(lat,lng){const near=CTX.mlsPts.map(p=>[Math.hypot((p[0]-lat)*69,(p[1]-lng)*56.6),p[2]]).filter(x=>x[0]<=0.25).sort((a,b)=>a[0]-b[0]).slice(0,5);if(!near.length)return null;const s=near.filter(x=>x[1]=='S').length,t=near.length-s;return {s,t,lab:s>t?'likely sewer':t>s?'likely septic':(near[0][1]=='S'?'likely sewer':'likely septic')}}
 async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Refresh owners and sale dates from the county (the state map runs months behind)');const recs={};
@@ -254,7 +262,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  const [fl,wl,cr,pdn,wf]=await Promise.all([countHits(FEMA,g,{where:"SFHA_TF='T'"}),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
  if(fl)skip.push('In a FEMA flood zone');if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
  if(skip.length)return {skip,u};
- const z=await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(CFG.zoneOK?!CFG.zoneOK(z.code):z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
+ const z=CTX.zmap?(CTX.zmap[r.parno]?{code:CTX.zmap[r.parno].split(' (')[0],label:CTX.zmap[r.parno]}:null):await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(CFG.zoneOK?!CFG.zoneOK(z.code):z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
  if(CFG.buildings){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
  if(CFG.utility){const c=await coverage(CFG.utility,g);if(c&&c.pct>=UTIL_PCT)return {skip:['Utility / power line easement covers '+c.pct+'% of the lot ('+(c.attrs[0]?.utility_name||'utility')+')'],u};if(c&&c.pct>0)info.push('Utility easement touches '+c.pct+'% of the lot')}
  if(CFG.buffers){const c=await coverage(CFG.buffers,g);if(c&&c.pct>0)info.push('Stream buffer covers '+c.pct+'% of the lot (may be exempt if platted before the buffer rules)')}
