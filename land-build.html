@@ -75,7 +75,7 @@ const COUNTIES={
   useOK:r=>/^RES/.test(r.use_code||'')||/^RESIDENTIAL/.test(r.use_desc||''),
   // public = NCDOT road (has a state road number) or a street inside town limits; driveways and unnumbered county roads are private
   roads:{url:UB+'170/query',where:"FullName<>'Driveway'",fields:'FullName,SR_NUM',name:'FullName',isPub:(a,mid)=>!!String(a.SR_NUM||'').trim()||inTown(mid),isState:a=>!!String(a.SR_NUM||'').trim()},
-  towns:'https://atlas.unioncountync.gov/server/rest/services/Municipalities/MapServer/0/query',
+  towns:'https://atlas.unioncountync.gov/server/rest/services/Municipalities/MapServer/5/query',
   buildings:UB+'171/query',
   zoning:[{url:UB+'180/query',field:'NEW_ZONING',muni:'Monroe'},{url:UB+'174/query',field:'NEW_ZONIN',muni:'Indian Trail'},{url:UB+'181/query',field:'CurrentZon',muni:'Stallings'},{url:UB+'183/query',field:'ZoneDesc',muni:'Waxhaw'},{url:UB+'184/query',field:'ZONE',muni:'Weddington'},{url:UB+'177/query',field:'Marvin_Zon',muni:'Marvin'},{url:UB+'175/query',field:'LP_Zone',muni:'Lake Park'},{url:UB+'176/query',field:'ZoneDesc',muni:'Marshville'},{url:UB+'173/query',field:'ZONE',muni:'Fairview'},{url:UB+'190/query',field:'ZONE',muni:'Union County'}],
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/\b(CU|CZ|CD|UNION COUNTY|WAXHAW|MARSHVILLE|WESLEY CHAPEL|MARVIN)\b/g,' ').replace(/^CZ-/,'').trim();return /^(R|RA|RE|RR|RSF|RLD|RMD|SF|SFR)[-\dA-Z ]*$/.test(c)||/SINGLE FAMILY|^R\d|RES\/AGR|RESIDENTIAL \d/.test(c)},
