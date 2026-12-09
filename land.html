@@ -77,7 +77,7 @@ const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 // Dec 8, 2026: Gaston. Gaston County UDO Tables 7.1-2(A)/(B), single-family: R-1/R-2/R-3 = 12,000 sq ft with public water + sewer
 // (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
 // Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
-const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test(r.zoning||''))return ZDIM[z]?{a:ZDIM[z][0],w:ZDIM[z][1]}:null;
+const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.test(r.zoning||'')))return {a:ZDIM[z][0],w:ZDIM[z][1]};
   const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,'').replace(/-?CD$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'',sew=r.sewer==='likely sewer',T=town.toUpperCase();
   const D=(a,w)=>({a,w});
   // Dec 8, 2026: county and big-town lot sizes (single-family, conventional lots). Sources in the key above the table.
@@ -92,7 +92,21 @@ const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test
   if(/KANNAPOLIS|^KANN/.test(T)){const U={AG:[43560,200],R1:[43560,150],R2:[21780,100],R4:[10890,75],R6:[7260,60],R8:[5445,60]};if(U[zz])return D(...U[zz]);return null}
   if(/^ROWAN/.test(T)){if(['RA','RR','RS'].includes(zz))return D(sew?10000:20000,70)}
   if(r.county==='Lincoln'&&/COUNTY/.test(T)){if(zz==='R-R')return D(43560,100);if(['R-T','R-S','R-SF','R-14','R-20'].includes(zz))return D(32670,100);if(zz==='R-CR')return D(sew?21780:32670,100)}
-  if(/CLEVELAND COUNTY/.test(T)){if(zz==='R'||zz==='RR')return D(sew?15000:21780,100)}
+  // Dec 8, 2026: Cleveland County Sec. 12-171: R/RR/RM 21,780 (15,000 with public water + sewer), 80 ft at building line; RA 3 ac & 125 ft; RU 1 ac & 80 ft.
+  if(/CLEVELAND COUNTY/.test(T)){if(['R','RR','RM'].includes(zz))return D(sew?15000:21780,80);if(zz==='RA')return D(130680,125);if(zz==='RU')return D(43560,80)}
+  // Dec 8, 2026: more towns (single-family lot minimums from each town's ordinance; width = lot width or frontage the ordinance sets).
+  // Bessemer City Table 3-1 | Mint Hill Table 6.1-2 (R: 20,000/60 ft frontage with sewer, 30,000/70 without) | Huntersville 3.2 (absolute mins)
+  // Mooresville UDO 2024 Tables 3-3..3-8 (width at right-of-way) | Concord CDO Table 7.6.2-A | Salisbury LDO 5.16 (GR house lot 55 ft; size by density; 20,000/100 ft without sewer)
+  // Midland MDO 8.4 | Granite Quarry & Spencer 8.4-2 | Stallings district pages
+  if(/BESSEMER/.test(T)){const U={R:[87120,80],NR:[12000,60],UR:[6000,50]};if(U[zz])return D(...U[zz])}
+  if(/MINT HILL/.test(T)){if(zz==='R')return D(sew?20000:30000,sew?60:70)}
+  if(/HUNTERSVILL/.test(T)){const U={R:[8000,60],TR:[6000,50],GR:[20000,90]};if(U[zz])return D(...U[zz])}
+  if(/MOORESVILLE/.test(T)){const U={RC:[43560,75],RLS:[21780,50],RLI:[10000,40],RG:[7000,25],TN:[5000,25]};if(U[zz])return D(...U[zz])}
+  if(/^CONCORD/.test(T)){const U={RE:[43560,150],RL:[20000,100],'RM-1':[15000,75],'RM-2':[10000,75],RV:[7500,50],RC:[5000,50],'R-CO':[3000,35]};if(U[zz])return D(...U[zz])}
+  if(/SALISBURY/.test(T)){const U={GR3:[14520,55],GR6:[7260,55],RR:[217800,100]};if(U[zz]){const[a,w]=U[zz];return r.sewer==='likely septic'?D(Math.max(a,20000),Math.max(w,100)):D(a,w)}}
+  if(/^MIDLAND/.test(T)){const U={AG:[217800,85],SFR:[11600,72],'R/OMT':[11600,72]};if(U[zz])return D(...U[zz])}
+  if(/^GQ|GRANITE|^SPENCER/.test(T)){const U={'SFR-1':[34900,133],'SFR-2':[17450,72],'SFR-3':[11600,60]};if(/^GQ|GRANITE/.test(T))U.RMST=[5000,42];if(U[zz])return D(...U[zz])}
+  if(/STALLINGS/.test(T)){const U={'SFR-1':[20000,100],'SFR-2':[13000,90],'SFR-3':[10000,80]};if(U[zz])return D(...U[zz])}
   if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
   // towns that name zones by lot size (R-12 = 12,000 sq ft): estimate, width by size
   const m=zz.match(/^RS?-?(\d+)(SF|M)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
@@ -103,7 +117,8 @@ let SGX={lots:{}};async function loadSG(){const {data}=await sb.from('hub_target
 const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
 let NBX={lots:{}};async function loadNB(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_newbuild_v1').maybeSingle();NBX=data?.data||{lots:{}};if(!NBX.lots)NBX.lots={}}
 const nlots=r=>TR.lots[r.id]?.lots||lbr(r)||1;
-const nbs=r=>{const n=NBX.lots[r.id];if(!n)return 'New-build comp: none within 1 mi (2 yrs)<br>';const k=nlots(r),v=Math.round(n.price*(NBX.pct||.15)*k/500)*500;return `<span title="${esc(NBX.method||'')}">Suggested (no land comp): <b>${money(v)}</b> = ${money(n.price)} new build × ${Math.round((NBX.pct||.15)*100)}%${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(n.addr)} · sold ${esc(n.date)} · ${n.d} mi · built ${n.yb||''}${n.sf?' · '+n.sf+' sf':''} · lowest of ${n.n} within ${n.rad} mi, ${n.win} mo</span><br>`};
+const nbp=r=>(NBX.pcts&&NBX.pcts[r.county])||NBX.pct||.15; // Dec 8, 2026: % of the new build by county (median of 2025-26 MLS lot sales vs nearby new builds)
+const nbs=r=>{const n=NBX.lots[r.id];if(!n)return 'New-build comp: none within 1 mi (2 yrs)<br>';const k=nlots(r),v=Math.round(n.price*nbp(r)*k/500)*500;return `<span title="${esc(NBX.method||'')}">Suggested (no land comp): <b>${money(v)}</b> = ${money(n.price)} new build × ${Math.round(nbp(r)*100)}%${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(n.addr)} · sold ${esc(n.date)} · ${n.d} mi · built ${n.yb||''}${n.sf?' · '+n.sf+' sf':''} · lowest of ${n.n} within ${n.rad} mi, ${n.win} mo</span><br>`};
 let TR={lots:{}};async function loadTR(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_train_v1').maybeSingle();TR=data?.data||{lots:{}};if(!TR.lots)TR.lots={}}
 async function saveTR(id,patch){await loadTR();TR.lots[id]={...(TR.lots[id]||{}),...patch,at:new Date().toISOString()};const {error}=await sb.from('hub_targets').upsert({key:'land_train_v1',data:TR,updated_at:new Date().toISOString()});return error}
 let ALL=[],L=[],PG=0;const PS=200;let map,layer;
@@ -168,7 +183,7 @@ async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if
   const rg=RINGS[id];if(rg){map.fitBounds(window.L.latLngBounds(rg[0].map(p=>[p[1],p[0]])),{maxZoom:19,padding:[60,60]})}else map.setView([r.lat,r.lng],18);
   setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
 const onCard=async e=>{const sv=e.target.closest('.tsave'),ot=e.target.closest('.tout');const us=e.target.closest('.tuse');if(!sv&&!ot&&!us)return;const box=e.target.closest('.trn');const id=+box.dataset.id;const msg=box.querySelector('.tmsg');
-  if(us){const r=ALL.find(x=>x.id===id),n=NBX.lots[id];const k=+box.querySelector('.tl').value||nlots(r);const g=SGX.lots[id];if(g){box.querySelector('.tc').value=g.pl;box.querySelector('.tl').value=k;box.querySelector('.tr').value=g.addr+' (sold '+g.date+')';box.querySelector('.tn').value=(g.same?'Same street':'Closest sales')+': '+money(g.pl)+' a lot'+(g.np>1?' ('+money(g.price)+' for '+g.np+')':'')+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}box.querySelector('.tc').value=Math.round(n.price*(NBX.pct||.15)/500)*500;box.querySelector('.tl').value=k;box.querySelector('.tr').value=n.addr+' (new build, sold '+n.date+')';box.querySelector('.tn').value='No land comp: lowest new build nearby '+money(n.price)+' x '+Math.round((NBX.pct||.15)*100)+'%'+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}
+  if(us){const r=ALL.find(x=>x.id===id),n=NBX.lots[id];const k=+box.querySelector('.tl').value||nlots(r);const g=SGX.lots[id];if(g){box.querySelector('.tc').value=g.pl;box.querySelector('.tl').value=k;box.querySelector('.tr').value=g.addr+' (sold '+g.date+')';box.querySelector('.tn').value=(g.same?'Same street':'Closest sales')+': '+money(g.pl)+' a lot'+(g.np>1?' ('+money(g.price)+' for '+g.np+')':'')+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}box.querySelector('.tc').value=Math.round(n.price*nbp(r)/500)*500;box.querySelector('.tl').value=k;box.querySelector('.tr').value=n.addr+' (new build, sold '+n.date+')';box.querySelector('.tn').value='No land comp: lowest new build nearby '+money(n.price)+' x '+Math.round(nbp(r)*100)+'%'+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}
   if(sv){const c=+box.querySelector('.tc').value||null;const tl=+box.querySelector('.tl').value||null;const err=await saveTR(id,{comp:c,ref:box.querySelector('.tr').value.trim(),note:box.querySelector('.tn').value.trim(),...(tl?{lots:tl}:{})});msg.textContent=err?'Not saved: '+err.message:'Saved';return}
   const why=(box.querySelector('.tx').value.trim())||box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
   const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out. Close this card when you are done; the map stays put.';draw()};
