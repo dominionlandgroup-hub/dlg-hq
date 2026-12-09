@@ -54,7 +54,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="csv">Export CSV</button>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
- <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.<br><b>Gaston:</b> county R-1 / R-2 / R-3 12,000 sq ft with public sewer (30,000 on septic) &amp; 80 ft · RS-20 20,000 &amp; 70 ft · RS-12 12,000 &amp; 65 ft · RS-8 8,000 &amp; 60 ft (Gaston County UDO Table 7.1-2; Gastonia RS uses the same sizes). Town zones named for their size (R-12 = 12,000 sq ft) are estimates. Lowell SFR, Belmont R-R, Bessemer City R and Ranlo not loaded.</p></div>
+ <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.<br><b>Gaston:</b> county R-1 / R-2 / R-3 12,000 sq ft with public sewer (30,000 on septic) &amp; 80 ft · RS-20 20,000 &amp; 70 ft · RS-12 12,000 &amp; 65 ft · RS-8 8,000 &amp; 60 ft (Gaston County UDO Table 7.1-2; Gastonia RS uses the same sizes). Town zones named for their size (R-12 = 12,000 sq ft) are estimates. Lowell SFR, Belmont R-R, Bessemer City R and Ranlo not loaded.<br><b>Other counties:</b> Union County RA-40/R-40 40,000 sq ft &amp; 120 ft, RA-20/R-20 20,000 &amp; 100, R-15 15,000 &amp; 80, R-10 10,000 &amp; 70 · Indian Trail SF-1 20,000 &amp; 100, SF-2 15,000 &amp; 80, SF-3 12,000 &amp; 80 · Monroe RLD 20,000 &amp; 100, RMD 12,000 &amp; 75 · Iredell County RA/RR 20,000 &amp; 100, RU-R 30,000, R-20 20,000 (15,000 with water) &amp; 90 · Cabarrus County AO 3 ac, CR/LDR 2 ac, 150 ft · Kannapolis R1 1 ac &amp; 150, R2 ½ ac &amp; 100, R4 75 ft, R6/R8 60 ft · Rowan County RA/RR/RS 20,000 on septic, 10,000 with water and sewer, 70 ft · Lincoln County R-R 1 ac, R-T/R-S/R-SF 0.75 ac, 100 ft · Cleveland County R/RR ½ ac (15,000 with water and sewer), 100 ft · Kings Mountain SR 15,000 &amp; 85. Towns that name zones by size (Statesville, Lincolnton, Shelby, Boiling Springs R-20 = 20,000 sq ft) are estimates. Concord, Salisbury, Mooresville, Midland, Stallings, Harrisburg not loaded.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
  <div class="tw"><table><thead><tr><th>Result</th><th>Lot</th><th>Acres</th><th>Owner</th><th>Owned</th><th>Zoning</th><th>Frontage</th><th>Likely lots</th><th>Sewer</th><th>Flood</th><th>MLS</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -78,12 +78,24 @@ const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 // (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
 // Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
 const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test(r.zoning||''))return ZDIM[z]?{a:ZDIM[z][0],w:ZDIM[z][1]}:null;
-  if(r.county!=='Gaston')return null;const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'';
-  const cty=town==='Gaston County',sew=r.sewer==='likely sewer';
-  if(cty&&/^R-[123]$/.test(zz))return {a:sew?12000:30000,w:80};
-  if(cty&&zz==='RLD')return {a:87120,w:100};
-  const RS={'RS-20':[20000,70],'RS-12':[12000,65],'RS-8':[8000,60]};if(RS[zz]&&(cty||town==='Gastonia'))return {a:RS[zz][0],w:RS[zz][1]};
-  const m=zz.match(/^RS?-(\d+)(SF)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
+  const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,'').replace(/-?CD$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'',sew=r.sewer==='likely sewer',T=town.toUpperCase();
+  const D=(a,w)=>({a,w});
+  // Dec 8, 2026: county and big-town lot sizes (single-family, conventional lots). Sources in the key above the table.
+  if(r.county==='Gaston'){const cty=town==='Gaston County';
+    if(cty&&/^R-[123]$/.test(zz))return D(sew?12000:30000,80);if(cty&&zz==='RLD')return D(87120,100);
+    const RS={'RS-20':[20000,70],'RS-12':[12000,65],'RS-8':[8000,60]};if(RS[zz]&&(cty||town==='Gastonia'))return D(...RS[zz])}
+  if(/UNION COUNTY|FAIRVIEW|WEDDINGTON/.test(T)){const U={'RA-40':[40000,120],'R-40':[40000,120],'RA-20':[20000,100],'R-20':[20000,100],'R-15':[15000,80],'R-10':[10000,70],'R-6':[6000,50]};if(U[zz])return D(...U[zz])}
+  if(/INDIAN TRAIL/.test(T)){const U={'SF-1':[20000,100],'SF-2':[15000,80],'SF-3':[12000,80]};if(U[zz])return D(...U[zz])}
+  if(/^MONROE/.test(T)){const U={RLD:[20000,100],RMD:[12000,75]};if(U[zz])return D(...U[zz])}
+  if(/IREDELL COUNTY/.test(T)){if(zz==='RA'||zz==='RR'||zz==='R-A'||zz==='R-R')return D(20000,100);if(zz==='RU-R')return D(30000,100);if(zz==='R-20')return D(sew?15000:20000,90)}
+  if(/CABARRUS COUNTY/.test(T)){const U={AO:[130680,150],CR:[87120,150],LDR:[87120,150]};if(U[zz])return D(...U[zz])}
+  if(/KANNAPOLIS|^KANN/.test(T)){const U={AG:[43560,200],R1:[43560,150],R2:[21780,100],R4:[10890,75],R6:[7260,60],R8:[5445,60]};if(U[zz])return D(...U[zz]);return null}
+  if(/^ROWAN/.test(T)){if(['RA','RR','RS'].includes(zz))return D(sew?10000:20000,70)}
+  if(r.county==='Lincoln'&&/COUNTY/.test(T)){if(zz==='R-R')return D(43560,100);if(['R-T','R-S','R-SF','R-14','R-20'].includes(zz))return D(32670,100);if(zz==='R-CR')return D(sew?21780:32670,100)}
+  if(/CLEVELAND COUNTY/.test(T)){if(zz==='R'||zz==='RR')return D(sew?15000:21780,100)}
+  if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
+  // towns that name zones by lot size (R-12 = 12,000 sq ft): estimate, width by size
+  const m=zz.match(/^RS?-?(\d+)(SF|M)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
   return null};
 const lbr=r=>{const d=zdim(r);if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d.w),Math.floor(r.sqft/d.a)))};
 // Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
