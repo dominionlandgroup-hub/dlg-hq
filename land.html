@@ -77,7 +77,7 @@ const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 // Dec 8, 2026: Gaston. Gaston County UDO Tables 7.1-2(A)/(B), single-family: R-1/R-2/R-3 = 12,000 sq ft with public water + sewer
 // (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
 // Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
-const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test(r.zoning||''))return ZDIM[z]?{a:ZDIM[z][0],w:ZDIM[z][1]}:null;
+const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.test(r.zoning||'')))return {a:ZDIM[z][0],w:ZDIM[z][1]};
   const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,'').replace(/-?CD$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'',sew=r.sewer==='likely sewer',T=town.toUpperCase();
   const D=(a,w)=>({a,w});
   // Dec 8, 2026: county and big-town lot sizes (single-family, conventional lots). Sources in the key above the table.
@@ -92,7 +92,21 @@ const zdim=r=>{const z=zbase(r);if(r.county==='Mecklenburg'||ZDIM[z]&&!/\(/.test
   if(/KANNAPOLIS|^KANN/.test(T)){const U={AG:[43560,200],R1:[43560,150],R2:[21780,100],R4:[10890,75],R6:[7260,60],R8:[5445,60]};if(U[zz])return D(...U[zz]);return null}
   if(/^ROWAN/.test(T)){if(['RA','RR','RS'].includes(zz))return D(sew?10000:20000,70)}
   if(r.county==='Lincoln'&&/COUNTY/.test(T)){if(zz==='R-R')return D(43560,100);if(['R-T','R-S','R-SF','R-14','R-20'].includes(zz))return D(32670,100);if(zz==='R-CR')return D(sew?21780:32670,100)}
-  if(/CLEVELAND COUNTY/.test(T)){if(zz==='R'||zz==='RR')return D(sew?15000:21780,100)}
+  // Dec 8, 2026: Cleveland County Sec. 12-171: R/RR/RM 21,780 (15,000 with public water + sewer), 80 ft at building line; RA 3 ac & 125 ft; RU 1 ac & 80 ft.
+  if(/CLEVELAND COUNTY/.test(T)){if(['R','RR','RM'].includes(zz))return D(sew?15000:21780,80);if(zz==='RA')return D(130680,125);if(zz==='RU')return D(43560,80)}
+  // Dec 8, 2026: more towns (single-family lot minimums from each town's ordinance; width = lot width or frontage the ordinance sets).
+  // Bessemer City Table 3-1 | Mint Hill Table 6.1-2 (R: 20,000/60 ft frontage with sewer, 30,000/70 without) | Huntersville 3.2 (absolute mins)
+  // Mooresville UDO 2024 Tables 3-3..3-8 (width at right-of-way) | Concord CDO Table 7.6.2-A | Salisbury LDO 5.16 (GR house lot 55 ft; size by density; 20,000/100 ft without sewer)
+  // Midland MDO 8.4 | Granite Quarry & Spencer 8.4-2 | Stallings district pages
+  if(/BESSEMER/.test(T)){const U={R:[87120,80],NR:[12000,60],UR:[6000,50]};if(U[zz])return D(...U[zz])}
+  if(/MINT HILL/.test(T)){if(zz==='R')return D(sew?20000:30000,sew?60:70)}
+  if(/HUNTERSVILL/.test(T)){const U={R:[8000,60],TR:[6000,50],GR:[20000,90]};if(U[zz])return D(...U[zz])}
+  if(/MOORESVILLE/.test(T)){const U={RC:[43560,75],RLS:[21780,50],RLI:[10000,40],RG:[7000,25],TN:[5000,25]};if(U[zz])return D(...U[zz])}
+  if(/^CONCORD/.test(T)){const U={RE:[43560,150],RL:[20000,100],'RM-1':[15000,75],'RM-2':[10000,75],RV:[7500,50],RC:[5000,50],'R-CO':[3000,35]};if(U[zz])return D(...U[zz])}
+  if(/SALISBURY/.test(T)){const U={GR3:[14520,55],GR6:[7260,55],RR:[217800,100]};if(U[zz]){const[a,w]=U[zz];return r.sewer==='likely septic'?D(Math.max(a,20000),Math.max(w,100)):D(a,w)}}
+  if(/^MIDLAND/.test(T)){const U={AG:[217800,85],SFR:[11600,72],'R/OMT':[11600,72]};if(U[zz])return D(...U[zz])}
+  if(/^GQ|GRANITE|^SPENCER/.test(T)){const U={'SFR-1':[34900,133],'SFR-2':[17450,72],'SFR-3':[11600,60]};if(/^GQ|GRANITE/.test(T))U.RMST=[5000,42];if(U[zz])return D(...U[zz])}
+  if(/STALLINGS/.test(T)){const U={'SFR-1':[20000,100],'SFR-2':[13000,90],'SFR-3':[10000,80]};if(U[zz])return D(...U[zz])}
   if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
   // towns that name zones by lot size (R-12 = 12,000 sq ft): estimate, width by size
   const m=zz.match(/^RS?-?(\d+)(SF|M)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
