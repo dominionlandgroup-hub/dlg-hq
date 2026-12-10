@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-10';
+  const RULES_VERSION = '2026-12-10b';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -40,7 +40,10 @@
       // Rule 1: Canopy MLS only. Land pool (closed 2025+ or under contract; packages of 3+ parcels left out).
       S.step = 'pools';
       const LAND = [], seen = new Set();
-      for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { LAND.push({ mls: String(mls), co, lat, lng, pl: price, ac: +ac || null, np: 1, date, addr, uc: false }); seen.add(String(mls)); } }
+      // Dec 10 fix: some MLS sales list 2+ lots in the address ("2442 & 2444 Arty Ave", "Lot 8, 9 Brown Lane"). Split the price
+      // and acres by the number of lots, same as multi-parcel sales below; 3+ lots is a package and is left out.
+      const lotsIn = a => { const m = String(a || '').match(/^\s*(?:lots?\s*)?#?\d+[A-Z]?(?:\s*(?:,|&|and)\s*#?\d+[A-Z]?)+(?=\s)/i); return m ? (m[0].match(/\d+/g) || []).length : 1; };
+      for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { const np = lotsIn(addr); seen.add(String(mls)); if (np >= 3) continue; LAND.push({ mls: String(mls), co, lat, lng, pl: Math.round(price / np), ac: +ac ? +ac / np : null, np, date, addr, uc: false }); } }
       { const C = L25.cols, ix = n => C.indexOf(n); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = 1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length; if (np >= 3) continue; const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
       const NBP = [];
       for (const [co, rows] of Object.entries(NB5.counties || {})) for (const r of rows) { const g = G['N' + r[0]]; const price = num(r[1]), date = iso(r[2]); if (g && price && date) NBP.push({ co, lat: g[0], lng: g[1], price, date, addr: r[6] + ', ' + r[7], mls: r[0] }); }
