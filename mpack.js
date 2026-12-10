@@ -126,7 +126,6 @@ ${(x.streets || []).length > 1 ? `<p>📍 Google Street View:<br>${x.streets.map
       <label class="f">Quick highlights (one per line, start each with an emoji)</label><textarea id="mp_hl" style="min-height:120px" oninput="MP.preview()">${E(hl)}</textarea>
       <label class="f">Land id tour link</label><input id="mp_tour" value="${E(mp.tour || f.tours?.[0] || '')}" placeholder="https://id.land/tour/..." oninput="MP.preview()">
       ${(f.tours || []).length > 1 ? `<div class="small muted">Other tours in the notes: ${f.tours.slice(1).map(t => `<a href="${E(t)}" target="_blank" rel="noopener">${E(t.slice(-8))}</a>`).join(' · ')}</div>` : ''}
-      <label class="f">Street View</label><div class="small">${street ? `<a href="${E(street)}" target="_blank" rel="noopener">📍 Open Street View</a> (goes in the email as a link)` : 'No location on file'} · <a href="#" onclick="MP.sv(${dealId});return false">📷 Add Street View photos to the pictures</a> <span id="mp_sv" class="muted"></span></div>
       <label class="f">Pictures in the email</label>${imgs.length ? imgs.map(x => `<label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" style="width:auto" class="mp_img" value="${x.id}" ${pick.includes(x.id) ? 'checked' : ''} onchange="MP.preview()">${signed[x.id] ? `<img src="${E(signed[x.id])}" style="width:80px;height:56px;object-fit:cover;border-radius:4px">` : ''} ${E(x.name)}</label>`).join('') : '<div class="small muted">No pictures on this deal yet. Run DD / Comps saves the Land id pictures here.</div>'}
       <div id="mp_bcc" class="small" style="margin-top:12px"></div>
       <div class="row" style="margin-top:12px;gap:8px"><button class="btn" id="mp_save" onclick="MP.save(${dealId})">Save package &amp; ask Claude for the drafts</button><button class="btn ghost" onclick="MP.copy()">Copy email</button></div>
@@ -140,7 +139,7 @@ ${(x.streets || []).length > 1 ? `<p>📍 Google Street View:<br>${x.streets.map
     const pics = [...document.querySelectorAll('.mp_img:checked')].map(c => { const x = M.imgs.find(i => String(i.id) === c.value); return { id: x.id, name: x.name, url: M.signed[x.id] || '' }; });
     const price = $('mp_price').value === '' ? null : +$('mp_price').value;
     const isHouse = M.f.house && !M.xp.length;
-    return { price, address: $('mp_addr').value.trim(), city: $('mp_city').value.trim(), highlights: $('mp_hl').value, tour: $('mp_tour').value.trim(), street: M.street, streets: M.streets, pics,
+    return { price, address: $('mp_addr').value.trim(), city: $('mp_city').value.trim(), highlights: $('mp_hl').value, tour: $('mp_tour').value.trim(), street: '', streets: [], pics,
       multi: M.xp.length > 0, kindWord: isHouse ? 'teardown lot' : 'infill lot', countyLine: [p.county ? p.county + ' County' : '', p.apn ? 'Parcel ' + p.apn : '', ...M.xp.map(x => 'Parcel ' + x.apn)].filter(Boolean).join(' · ') };
   }
   function preview() {
