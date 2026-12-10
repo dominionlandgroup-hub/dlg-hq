@@ -447,6 +447,9 @@ async function loadBQueue(){try{BQ=await rpc('caller_builder_queue',{tok:TOK})||
   $('queue').innerHTML=BQ.map(x=>`<button type="button" class="q${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}${x.due?'<span class="due">FOLLOW-UP DUE</span>':''}</div>
     <div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes this year`:''}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(BLBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No builders to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openBuilder(+b.dataset.id));
+  // Dec 10, 2026 (Damien): builders you called in the last 7 days, so you can go back and add notes
+  try{const R=await rpc('caller_builder_recent',{tok:TOK})||[];if(R.length){$('queue').insertAdjacentHTML('beforeend',`<h3>Called this week - add notes (${R.length})</h3>`+R.map(x=>`<button type="button" class="q rb" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')}${x.county?' County · ':''}${esc(BLBL[x.last_outcome]||x.last_outcome||'')}</div></button>`).join(''));
+    $('queue').querySelectorAll('.rb').forEach(b=>b.onclick=()=>openBNote(+b.dataset.id))}}catch(e){}
   let LK=[];try{LK=await rpc('caller_builder_lookups',{tok:TOK})||[]}catch(e){}LK=LK.filter(x=>!SC_LK.test(String(x.county||'')));window.BLK=LK;
   if(LK.length){$('queue').insertAdjacentHTML('afterbegin',`<button type="button" class="btn ghost wide" id="lkJump" style="margin:8px 0 4px">🔎 Needs lookup: ${LK.length} builders with no number (Secretary of State)</button>`);$('lkJump').onclick=()=>{const h=$('lkHead');if(h)h.scrollIntoView({behavior:'smooth',block:'start'})};
     $('queue').insertAdjacentHTML('beforeend',`<h3 id="lkHead">Needs lookup (${LK.length})</h3><p class="small muted" style="padding:0 14px 6px;margin:0">No number yet (North Carolina companies). Do these when your call list is done or builders aren't picking up: NC Secretary of State, then the latest annual report.</p>`+LK.map(x=>`<button type="button" class="q lk${BCUR&&BCUR.id===x.id?' on':''}" data-id="${x.id}"><div class="o">${esc(x.name)}</div><div class="s">${esc(x.county||'')} County${x.homes?` · ${x.homes} new homes`:''}</div></button>`).join(''));
@@ -457,6 +460,14 @@ function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');
   return P.map(p=>({...p,ctx:p.ctx.replace(/^MAIN\?\s*/,'')}))}
 function bLine(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi${first?' '+first:''}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. Are you buying lots right now?`}
 function bText(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi ${first||'there'}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. If you're buying lots, can you fill out our 2-minute buy box so we can send you deals that fit? ${B.code?BB_URL+B.code:'dominionlandgroup.land/buybox'} Reply STOP to unsubscribe`}
+async function openBNote(id){$('main').innerHTML='<div class="empty">Loading…</div>';let B;
+  try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty"><p>${esc(e.message)}</p></div>`;return}
+  $('main').innerHTML=`<div class="card"><h2 style="margin-top:0">${esc(B.name)}</h2><p class="small muted">Add notes from your call: who you talked to, cities, price, lot size, septic/well, vacant lots or teardowns, email.</p>
+    <textarea id="rbNote" rows="6" style="width:100%" placeholder="Talked to Gene. Wants lots around $15K in Benson..."></textarea>
+    <div style="margin-top:8px"><button type="button" class="btn" id="rbSave">Save note</button> <span id="rbErr" class="small" style="color:#b00"></span></div>
+    <h3>Notes so far</h3><pre class="small" style="white-space:pre-wrap">${esc((String(B.notes||'').includes('---------- CALLER NOTES ----------')?String(B.notes).split('---------- CALLER NOTES ----------').pop().trim():'')||'None yet')}</pre></div>`;
+  $('rbSave').onclick=async()=>{$('rbErr').textContent='';const n=$('rbNote').value.trim();
+    try{await rpc('caller_builder_add_note',{tok:TOK,bid:id,p_note:n});toast('Note saved');openBNote(id)}catch(e){$('rbErr').textContent=e.message}}}
 async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let B;try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadBQueue();return}
   BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
