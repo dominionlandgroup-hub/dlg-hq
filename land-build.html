@@ -276,7 +276,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  info.push('Sewer: '+sewer+(sv?' ('+sv.s+' sewer / '+sv.t+' septic MLS land listings within ¼ mi)':''));
  if(!r.slope_buckets){const s=await slope(g);if(s){u.slope_buckets=s.buckets;u.slope_avg=s.avg;u.slope_max=s.max;r.slope_buckets=s.buckets}}
  if((r.sqft||0)<MIN_SQFT){const d=u.zoning?zdim({...r,zoning:u.zoning,sewer}):null;
-  if(!d||d.est)return {skip:['Under 10,000 sq ft and its zoning minimum isn\'t confirmed'+(u.zoning?' ('+u.zoning+')':'')],u};
+  if(!d)return {skip:['Under 10,000 sq ft and its zoning minimum isn\'t confirmed'+(u.zoning?' ('+u.zoning+')':'')],u};
   if((r.sqft||0)<d.a||(u.frontage_ft||0)<d.w)return {skip:['Under its zoning minimum ('+u.zoning+': '+d.a.toLocaleString()+' sq ft and '+d.w+' ft; lot is '+(r.sqft||0).toLocaleString()+' sq ft, '+(u.frontage_ft||0)+' ft)'],u};
   info.push('Meets '+u.zoning+' minimum ('+d.a.toLocaleString()+' sq ft, '+d.w+' ft)')}
  if(r.slope_buckets&&r.slope_buckets.extreme>=STEEP_PCT)return {skip:['Too steep: '+r.slope_buckets.extreme+'% of the lot is over 15% grade'],u};

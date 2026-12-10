@@ -1,11 +1,11 @@
 // Zoning minimum lot size and frontage per zone, shared by land.html (lots by right) and land-build.html.
 // Dec 9, 2026 (Damien): lots are judged by their own city/town zoning minimum, not a blanket floor.
-// zdim(r) returns {a: min sq ft, w: min frontage ft, est?: true when the size is read from the zone name}, or null when that zone isn't loaded.
+// zdim(r) returns {a: min sq ft, w: min frontage ft} from the zone's own ordinance, or null when that zone isn't loaded. No sizes are guessed from zone names (Damien, Dec 9).
 const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
 const zbase=r=>(r.zoning||'').split(/[ (]/)[0];
 // Dec 8, 2026: Gaston. Gaston County UDO Tables 7.1-2(A)/(B), single-family: R-1/R-2/R-3 = 12,000 sq ft with public water + sewer
 // (20,000 with one, 30,000 with neither) and 80 ft wide; RS-20 20,000 & 70 ft; RS-12 12,000 & 65 ft; RS-8 8,000 & 60 ft; RLD 2 ac & 100 ft.
-// Gastonia RS zones use the same sizes. Town zones named for their lot size (R-12 = 12,000 sq ft) are estimates: width 60/70/80/100 ft by size.
+// Gastonia RS zones use the same sizes.
 const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.test(r.zoning||'')))return {a:ZDIM[z][0],w:ZDIM[z][1]};
   const zz=z.replace(/^(CZ|CD)\//,'').replace(/CZ$/,'').replace(/-?CD$/,''),town=((r.zoning||'').match(/\(([^)]+)\)/)||[])[1]||'',sew=r.sewer==='likely sewer',T=town.toUpperCase();
   const D=(a,w)=>({a,w});
@@ -43,6 +43,4 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(/CORNELIUS/.test(T)){const U={RP:[130680,50],GR:[21780,50],NR:[14520,50]};if(U[zz])return D(...U[zz])}
   if(/STALLINGS/.test(T)){const U={'SFR-1':[20000,100],'SFR-2':[13000,90],'SFR-3':[10000,80]};if(U[zz])return D(...U[zz])}
   if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
-  // towns that name zones by lot size (R-12 = 12,000 sq ft): estimate, width by size
-  const m=zz.match(/^RS?-?(\d+)(SF|M)?$/);if(m&&+m[1]>=5){const a=+m[1]*1000;return {a,w:a<=8000?60:a<=12000?70:a<=20000?80:100,est:true}}
   return null};
