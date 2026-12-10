@@ -93,10 +93,12 @@ let ALL=[],L=[],PG=0;const PS=200;let map,layer;
 async function load(){
   const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
   const {data:cs}=await sb.from('land_parcels').select('county,state').limit(1);
-  const counties=['Mecklenburg','Union','Gaston','Iredell','Cabarrus','Rowan','Lincoln','Cleveland'];$('fCounty').innerHTML=counties.map(c=>`<option>${c}</option>`).join('');
+  const counties=['Mecklenburg','Union','Gaston','Iredell','Cabarrus','Rowan','Lincoln','Cleveland'];$('fCounty').innerHTML=counties.map(c=>`<option>${c}</option>`).join('')+'<option value="ALL">All counties</option>';window._LCOUNTIES=counties;
   await loadCounty();}
-async function loadCounty(){const c=$('fCounty').value;$('sub').textContent='Loading '+c+'…';ALL=[];let last=0;
-  for(;;){const {data,error}=await sb.from('land_parcels').select(COLS).eq('county',c).gt('id',last).order('id').limit(1000);if(error){$('sub').innerHTML='<span class="err">'+esc(error.message)+'</span>';return}if(!data.length)break;last=data.at(-1).id;ALL.push(...data);$('sub').textContent='Loading '+c+'… '+ALL.length.toLocaleString()}
+async function loadCounty(){const c0=$('fCounty').value;ALL=[];
+  for(const c of (c0==='ALL'?window._LCOUNTIES:[c0])){let last=0;$('sub').textContent='Loading '+c+'…';
+  for(;;){const {data,error}=await sb.from('land_parcels').select(COLS).eq('county',c).gt('id',last).order('id').limit(1000);if(error){$('sub').innerHTML='<span class="err">'+esc(error.message)+'</span>';return}if(!data.length)break;last=data.at(-1).id;ALL.push(...data);$('sub').textContent='Loading '+c+'… '+ALL.length.toLocaleString()}}
+  const c=c0==='ALL'?'All':c0;
   OWNN={};ALL.forEach(r=>{if(r.verdict==='mail'){const k=okey(r);OWNN[k]=(OWNN[k]||0)+1}});
   {const zs=c==='Mecklenburg'?['N1-A','N1-B','N1-C','N1-D','N1-E','N1-F','N2-A','N2-B','N2-C']:[...new Set(ALL.filter(r=>r.verdict==='mail'&&r.zoning).map(zbase))].sort();$('fZ').innerHTML='<option value="">Any</option>'+zs.map(z=>`<option>${esc(z)}</option>`).join('')}
   await buildCities();
@@ -173,7 +175,7 @@ function L_init(){const m=window.L.map('map',{maxZoom:20});
 function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName','MailAddress','MailCity','MailState','MailZip','PropertyAddress','PropertyCity','County','Acres','YearsOwned','Zoning','Sewer','FloodPct','FrontageFt','LotsByRight','LotsOwned','Why'];
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[apn(r)],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(apn(r));x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
   const rows=src.map(r=>[r.verdict,r._n?r.parno:apn(r),r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
-  const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
+  const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value==='ALL'?'All counties':$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
 
 // ---------- Cities (Dec 9, 2026, Damien: mail only the towns his buyers buy in, e.g. Shelby in Cleveland, Statesville in Iredell) ----------
 // site_city is the town on the tax record; where the county gives none, the post-office city from the lot's ZIP code.
@@ -200,7 +202,7 @@ $('fCityAll').onclick=e=>{e.preventDefault();document.querySelectorAll('#fCity i
 const PIECE=0.55;
 function lotValue(r){const t=TR.lots[r.id];if(t&&+t.comp)return +t.comp;const k=nlots(r);const g=SGX.lots[r.id];if(g)return Math.round(g.pl*k/500)*500;const n=NBX.lots[r.id];if(n)return Math.round(n.price*nbp(r)*k/500)*500;return null}
 function pushOpen(){const box=$('pushBox');const sel=L.filter(r=>r.verdict==='mail');const val=sel.filter(r=>lotValue(r));const own=new Set(val.map(okey)).size;
-  const c=$('fCounty').value,cy=selCities();const d=new Date();d.setDate(d.getDate()+7);const base=`Land Data - ${c}${cy.length?' - '+cy.map(tc).join(', '):''} - ${new Date().toLocaleDateString()}`;
+  const c=$('fCounty').value==='ALL'?'All counties':$('fCounty').value,cy=selCities();const d=new Date();d.setDate(d.getDate()+7);const base=`Land Data - ${c}${cy.length?' - '+cy.map(tc).join(', '):''} - ${new Date().toLocaleDateString()}`;
   box.hidden=false;box.innerHTML=`<b>Push to campaign</b> <span class="small muted">· this view has ${own.toLocaleString()} owners (letters) on ${val.length.toLocaleString()} Mail lots with a value${sel.length>val.length?` · ${(sel.length-val.length).toLocaleString()} lots with no value are left out`:''}</span>
    <div class="row" style="margin-top:8px"><label>Campaign name<input id="pcName" style="width:320px" value="${esc(base)}"></label>
    <label>Offer<select id="pcOff"><option value="split">Split test: two campaigns, 65% and 75%</option><option value="65">One campaign at 65%</option><option value="70">One campaign at 70%</option><option value="75">One campaign at 75%</option></select></label>
@@ -226,7 +228,7 @@ const normA=a=>String(a||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
 async function blindApns(days,md){const out=new Set();if(!days)return out;const since=new Date(new Date(md)-days*864e5).toISOString().slice(0,10);const {data:cs}=await sb.from('campaigns').select('id,name,template,drop_date').gte('drop_date',since).lte('drop_date',md);const ids=(cs||[]).filter(c=>/blind offer/i.test((c.template||'')+' '+c.name)).map(c=>c.id);for(const id of ids)for(let f=0;;f+=1000){const {data}=await sb.from('campaign_records').select('id,properties(apn)').eq('campaign_id',id).order('id').range(f,f+999);(data||[]).forEach(r=>r.properties?.apn&&out.add(normA(r.properties.apn)));if(!data||data.length<1000)break}return out}
 const whyKey=h=>/days/.test(h.reason)?'mailed recently':/Due Diligence/i.test(h.reason)?'Due Diligence / do-not-mail':h.reason;
 async function pushGo(){const msg=t=>$('pcMsg').innerHTML=t,btn=$('pcGo');const name=$('pcName').value.trim();if(!name)return msg('<span class="err">Name the campaign.</span>');
-  const off=$('pcOff').value,N=Math.max(1,+$('pcN').value||0),md=$('pcDate').value||new Date().toISOString().slice(0,10),days=+$('pcDays').value||0,tpl=$('pcTpl').value||null,county=$('fCounty').value;
+  const off=$('pcOff').value,N=Math.max(1,+$('pcN').value||0),md=$('pcDate').value||new Date().toISOString().slice(0,10),days=+$('pcDays').value||0,tpl=$('pcTpl').value||null,county=$('fCounty').value==='ALL'?null:$('fCounty').value;
   const plan=off==='split'?[{name:name+' - 65%',pct:0.65},{name:name+' - 75%',pct:0.75}]:[{name,pct:+off/100}];const need=N*plan.length;
   const blind=await blindApns(days,md);
   const sel=L.filter(r=>r.verdict==='mail'&&lotValue(r)&&r.mail_addr&&!blind.has(normA(apn(r))));if(!sel.length)return msg('<span class="err">No Mail lots with a value in this view.</span>');
