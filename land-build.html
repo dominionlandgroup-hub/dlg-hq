@@ -256,6 +256,7 @@ async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){con
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
  if(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
+ if(/SEPTIC\/WELL LOT/i.test(r.use_desc||''))skip.push('Community septic/well lot (county use code SEPTIC/WELL LOT)'); // Dec 9, 2026 (Damien)
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 2 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
  if(NATIONAL.test(o))skip.push('Owner is a national builder (buys lots, not a seller)');else if(!CHURCH.test(o)){const n=NEVER.find(([re])=>re.test(o));if(n)skip.push('Owner never sells: '+n[1])}
