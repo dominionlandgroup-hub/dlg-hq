@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DLG Pricing Rules</title>
+<style>
+:root{--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--brand:#0f5132;--bg:#f7f8fa}
+*{box-sizing:border-box}body{margin:0;font:15px/1.55 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+h1{margin:0 0 4px;font-size:26px}h2{margin:28px 0 8px;font-size:18px;color:var(--brand)}
+.sub{color:var(--muted);margin:0 0 18px}
+ol,ul{margin:0;padding-left:22px}li{margin:6px 0}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.date{color:var(--muted);font-size:13px;white-space:nowrap}
+.new{background:#fff7e6;border-left:4px solid #f0a500}
+</style></head>
+<body><main>
+<h1>DLG Pricing Rules</h1>
+<p class="sub">Every rule used to check lots and price blind offers. Rules only change through a pull request Damien approves. Version 2026-12-10. The pricing engine is <code>tools/pricing-engine.js</code>.</p>
+
+<h2>1. Which lots get a letter (lot checks, in DLG Land Build)</h2>
+<div class="card"><ul>
+<li>Residential vacant lot, 10 acres or less, no building on it.</li>
+<li>Lot size follows the lot's own city/town zoning ordinance. No blanket size floor. A lot under 10,000 sq ft passes only if its zoning minimum is loaded and met. Zone minimums are never guessed from the zone name. <span class="date">Dec 9, 2026</span></li>
+<li>At least 50 ft of frontage on a public road. Landlocked lots are out.</li>
+<li>Average grade of the whole lot 10% or less. <span class="date">Dec 9, 2026</span></li>
+<li>Power-line easement over 10% or more of the lot: out. <span class="date">Dec 9, 2026</span></li>
+<li>No flood zone, wetland, creek, pond or waterfront.</li>
+<li>Odd shapes (long strips) and lots in separate pieces are out.</li>
+<li>County "SEPTIC/WELL LOT" parcels (community septic field/well lots) are out. Septic or well alone is fine. <span class="date">Dec 9, 2026</span></li>
+<li>HOA and common-area owners are out.</li>
+<li>Owned 2 years or more. <span class="date">Dec 9, 2026</span></li>
+<li>Not listed, under contract or sold on MLS.</li>
+<li>Company owners (LLC, Inc, etc.) are skipped. People, churches, trusts and estates are kept. <span class="date">Dec 9, 2026</span></li>
+<li>Builders/developers who own 5 or more lots are skipped.</li>
+<li>Only a <b>blind offer</b> sent in the last 60 days holds a lot back. Neutral letters don't. <span class="date">Dec 9, 2026</span></li>
+<li>Do Not Mail, Due Diligence, suppression list, an open deal, or on the buyers list: skipped.</li>
+</ul></div>
+
+<h2>2. How a lot is priced (pricing engine)</h2>
+<div class="card"><ol>
+<li><b>Canopy MLS only.</b> No county or deed records for pricing. <span class="date">Dec 8, 2026</span></li>
+<li><b>Same town and same ZIP</b> as the lot. <span class="date">Dec 8, 2026</span></li>
+<li><b>Same size bracket</b> per buildable lot: under ½ acre, ½–1, 1–2, 2–5, 5–10. <span class="date">Dec 9, 2026</span></li>
+<li><b>Lot sales:</b> within ½ mile first, then 1 mile. Closed 2025–2026 or under contract. Closed beats under contract. Of the 2 closest, take the <b>lower</b>. Package sales of 3+ parcels are left out. <span class="date">Dec 9, 2026</span></li>
+<li><b>Outliers out:</b> a lot sale over 2× or under ½ the middle price of 3+ same-size sales within ½ mile; a lot sale over half the nearby new-build price; a new build under half the nearby new-build price. <span class="date">Dec 9, 2026</span></li>
+<li><b>No lot sale:</b> lowest of the 3 closest new builds within 1 mile (same town and ZIP) × county %: Cleveland 12%, Gaston 14%, Rowan 15%, Iredell 16.5%, Lincoln 17%, Cabarrus 22%, Union 24%, Mecklenburg 32% (median of MLS lot sales vs nearby new builds). <span class="date">Dec 8, 2026</span></li>
+<li class="new"><b>NEW: cap on new-build pricing.</b> If real lot sales of any size within 1 mile (closed, 2025–2026) are lower, the lower of the 2 closest is used instead. Can only lower a price. <span class="date">Dec 10, 2026</span></li>
+<li class="new"><b>NEW: soft-market adjustment.</b> For each county, the middle new-build price of the last 90 days is compared with 2025. If it's down, comps that sold before the last 90 days are lowered by that county's drop. Never raised. Recalculated from MLS data every time prices are run. <span class="date">Dec 10, 2026</span></li>
+<li><b>Lot value</b> = price per lot × lots by right (zoning + frontage), <b>capped at 4</b> (minor subdivision). Damien's own saved lot count and comps always win. <span class="date">Dec 9, 2026</span></li>
+<li><b>Over $500,000 a lot:</b> goes to review, not mailed.</li>
+<li><b>Outside client areas</b> (no buyer or closed deal in that city, and no buyer listing that county): needs 3+ sales within ½ mile (lot sales or new builds, 2025–2026, never 2024); value = the lowest. Lots with no comps are not mailed.</li>
+</ol></div>
+
+<h2>3. The offer</h2>
+<div class="card"><ul>
+<li>Split test: one campaign at 65% of the lot value, one at 75%. One offer per owner.</li>
+<li>The blind offer letter lets the seller write a counter offer and initial it.</li>
+</ul></div>
+
+<h2>4. Before anything mails</h2>
+<div class="card"><ul>
+<li>Damien spot-checks random lots (full address, parcel number, comp address and MLS #) in Canopy.</li>
+<li>New prices are compared with the last approved batch, by county. Anything that looks different is flagged first.</li>
+<li>The mail guard runs on the final list.</li>
+</ul></div>
+</main></body></html>
