@@ -106,6 +106,12 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(/SALISBURY/.test(T)){const U={GR3:[14520,55],GR6:[7260,55],RR:[217800,100]};if(U[zz]){const[a,w]=U[zz];return r.sewer==='likely septic'?D(Math.max(a,20000),Math.max(w,100)):D(a,w)}}
   if(/^MIDLAND/.test(T)){const U={AG:[217800,85],SFR:[11600,72],'R/OMT':[11600,72]};if(U[zz])return D(...U[zz])}
   if(/^GQ|GRANITE|^SPENCER/.test(T)){const U={'SFR-1':[34900,133],'SFR-2':[17450,72],'SFR-3':[11600,60]};if(/^GQ|GRANITE/.test(T))U.RMST=[5000,42];if(U[zz])return D(...U[zz])}
+  // Dec 8, 2026: Rockwell Zoning Ord. 152.073/074/080 | Landis LDO 8.4-2 | East Spencer UDO 2024 (old R-1 = R-6, old R-3 = R-10 MF: 4,000 sq ft house lot, width est.) | Belmont LDC RR (lots platted before 2002: 20,000 & 40 ft at ROW) | Cornelius LDC 4.4.4 (width 30 ft back from ROW)
+  if(/ROCKWELL/.test(T)){if(zz==='R-1')return D(sew?15000:20000,100);if(zz==='R-2')return D(sew?8000:20000,60);if(zz==='RA')return D(sew?15000:20000,sew?90:100)}
+  if(/LANDIS/.test(T)){const U={'SFR-1':[34900,133],'SFR-2':[17450,72],'SFR-3':[11600,60]};if(U[zz])return D(...U[zz])}
+  if(/ESPENCER|EAST SPENCER/.test(T)){if(zz==='R-1'||zz==='R-6')return D(6000,50);if(zz==='R-3')return D(4000,35);if(zz==='R-11')return D(11000,70)}
+  if(/BELMONT/.test(T)){if(zz==='R-R'||zz==='RR')return D(20000,40)}
+  if(/CORNELIUS/.test(T)){const U={RP:[130680,50],GR:[21780,50],NR:[14520,50]};if(U[zz])return D(...U[zz])}
   if(/STALLINGS/.test(T)){const U={'SFR-1':[20000,100],'SFR-2':[13000,90],'SFR-3':[10000,80]};if(U[zz])return D(...U[zz])}
   if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
   // towns that name zones by lot size (R-12 = 12,000 sq ft): estimate, width by size
