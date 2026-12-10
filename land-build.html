@@ -7,6 +7,7 @@
 <title>DLG Land Build</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="zoning-min.js"></script>
 <style>
 :root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--red:#b23b3b;--green:#2f6b3a}
 *{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45}
@@ -152,7 +153,7 @@ const NEVER=[[/HOMEOWNERS|OWNERS ASSOC|\bHOA\b|PROPERTY OWNERS|MASTER ASSOC|TOWN
  [/BOWMAN DEV/,'Bowman Development'],[/HABITAT/,'Habitat for Humanity']];
 const NATIONAL=/OLYMPIA\s*(&|AND)?\s*WRIGHT|\bCENTEX\b|\bPULTE\b|\bLENNAR\b|D\.?\s?R\.? HORTON|\bNVR\b|\bRYAN HOMES\b|\bTOLL BROTHERS\b|\bMERITAGE\b|TAYLOR MORRISON|\bM\/I HOMES\b|\bKB HOME\b|\bSHEA\b|STANDARD PACIFIC|\bRYLAND\b|\bTRUE HOMES\b|\bEASTWOOD HOMES\b|\bMATTAMY\b|DREAM FINDERS|\bDAVID WEEKLEY\b|\bSTANLEY MARTIN\b|\bCLAYTON PROPERTIES\b|\bBEAZER\b|\bMCKEE HOMES\b|\bEPCON\b|AMERICAN HOMES 4 RENT|INVITATION HOMES|PROGRESS RESIDENTIAL|TRI POINTE|CENTURY COMMUNITIES|\bLGI HOMES\b|SMITH DOUGLAS|\bDAN RYAN\b|ASHTON WOODS/;
 const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
-const MIN_FRONT=50, MIN_SQFT=5000, MIN_YEARS=2, // Dec 9, 2026 (Damien): size now comes from the zoning minimum (lots by right), not a 10,000 sq ft blanket; 5,000 sq ft (50 x 100) floor; owned 2+ years (was 3)
+const MIN_FRONT=50, MIN_SQFT=10000, MIN_YEARS=2, // Dec 9, 2026 (Damien): owned 2+ years (was 3). Under 10,000 sq ft passes only when the lot's own city/town zone is loaded with a confirmed minimum and the lot meets its size and frontage; no blanket floor
       MAIL_HOLD_DAYS=60, STEEP_PCT=30, UTIL_PCT=10;
 // ---------- helpers ----------
 let STOP=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -254,7 +255,6 @@ async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){con
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
  if(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
- if((r.sqft||0)<MIN_SQFT)skip.push('Under 5,000 sq ft');
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 2 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
  if(NATIONAL.test(o))skip.push('Owner is a national builder (buys lots, not a seller)');else if(!CHURCH.test(o)){const n=NEVER.find(([re])=>re.test(o));if(n)skip.push('Owner never sells: '+n[1])}
@@ -275,6 +275,10 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  if((r.acres||0)<0.5&&sewer=='likely septic')return {skip:['Likely septic under half an acre ('+(sv?sv.t+' of '+(sv.s+sv.t)+' nearby MLS land listings are septic':pages+' septic home(s) sold on this map page, MLS 5 yrs')+')'],u};
  info.push('Sewer: '+sewer+(sv?' ('+sv.s+' sewer / '+sv.t+' septic MLS land listings within ¼ mi)':''));
  if(!r.slope_buckets){const s=await slope(g);if(s){u.slope_buckets=s.buckets;u.slope_avg=s.avg;u.slope_max=s.max;r.slope_buckets=s.buckets}}
+ if((r.sqft||0)<MIN_SQFT){const d=u.zoning?zdim({...r,zoning:u.zoning,sewer}):null;
+  if(!d||d.est)return {skip:['Under 10,000 sq ft and its zoning minimum isn\'t confirmed'+(u.zoning?' ('+u.zoning+')':'')],u};
+  if((r.sqft||0)<d.a||(u.frontage_ft||0)<d.w)return {skip:['Under its zoning minimum ('+u.zoning+': '+d.a.toLocaleString()+' sq ft and '+d.w+' ft; lot is '+(r.sqft||0).toLocaleString()+' sq ft, '+(u.frontage_ft||0)+' ft)'],u};
+  info.push('Meets '+u.zoning+' minimum ('+d.a.toLocaleString()+' sq ft, '+d.w+' ft)')}
  if(r.slope_buckets&&r.slope_buckets.extreme>=STEEP_PCT)return {skip:['Too steep: '+r.slope_buckets.extreme+'% of the lot is over 15% grade'],u};
  return {skip:[],info,u}}
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
@@ -291,7 +295,7 @@ async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=fal
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
 $('county').innerHTML=Object.keys(COUNTIES).map(c=>`<option>${c}</option>`).join('');
-$('steps').innerHTML=['Pull any new parcels from the state parcel map (0.2 to 10 acres, no building value)','Load your DLG HQ checks, buyers list and saved MLS data','Refresh owners and sale dates from the county (catches sales and splits)','Use, size (5,000 sq ft+; zoning minimum checked on the Land page), owned 2+ years, listed or sold on MLS in 3 years','Owner never sells (HOA, government, utilities, schools, clubs, cemeteries, nonprofits; churches kept), national builders, your buyers list','DLG HQ: suppression list, Due Diligence / lead tags, deals, mailed in the last 60 days','Shape, then 50+ ft on the street the lot fronts (publicly maintained roads)','No flood zone, wetland, creek, pond or waterfront','Zoning: Charlotte N1/N2 only; towns their residential codes','No house-size building, power-line easement under 10%, stream buffer noted (may be exempt)','Sewer from nearby MLS land listings and septic home sales; septic only OK at ½ acre+','Not too steep (under 30% of the lot over 15% grade)'].map(s=>`<li>${s}</li>`).join('');
+$('steps').innerHTML=['Pull any new parcels from the state parcel map (0.2 to 10 acres, no building value)','Load your DLG HQ checks, buyers list and saved MLS data','Refresh owners and sale dates from the county (catches sales and splits)','Use, size (10,000 sq ft+, or smaller only when it meets its own confirmed city/town zoning minimum), owned 2+ years, listed or sold on MLS in 3 years','Owner never sells (HOA, government, utilities, schools, clubs, cemeteries, nonprofits; churches kept), national builders, your buyers list','DLG HQ: suppression list, Due Diligence / lead tags, deals, mailed in the last 60 days','Shape, then 50+ ft on the street the lot fronts (publicly maintained roads)','No flood zone, wetland, creek, pond or waterfront','Zoning: Charlotte N1/N2 only; towns their residential codes','No house-size building, power-line easement under 10%, stream buffer noted (may be exempt)','Sewer from nearby MLS land listings and septic home sales; septic only OK at ½ acre+','Not too steep (under 30% of the lot over 15% grade)'].map(s=>`<li>${s}</li>`).join('');
 $('runAll').onclick=run;$('stop').onclick=()=>{STOP=true;log('Stopping after the current lots…')};
 </script>
 </body>
