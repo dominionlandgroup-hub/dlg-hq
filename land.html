@@ -29,6 +29,8 @@ th{background:#f1eef6;font-size:12px;white-space:nowrap;position:sticky;top:0}
 .v{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;font-weight:600}.v-mail{background:#e6f1ea;color:var(--green)}.v-check{background:#fff3d6;color:var(--amber)}.v-skip{background:#f3e6e6;color:var(--red)}
 .fl{font-size:11.5px;color:var(--muted)}a{color:var(--brand)}
 tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background:#f1eaf7}
+.dd{position:relative}.dd summary{list-style:none;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;min-width:150px;color:var(--ink)}.dd summary::-webkit-details-marker{display:none}.dd .ddl{position:absolute;z-index:1200;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-height:320px;overflow:auto;min-width:230px;box-shadow:0 8px 24px rgba(0,0,0,.12)}.dd .ddl label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:13px;padding:2px 0}
+#pushBox{border-left:4px solid var(--brand)}#pushBox .row label{min-width:0}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 </style>
 </head>
@@ -38,6 +40,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
  <div class="muted small" id="sub">Loading…</div>
  <div class="card"><div class="row">
   <label>County<select id="fCounty"></select></label>
+  <label>Cities<details class="dd" id="fCityD"><summary id="fCityS">All cities</summary><div class="ddl"><div class="small" style="margin-bottom:4px">Tick the towns to mail. None ticked = all. <a href="#" id="fCityAll">Clear</a></div><div id="fCity"></div></div></details></label>
   <label>Show<select id="fV"><option value="mail,check" selected>Mail + Check</option><option value="mail">Mail only</option><option value="check">Check only</option><option value="skip">Skipped</option><option value="">Everything</option></select></label>
   <label>Min sq ft<input id="fMin" type="number" value="10000" step="500"></label>
   <label>Acres<select id="fAc"><option value="0-1" selected>Up to 1 acre</option><option value="1-2">1 to 2 acres</option><option value="2-3">2 to 3 acres</option><option value="3-5">3 to 5 acres</option><option value="5-10">5 to 10 acres</option><option value="0-99">All sizes</option></select></label>
@@ -52,8 +55,10 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <button id="go" class="p">Apply</button>
   <label style="flex-direction:row;align-items:center;gap:6px"><input id="fOne" type="checkbox" checked> One letter per owner</label>
   <button id="csv">Export CSV</button>
+  <button id="push" class="p" title="Put the Mail lots you're showing into a DLG HQ mail campaign">Push to campaign</button>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
+ <div class="card" id="pushBox" hidden></div>
  <p class="small" style="margin:8px 0 0"><b>Lots by right key (Charlotte zoning, per lot):</b> N1-A 10,000 sq ft &amp; 70 ft frontage · N1-B 8,000 sq ft &amp; 60 ft · N1-C 6,000 sq ft &amp; 50 ft · N1-D 3,500 sq ft &amp; 50 ft · N1-E / N1-F and N2-A / N2-B / N2-C 3,000 sq ft &amp; 50 ft (the code allows 40 ft in N1-D and 30 ft in N1-E/F/N2; we use 50 ft, the narrowest lot builders buy). Lots by right = the smaller of (frontage ÷ min frontage) and (lot size ÷ min lot size). Corner lots count frontage on both streets, so check those. Town zoning (Huntersville, Mint Hill, Matthews, Cornelius, Davidson, Pineville) not loaded yet.<br><b>Gaston:</b> county R-1 / R-2 / R-3 12,000 sq ft with public sewer (30,000 on septic) &amp; 80 ft · RS-20 20,000 &amp; 70 ft · RS-12 12,000 &amp; 65 ft · RS-8 8,000 &amp; 60 ft (Gaston County UDO Table 7.1-2; Gastonia RS uses the same sizes). Town zones named for their size (R-12 = 12,000 sq ft) are estimates. Lowell SFR, Belmont R-R, Bessemer City R and Ranlo not loaded.<br><b>Other counties:</b> Union County RA-40/R-40 40,000 sq ft &amp; 120 ft, RA-20/R-20 20,000 &amp; 100, R-15 15,000 &amp; 80, R-10 10,000 &amp; 70 · Indian Trail SF-1 20,000 &amp; 100, SF-2 15,000 &amp; 80, SF-3 12,000 &amp; 80 · Monroe RLD 20,000 &amp; 100, RMD 12,000 &amp; 75 · Iredell County RA/RR 20,000 &amp; 100, RU-R 30,000, R-20 20,000 (15,000 with water) &amp; 90 · Cabarrus County AO 3 ac, CR/LDR 2 ac, 150 ft · Kannapolis R1 1 ac &amp; 150, R2 ½ ac &amp; 100, R4 75 ft, R6/R8 60 ft · Rowan County RA/RR/RS 20,000 on septic, 10,000 with water and sewer, 70 ft · Lincoln County R-R 1 ac, R-T/R-S/R-SF 0.75 ac, 100 ft · Cleveland County R/RR ½ ac (15,000 with water and sewer), 100 ft · Kings Mountain SR 15,000 &amp; 85. Towns that name zones by size (Statesville, Lincolnton, Shelby, Boiling Springs R-20 = 20,000 sq ft) are estimates. Concord, Salisbury, Mooresville, Midland, Stallings, Harrisburg not loaded.</p></div>
  <div class="stats" id="stats"></div>
  <div id="map"></div><p class="small muted" style="margin:6px 0 0">Zoom in close to see each lot's boundary drawn on the satellite view. Green = Mail, yellow = Check, red = Skip. Click a lot for the parcel number, owner and reasons.</p>
@@ -131,15 +136,16 @@ async function loadCounty(){const c=$('fCounty').value;$('sub').textContent='Loa
   for(;;){const {data,error}=await sb.from('land_parcels').select(COLS).eq('county',c).gt('id',last).order('id').limit(1000);if(error){$('sub').innerHTML='<span class="err">'+esc(error.message)+'</span>';return}if(!data.length)break;last=data.at(-1).id;ALL.push(...data);$('sub').textContent='Loading '+c+'… '+ALL.length.toLocaleString()}
   OWNN={};ALL.forEach(r=>{if(r.verdict==='mail'){const k=okey(r);OWNN[k]=(OWNN[k]||0)+1}});
   {const zs=c==='Mecklenburg'?['N1-A','N1-B','N1-C','N1-D','N1-E','N1-F','N2-A','N2-B','N2-C']:[...new Set(ALL.filter(r=>r.verdict==='mail'&&r.zoning).map(zbase))].sort();$('fZ').innerHTML='<option value="">Any</option>'+zs.map(z=>`<option>${esc(z)}</option>`).join('')}
+  buildCities();
   const pulled=ALL.reduce((m,r)=>r.pulled_at>m?r.pulled_at:m,'');
   $('sub').textContent=`${c} County · ${ALL.length.toLocaleString()} parcels from 0.2 to 10 acres with no building value · pulled ${pulled?new Date(pulled).toLocaleString():'—'} from ${c==='Mecklenburg'?'the state parcel map':'the county and state parcel maps'}, Canopy and FEMA`;
   $('rule').textContent='Mail = residential lot up to 10 acres (10,000 sq ft minimum), owned 3+ years, not listed or sold on MLS in the last 3 years, residential zoning, no flood zone and no wetlands at all, no creek/pond or waterfront, not HOA/government/utility/college (churches kept), not one of your buyers or builders, fronts a city/town/state-maintained road (50+ ft), no house-size building on it, not an odd shape, under 30% of the lot steeper than 15% grade. Under half an acre: skipped as likely septic when septic homes sold on its county map page in the last 5 years (MLS). No comps or offers until you train them. Everything else is Skip, with the reason shown.';
   await Promise.all([loadTR(),loadNB(),loadSG()]);apply()}
 const cmpOK=(r,cm)=>{if(!cm)return true;const y=TR.lots[r.id],sg=SGX.lots[r.id],nb=NBX.lots[r.id];const done=y&&(y.comp||y.out);if(cm==='chk')return !done&&!!(sg||nb);if(cm==='land')return !!sg;if(cm==='nb')return !sg&&!!nb;if(cm==='yours')return !!(y&&y.comp);if(cm==='none')return !done&&!sg&&!nb;return true};
-function apply(){const V=$('fV').value?$('fV').value.split(','):null,mn=+$('fMin').value||0,[ma,mx]=$('fAc').value.split('-').map(Number),yr=+$('fYrs').value||0,sw=$('fSew').value,zf=$('fZ').value,fr=+$('fFr').value||0,lb=+$('fLbr').value||0,ow=$('fOwn').value,cm=$('fCmp').value,q=$('fQ').value.trim().toLowerCase();
+function apply(){const CY=selCities(),V=$('fV').value?$('fV').value.split(','):null,mn=+$('fMin').value||0,[ma,mx]=$('fAc').value.split('-').map(Number),yr=+$('fYrs').value||0,sw=$('fSew').value,zf=$('fZ').value,fr=+$('fFr').value||0,lb=+$('fLbr').value||0,ow=$('fOwn').value,cm=$('fCmp').value,q=$('fQ').value.trim().toLowerCase();
   L=ALL.filter(r=>(!V||V.includes(r.verdict))&&(r.sqft||0)>=mn&&(r.acres||0)>ma-(ma?0:1)&&(r.acres||0)<=mx+(mx<99?0.05:0)&&(r.years_owned==null||r.years_owned>=yr)&&(!sw||r.sewer===sw)&&(!zf||zbase(r)===zf)&&(!fr||(r.frontage_ft||0)>=fr)&&(!lb||(lb>=4?(lbr(r)||0)>=4:lbr(r)===lb))
     &&(ow!=='out'||(r.mail_state&&r.mail_state!=='NC'))&&(ow!=='person'||!/\b(LLC|INC|CORP|CO|LP|LTD|TRUST|HOLDINGS|PROPERTIES|HOMES|BUILDERS|PARTNERS|COMPANY)\b/i.test(r.owner||''))&&(ow!=='co'||/\b(LLC|L L C|INC|CORP|CORPORATION|CO|LP|LLP|LTD|HOLDINGS|PROPERTIES|PARTNERS|COMPANY|ENTERPRISES|INVESTMENTS|GROUP|VENTURES|REALTY)\b/i.test(r.owner||''))
-    &&cmpOK(r,cm)&&(!q||[r.site_addr,r.owner,r.zoning,r.parno,r.altparno,r.site_city,...(r.flags||[])].join(' ').toLowerCase().includes(q)));
+    &&(!CY.length||CY.includes(r.site_city||'(no city)'))&&cmpOK(r,cm)&&(!q||[r.site_addr,r.owner,r.zoning,r.parno,r.altparno,r.site_city,...(r.flags||[])].join(' ').toLowerCase().includes(q)));
   L.sort((a,b)=>(a.verdict>b.verdict?1:a.verdict<b.verdict?-1:0)||String(a.site_addr||'~').localeCompare(String(b.site_addr||'~')));PG=0;draw();drawMap()}
 function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
   $('stats').innerHTML=`<div class="st"><span class="small muted">Lots shown</span><b>${L.length.toLocaleString()}</b></div><div class="st"><span class="small muted">Mail</span><b>${n('mail').toLocaleString()}</b></div><div class="st"><span class="small muted">Check</span><b>${n('check').toLocaleString()}</b></div><div class="st"><span class="small muted">Letters at $0.55</span><b>${money(L.length*0.55)}</b></div>`;
@@ -202,6 +208,88 @@ function csv(){const H=['Result','Parcel','Owner','Owner2','FirstName','LastName
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let src=L;if($('fOne').checked){const g=new Map();L.forEach(r=>{const k=okey(r);if(!g.has(k))g.set(k,{...r,_p:[apn(r)],_a:[r.site_addr||''],_ac:+r.acres||0});else{const x=g.get(k);x._p.push(apn(r));x._a.push(r.site_addr||'');x._ac+=+r.acres||0}});src=[...g.values()].map(x=>({...x,parno:x._p.join('; '),site_addr:x._a.filter(Boolean).join('; '),acres:+x._ac.toFixed(3),_n:x._p.length}))}
   const rows=src.map(r=>[r.verdict,r._n?r.parno:apn(r),r.owner,r.owner2,r.owner_first,r.owner_last,r.mail_addr,r.mail_city,r.mail_state,r.mail_zip,r.site_addr,r.site_city,r.county,r.acres,r.years_owned,r.zoning,r.sewer,r.flood_pct,r.frontage_ft,r._n?'':lbr(r),r._n||1,(r.flags||[]).join('; ')].map(q).join(','));
   const blob=new Blob([H.join(',')+'\n'+rows.join('\n')],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${$('fCounty').value} land data ${new Date().toISOString().slice(0,10)}.csv`;a.click()}
+
+// ---------- Cities (Dec 9, 2026, Damien: mail only the towns his buyers buy in, e.g. Shelby in Cleveland, Statesville in Iredell) ----------
+// site_city is the town on the tax record; where the county gives none, the post-office city from the lot's ZIP code.
+function buildCities(){const m={};ALL.forEach(r=>{if(r.verdict!=='mail')return;const k=r.site_city||'(no city)';m[k]=(m[k]||0)+1});
+  $('fCity').innerHTML=Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<label><input type="checkbox" value="${esc(k)}"> ${esc(tc(k))} <span class="muted">(${n.toLocaleString()})</span></label>`).join('')||'<span class="muted small">No cities</span>';cityLabel()}
+const tc=s=>String(s||'').toLowerCase().replace(/\b\w/g,x=>x.toUpperCase());
+const selCities=()=>[...document.querySelectorAll('#fCity input:checked')].map(x=>x.value);
+function cityLabel(){const c=selCities();$('fCityS').textContent=!c.length?'All cities':c.length===1?tc(c[0]):c.length+' cities'}
+$('fCity').addEventListener('change',cityLabel);
+$('fCityAll').onclick=e=>{e.preventDefault();document.querySelectorAll('#fCity input').forEach(x=>x.checked=false);cityLabel()};
+// ---------- Push to campaign (Dec 9, 2026, Damien) ----------
+// Damien can send 5,000 letters a week to the mail house. Push fills exact letter counts AFTER the mail guard:
+//  1. Owners in the current view (Mail lots with a value, every filter applied) are shuffled so both campaigns get a fair mix.
+//  2. They're checked in batches in a temporary campaign: the import leaves out do-not-mail, said-no / Due Diligence tags and
+//     anyone mailed recently, then the mail guard (Due Diligence, do-not-mail, seller deal, another owner of the parcel, mailed
+//     recently) runs on every record. Batches keep going until there are enough clean owners. The temporary campaign is deleted.
+//  3. Clean owners go into the campaign(s): split test = first N owners at 65% of value, next N at 75% (one owner, one offer).
+//  4. The guard runs once more on the final campaigns; the page says how many letters each one has and if any came up short.
+const PIECE=0.55;
+function lotValue(r){const t=TR.lots[r.id];if(t&&+t.comp)return +t.comp;const k=nlots(r);const g=SGX.lots[r.id];if(g)return Math.round(g.pl*k/500)*500;const n=NBX.lots[r.id];if(n)return Math.round(n.price*nbp(r)*k/500)*500;return null}
+function pushOpen(){const box=$('pushBox');const sel=L.filter(r=>r.verdict==='mail');const val=sel.filter(r=>lotValue(r));const own=new Set(val.map(okey)).size;
+  const c=$('fCounty').value,cy=selCities();const d=new Date();d.setDate(d.getDate()+7);const base=`Land Data - ${c}${cy.length?' - '+cy.map(tc).join(', '):''} - ${new Date().toLocaleDateString()}`;
+  box.hidden=false;box.innerHTML=`<b>Push to campaign</b> <span class="small muted">· this view has ${own.toLocaleString()} owners (letters) on ${val.length.toLocaleString()} Mail lots with a value${sel.length>val.length?` · ${(sel.length-val.length).toLocaleString()} lots with no value are left out`:''}</span>
+   <div class="row" style="margin-top:8px"><label>Campaign name<input id="pcName" style="width:320px" value="${esc(base)}"></label>
+   <label>Offer<select id="pcOff"><option value="split">Split test: two campaigns, 65% and 75%</option><option value="65">One campaign at 65%</option><option value="70">One campaign at 70%</option><option value="75">One campaign at 75%</option></select></label>
+   <label>Letters per campaign<input id="pcN" type="number" value="2500" step="100" min="1"></label>
+   <label>Letter<select id="pcTpl"><option value="">Loading…</option></select></label>
+   <label>Mail date<input id="pcDate" type="date" value="${d.toISOString().slice(0,10)}"></label>
+   <label>Skip anyone mailed in the last (days)<input id="pcDays" type="number" value="60" step="15"></label>
+   <button class="p" id="pcGo">Create</button> <button id="pcX">Cancel</button></div>
+   <p class="small muted" style="margin:6px 0 0">Letters are counted after Due Diligence, do-not-mail, seller deals and recent mailings are taken out, so the number you set is what goes to the mail house. Split test: 2 × the number (2,500 + 2,500 = 5,000).</p><div id="pcMsg" class="small" style="margin-top:8px"></div>`;
+  $('pcX').onclick=()=>{box.hidden=true};$('pcGo').onclick=pushGo;
+  sb.from('templates').select('name,file_name').eq('kind','mail').order('name').then(({data})=>{$('pcTpl').innerHTML='<option value="">Pick at Start Mailing</option>'+(data||[]).map(t=>`<option value="${esc(t.file_name)}"${/blind offer/i.test(t.name)?' selected':''}>${esc(t.name)}</option>`).join('')});
+  box.scrollIntoView({behavior:'smooth',block:'center'})}
+const ttl=s=>tc(s).replace(/\bNc\b/,'NC');
+const pushRow=(r,off)=>({full_name:r.owner||null,first_name:r.owner_first||null,last_name:r.owner_last||null,mail_address:r.mail_addr||null,mail_city:r.mail_city||null,mail_state:r.mail_state||null,mail_zip:r.mail_zip?String(r.mail_zip):null,
+  apn:apn(r),address:r.site_addr||null,city:r.site_city?ttl(r.site_city):null,state:r.state||'NC',zip:r.site_zip?String(r.site_zip):null,county:r.county,acres:r.acres!=null?+(+r.acres).toFixed(3):null,lat:r.lat,lng:r.lng,offer_price:off==null?null:Math.max(500,Math.round(lotValue(r)*off/500)*500)});
+async function importRows(cid,rows,days,tot){for(let i=0;i<rows.length;i+=500){const {data,error}=await sb.rpc('import_campaign_list',{cid,rows:rows.slice(i,i+500),src:'hq',tag:null,skip_dnm:true,skip_ni:true,skip_days:days});if(error)throw error;if(tot)for(const k in tot)tot[k]+=data[k]||0}}
+async function guard(cid,md){const recs=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,properties(apn)').eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;recs.push(...(data||[]));if(!data||data.length<1000)break}
+  const hits=[];for(let i=0;i<recs.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:recs.slice(i,i+400).map(r=>r.id),md});if(error)throw error;hits.push(...(data||[]))}
+  const bad=new Set(hits.map(h=>h.record_id));return {recs,hits,bad,ok:recs.filter(r=>!bad.has(r.id))}}
+const whyKey=h=>/days/.test(h.reason)?'mailed recently':/Due Diligence/i.test(h.reason)?'Due Diligence / do-not-mail':h.reason;
+async function pushGo(){const msg=t=>$('pcMsg').innerHTML=t,btn=$('pcGo');const name=$('pcName').value.trim();if(!name)return msg('<span class="err">Name the campaign.</span>');
+  const off=$('pcOff').value,N=Math.max(1,+$('pcN').value||0),md=$('pcDate').value||new Date().toISOString().slice(0,10),days=+$('pcDays').value||0,tpl=$('pcTpl').value||null,county=$('fCounty').value;
+  const plan=off==='split'?[{name:name+' - 65%',pct:0.65},{name:name+' - 75%',pct:0.75}]:[{name,pct:+off/100}];const need=N*plan.length;
+  const sel=L.filter(r=>r.verdict==='mail'&&lotValue(r)&&r.mail_addr);if(!sel.length)return msg('<span class="err">No Mail lots with a value in this view.</span>');
+  if(N>9999)return msg('<span class="err">A campaign can hold up to 9,999 records. Use a smaller number.</span>');
+  // owners, shuffled (same order every time for the same view)
+  const by=new Map();sel.forEach(r=>{const k=okey(r);if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
+  const h=s=>{let x=2166136261;for(let i=0;i<s.length;i++){x^=s.charCodeAt(i);x=Math.imul(x,16777619)}return x>>>0};
+  const owners=[...by.keys()].sort((a,b)=>h(a)-h(b));
+  btn.disabled=true;let stage=null;const out={dnm:0,ni:0,recent:0},why={};const clean=[];
+  try{
+    // 1-2. check owners in batches until there are enough clean ones
+    const {data:st,error:se}=await sb.from('campaigns').insert({name:'TEMP check - '+name+' (deleted automatically)',channel:'mail',county,state:'NC',drop_date:null,cost:0,source:'hq',mail_status:'not_sent'}).select('id').single();if(se)throw se;stage=st.id;
+    let pos=0;while(clean.length<need&&pos<owners.length){const take=Math.min(owners.length-pos,Math.max(500,Math.ceil((need-clean.length)*1.25)));const batch=owners.slice(pos,pos+take);pos+=take;
+      msg(`Checking owners ${pos.toLocaleString()} of ${owners.length.toLocaleString()} against Due Diligence, do-not-mail, seller deals and recent mailings… ${clean.length.toLocaleString()} clean so far`);
+      const t={skipped_dnm:0,skipped_not_interested:0,skipped_recent:0};await importRows(stage,batch.flatMap(k=>by.get(k)).map(r=>pushRow(r,null)),days,t);out.dnm+=t.skipped_dnm;out.ni+=t.skipped_not_interested;out.recent+=t.skipped_recent;
+      const g=await guard(stage,md);g.hits.forEach(x=>{const k=whyKey(x);why[k]=(why[k]||0)+1});
+      const okApn=new Set(g.ok.map(r=>r.properties?.apn).filter(Boolean)),badApn=new Set(g.recs.filter(r=>g.bad.has(r.id)).map(r=>r.properties?.apn));
+      // an owner is clean only if every one of their lots made it in and none was blocked
+      for(const k of batch){const lots=by.get(k);if(lots.every(r=>okApn.has(apn(r))&&!badApn.has(apn(r))))clean.push(k)}
+      for(const ids=g.recs.map(r=>r.id);ids.length;)await sb.from('campaign_records').delete().in('id',ids.splice(0,300))}
+    await sb.from('campaigns').delete().eq('id',stage);stage=null;
+    // 3. fill the campaign(s)
+    const res=[];for(let i=0;i<plan.length;i++){const P=plan[i],mine=clean.slice(i*N,(i+1)*N);if(!mine.length){res.push({...P,letters:0,lots:0});continue}
+      msg(`Creating ${esc(P.name)}…`);const {data:c,error:ce}=await sb.from('campaigns').insert({name:P.name,channel:'mail',county,state:'NC',drop_date:md,template:tpl,cost:0,source:'hq',mail_status:'not_sent'}).select('id').single();if(ce)throw ce;
+      await importRows(c.id,mine.flatMap(k=>by.get(k)).map(r=>pushRow(r,P.pct)),days);
+      const {error:fe}=await sb.rpc('finish_campaign_import',{cid:c.id});
+      // 4. guard once more on the final campaign
+      const g=await guard(c.id,md);for(const ids=[...g.bad];ids.length;)await sb.from('campaign_records').delete().in('id',ids.splice(0,300));
+      const letters=new Set(g.ok.map(r=>r.lead_id)).size;await sb.from('campaigns').update({records:g.ok.length,cost:+(letters*PIECE).toFixed(2)}).eq('id',c.id);
+      if(off==='split'){const m={};mine.forEach(k=>by.get(k).forEach(r=>m[apn(r)]={pct:P.pct,value:lotValue(r)}));await sb.from('hub_targets').upsert({key:'offer_test_'+c.id,data:{campaign_id:c.id,pct:P.pct,made:new Date().toISOString(),parcels:m},updated_at:new Date().toISOString()})}
+      res.push({...P,id:c.id,letters,lots:g.ok.length,late:g.bad.size,codes:!fe})}
+    const total=res.reduce((a,r)=>a+r.letters,0),short=need-total;
+    msg(`<b>Done.</b> ${res.map(r=>r.id?`<a href="./#campaign:${r.id}" target="_blank" rel="noopener">${esc(r.name)}</a>: <b>${r.letters.toLocaleString()} letters</b> (${r.lots.toLocaleString()} lots, ${Math.round(r.pct*100)}% of value)${r.codes?'':' <span class="err">offer codes not assigned, don\'t mail yet</span>'}`:`${esc(r.name)}: not created (no clean owners left)`).join('<br>')}`+
+      `<br>Total ${total.toLocaleString()} letters · about $${(total*PIECE).toLocaleString(undefined,{maximumFractionDigits:0})}`+
+      (short>0?`<br><span class="err">Short ${short.toLocaleString()} letters: this view ran out of clean owners. Add towns or loosen a filter and push again for the rest.</span>`:'')+
+      `<br><span class="muted">Taken out along the way: ${out.dnm} do-not-mail · ${out.ni} said no / Due Diligence · ${out.recent} mailed recently${Object.keys(why).length?' · mail guard: '+Object.entries(why).map(([k,v])=>`${v} ${esc(k)}`).join(' · '):''}.</span>`)}
+  catch(e){msg(`<span class="err">Stopped: ${esc(e.message||String(e))}</span>${stage?' A temporary campaign named "TEMP check" may be left in DLG HQ; delete it.':''}`)}
+  finally{btn.disabled=false}}
+$('push').onclick=pushOpen;
 $('go').onclick=apply;$('fQ').addEventListener('keydown',e=>{if(e.key==='Enter')apply()});$('csv').onclick=csv;$('fCounty').onchange=loadCounty;
 $('pp').onclick=()=>{PG--;draw();window.scrollTo(0,$('map').offsetTop)};$('pn').onclick=()=>{PG++;draw();window.scrollTo(0,$('map').offsetTop)};
 load();
