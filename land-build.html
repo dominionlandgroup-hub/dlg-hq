@@ -152,7 +152,6 @@ const NEVER=[[/HOMEOWNERS|HOMEOWN ASSOC|OWNERS ASSOC|OWNERS ASSN|\bHOA\b|\bPOA\b
  [/FIRE (DEPT|DEPARTMENT|DISTRICT|STATION)|VOLUNTEER FIRE|RESCUE SQUAD/,'fire department'],[/\bCLUB\b|\bLODGE\b|AMERICAN LEGION|\bVFW\b|MASONIC/,'club or lodge'],
  [/BOWMAN DEV/,'Bowman Development'],[/HABITAT/,'Habitat for Humanity']];
 const NATIONAL=/OLYMPIA\s*(&|AND)?\s*WRIGHT|\bCENTEX\b|\bPULTE\b|\bLENNAR\b|D\.?\s?R\.? HORTON|\bNVR\b|\bRYAN HOMES\b|\bTOLL BROTHERS\b|\bMERITAGE\b|TAYLOR MORRISON|\bM\/I HOMES\b|\bKB HOME\b|\bSHEA\b|STANDARD PACIFIC|\bRYLAND\b|\bTRUE HOMES\b|\bEASTWOOD HOMES\b|\bMATTAMY\b|DREAM FINDERS|\bDAVID WEEKLEY\b|\bSTANLEY MARTIN\b|\bCLAYTON PROPERTIES\b|\bBEAZER\b|\bMCKEE HOMES\b|\bEPCON\b|AMERICAN HOMES 4 RENT|INVITATION HOMES|PROGRESS RESIDENTIAL|TRI POINTE|CENTURY COMMUNITIES|\bLGI HOMES\b|SMITH DOUGLAS|\bDAN RYAN\b|ASHTON WOODS/;
-const ZDIM={'N1-A':[10000,70],'N1-B':[8000,60],'N1-C':[6000,50],'N1-D':[3500,50],'N1-E':[3000,50],'N1-F':[3000,50],'N2-A':[3000,50],'N2-B':[3000,50],'N2-C':[3000,50]};
 const MIN_FRONT=50, MIN_SQFT=10000, MIN_YEARS=2, // Dec 9, 2026 (Damien): owned 2+ years (was 3). Under 10,000 sq ft passes only when the lot's own city/town zone is loaded with a confirmed minimum and the lot meets its size and frontage; no blanket floor
       MAIL_HOLD_DAYS=60, MAX_AVG_GRADE=10, // Dec 9, 2026 (Damien): average grade of the whole lot 10% or less
       UTIL_PCT=10;
