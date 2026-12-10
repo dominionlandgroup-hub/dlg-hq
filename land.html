@@ -207,7 +207,7 @@ function pushOpen(){const box=$('pushBox');const sel=L.filter(r=>r.verdict==='ma
    <label>Letters per campaign<input id="pcN" type="number" value="2500" step="100" min="1"></label>
    <label>Letter<select id="pcTpl"><option value="">Loading…</option></select></label>
    <label>Mail date<input id="pcDate" type="date" value="${d.toISOString().slice(0,10)}"></label>
-   <label>Skip anyone mailed in the last (days)<input id="pcDays" type="number" value="60" step="15"></label>
+   <label>Skip anyone sent a blind offer in the last (days)<input id="pcDays" type="number" value="60" step="15"></label>
    <button class="p" id="pcGo">Create</button> <button id="pcX">Cancel</button></div>
    <p class="small muted" style="margin:6px 0 0">Letters are counted after Due Diligence, do-not-mail, seller deals and recent mailings are taken out, so the number you set is what goes to the mail house. Split test: 2 × the number (2,500 + 2,500 = 5,000).</p><div id="pcMsg" class="small" style="margin-top:8px"></div>`;
   $('pcX').onclick=()=>{box.hidden=true};$('pcGo').onclick=pushGo;
@@ -216,15 +216,20 @@ function pushOpen(){const box=$('pushBox');const sel=L.filter(r=>r.verdict==='ma
 const ttl=s=>tc(s).replace(/\bNc\b/,'NC');
 const pushRow=(r,off)=>({full_name:r.owner||null,first_name:r.owner_first||null,last_name:r.owner_last||null,mail_address:r.mail_addr||null,mail_city:r.mail_city||null,mail_state:r.mail_state||null,mail_zip:r.mail_zip?String(r.mail_zip):null,
   apn:apn(r),address:r.site_addr||null,city:r.site_city?ttl(r.site_city):null,state:r.state||'NC',zip:r.site_zip?String(r.site_zip):null,county:r.county,acres:r.acres!=null?+(+r.acres).toFixed(3):null,lat:r.lat,lng:r.lng,offer_price:off==null?null:Math.max(500,Math.round(lotValue(r)*off/500)*500)});
-async function importRows(cid,rows,days,tot){for(let i=0;i<rows.length;i+=500){const {data,error}=await sb.rpc('import_campaign_list',{cid,rows:rows.slice(i,i+500),src:'hq',tag:null,skip_dnm:true,skip_ni:true,skip_days:days});if(error)throw error;if(tot)for(const k in tot)tot[k]+=data[k]||0}}
+async function importRows(cid,rows,days,tot){for(let i=0;i<rows.length;i+=500){const {data,error}=await sb.rpc('import_campaign_list',{cid,rows:rows.slice(i,i+500),src:'hq',tag:null,skip_dnm:true,skip_ni:true,skip_days:0});if(error)throw error;if(tot)for(const k in tot)tot[k]+=data[k]||0}}
 async function guard(cid,md){const recs=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,properties(apn)').eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;recs.push(...(data||[]));if(!data||data.length<1000)break}
   const hits=[];for(let i=0;i<recs.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:recs.slice(i,i+400).map(r=>r.id),md});if(error)throw error;hits.push(...(data||[]))}
-  const bad=new Set(hits.map(h=>h.record_id));return {recs,hits,bad,ok:recs.filter(r=>!bad.has(r.id))}}
+  // Dec 9, 2026 (Damien): a neutral letter is not a reason to hold a lot. Recent-mail hits don't block; blind offers are checked separately.
+  const block=hits.filter(h=>!/days/.test(h.reason));const bad=new Set(block.map(h=>h.record_id));return {recs,hits:block,bad,ok:recs.filter(r=>!bad.has(r.id))}}
+// parcels sent a BLIND OFFER (campaign template or name says Blind Offer) in the last N days before the mail date
+const normA=a=>String(a||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase();
+async function blindApns(days,md){const out=new Set();if(!days)return out;const since=new Date(new Date(md)-days*864e5).toISOString().slice(0,10);const {data:cs}=await sb.from('campaigns').select('id,name,template,drop_date').gte('drop_date',since).lte('drop_date',md);const ids=(cs||[]).filter(c=>/blind offer/i.test((c.template||'')+' '+c.name)).map(c=>c.id);for(const id of ids)for(let f=0;;f+=1000){const {data}=await sb.from('campaign_records').select('id,properties(apn)').eq('campaign_id',id).order('id').range(f,f+999);(data||[]).forEach(r=>r.properties?.apn&&out.add(normA(r.properties.apn)));if(!data||data.length<1000)break}return out}
 const whyKey=h=>/days/.test(h.reason)?'mailed recently':/Due Diligence/i.test(h.reason)?'Due Diligence / do-not-mail':h.reason;
 async function pushGo(){const msg=t=>$('pcMsg').innerHTML=t,btn=$('pcGo');const name=$('pcName').value.trim();if(!name)return msg('<span class="err">Name the campaign.</span>');
   const off=$('pcOff').value,N=Math.max(1,+$('pcN').value||0),md=$('pcDate').value||new Date().toISOString().slice(0,10),days=+$('pcDays').value||0,tpl=$('pcTpl').value||null,county=$('fCounty').value;
   const plan=off==='split'?[{name:name+' - 65%',pct:0.65},{name:name+' - 75%',pct:0.75}]:[{name,pct:+off/100}];const need=N*plan.length;
-  const sel=L.filter(r=>r.verdict==='mail'&&lotValue(r)&&r.mail_addr);if(!sel.length)return msg('<span class="err">No Mail lots with a value in this view.</span>');
+  const blind=await blindApns(days,md);
+  const sel=L.filter(r=>r.verdict==='mail'&&lotValue(r)&&r.mail_addr&&!blind.has(normA(apn(r))));if(!sel.length)return msg('<span class="err">No Mail lots with a value in this view.</span>');
   if(N>9999)return msg('<span class="err">A campaign can hold up to 9,999 records. Use a smaller number.</span>');
   // owners, shuffled (same order every time for the same view)
   const by=new Map();sel.forEach(r=>{const k=okey(r);if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
