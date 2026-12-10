@@ -57,6 +57,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
   <label style="flex-direction:row;align-items:center;gap:6px"><input id="fOne" type="checkbox" checked> One letter per owner</label>
   <button id="csv">Export CSV</button>
   <button id="push" class="p" title="Put the Mail lots you're showing into a DLG HQ mail campaign">Push to campaign</button>
+  <a class="btn ghost" href="pricing-rules.html" target="_blank" rel="noopener" title="Every rule used to check and price lots">Pricing rules</a>
   <a class="btn" href="land-build.html" target="_blank" rel="noopener" title="Re-run every rule on a county">Build / refresh county</a>
  </div><p class="small muted" style="margin:8px 0 0" id="rule"></p>
  <div class="card" id="pushBox" hidden></div>
@@ -81,12 +82,12 @@ const apn=r=>r.county==='Gaston'&&r.altparno?r.altparno:r.parno;
 const lbr=r=>{const d=zdim(r);if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d.w),Math.floor(r.sqft/d.a)))};
 // Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
 let SGX={lots:{}};async function loadSG(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_suggest_v1').maybeSingle();SGX=data?.data||{lots:{}};if(!SGX.lots)SGX.lots={}}
-const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
+const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${g.mkt&&g.mkt<1?' (sold '+money(g.raw)+', market '+Math.round(g.mkt*100)+'%)':''}${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
 let NBX={lots:{}};async function loadNB(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_newbuild_v1').maybeSingle();NBX=data?.data||{lots:{}};if(!NBX.lots)NBX.lots={}}
 // Dec 9, 2026: blind offers price at most 4 lots by right (minor subdivision on the existing road); Damien's own lot count always wins
 const nlots=r=>TR.lots[r.id]?.lots||Math.min(4,lbr(r)||1);
 const nbp=r=>(NBX.pcts&&NBX.pcts[r.county])||NBX.pct||.15; // Dec 8, 2026: % of the new build by county (median of 2025-26 MLS lot sales vs nearby new builds)
-const nbs=r=>{const n=NBX.lots[r.id];if(!n)return 'New-build comp: none within 1 mi (2 yrs)<br>';const k=nlots(r),v=Math.round(n.price*nbp(r)*k/500)*500;return `<span title="${esc(NBX.method||'')}">Suggested (no land comp): <b>${money(v)}</b> = ${money(n.price)} new build × ${Math.round(nbp(r)*100)}%${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(n.addr)} · sold ${esc(n.date)} · ${n.d} mi · built ${n.yb||''}${n.sf?' · '+n.sf+' sf':''} · lowest of ${n.n} within ${n.rad} mi, ${n.win} mo</span><br>`};
+const nbs=r=>{const n=NBX.lots[r.id];if(!n)return 'New-build comp: none within 1 mi (2 yrs)<br>';const k=nlots(r),v=Math.round((n.pl!=null?n.pl:n.price*nbp(r))*k/500)*500;return `<span title="${esc(NBX.method||'')}">Suggested (no land comp): <b>${money(v)}</b> = ${money(n.price)} new build × ${Math.round(nbp(r)*100)}%${n.mkt&&n.mkt<1?' × market '+Math.round(n.mkt*100)+'%':''}${n.cap?' → capped at nearby lot sale '+money(n.pl)+' ('+esc(n.cap.addr)+')':''}${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(n.addr)} · sold ${esc(n.date)} · ${n.d} mi · built ${n.yb||''}${n.sf?' · '+n.sf+' sf':''} · lowest of ${n.n} within ${n.rad} mi, ${n.win} mo</span><br>`};
 let TR={lots:{}};async function loadTR(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_train_v1').maybeSingle();TR=data?.data||{lots:{}};if(!TR.lots)TR.lots={}}
 async function saveTR(id,patch){await loadTR();TR.lots[id]={...(TR.lots[id]||{}),...patch,at:new Date().toISOString()};const {error}=await sb.from('hub_targets').upsert({key:'land_train_v1',data:TR,updated_at:new Date().toISOString()});return error}
 let ALL=[],L=[],PG=0;const PS=200;let map,layer;
@@ -200,7 +201,7 @@ $('fCityAll').onclick=e=>{e.preventDefault();document.querySelectorAll('#fCity i
 //  3. Clean owners go into the campaign(s): split test = first N owners at 65% of value, next N at 75% (one owner, one offer).
 //  4. The guard runs once more on the final campaigns; the page says how many letters each one has and if any came up short.
 const PIECE=0.55;
-function lotValue(r){const t=TR.lots[r.id];if(t&&+t.comp)return +t.comp;const k=nlots(r);const g=SGX.lots[r.id];if(g)return Math.round(g.pl*k/500)*500;const n=NBX.lots[r.id];if(n)return Math.round(n.price*nbp(r)*k/500)*500;return null}
+function lotValue(r){const t=TR.lots[r.id];if(t&&+t.comp)return +t.comp;const k=nlots(r);const g=SGX.lots[r.id];if(g)return Math.round(g.pl*k/500)*500;const n=NBX.lots[r.id];if(n)return Math.round((n.pl!=null?n.pl:n.price*nbp(r))*k/500)*500;return null}
 function pushOpen(){const box=$('pushBox');const sel=L.filter(r=>r.verdict==='mail');const val=sel.filter(r=>lotValue(r));const own=new Set(val.map(okey)).size;
   const c=$('fCounty').value==='ALL'?'All counties':$('fCounty').value,cy=selCities();const d=new Date();d.setDate(d.getDate()+7);const base=`Land Data - ${c}${cy.length?' - '+cy.map(tc).join(', '):''} - ${new Date().toLocaleDateString()}`;
   box.hidden=false;box.innerHTML=`<b>Push to campaign</b> <span class="small muted">· this view has ${own.toLocaleString()} owners (letters) on ${val.length.toLocaleString()} Mail lots with a value${sel.length>val.length?` · ${(sel.length-val.length).toLocaleString()} lots with no value are left out`:''}</span>
