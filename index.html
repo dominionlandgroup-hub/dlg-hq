@@ -1447,15 +1447,19 @@ async function openThreadT(tid){IST2.tid=tid;document.querySelectorAll('.titem')
 async function drawCPanel(t,l){const {data:deals}=l.id?await sb.from('deals').select('id,board,stage_id,property_label,value,status').eq('lead_id',l.id).order('id',{ascending:false}):{data:[]};
   const _ph=l.id&&(['quo','pebble-thread'].includes(l.source)||!l.full_name);
   $('cpanel').innerHTML=`<div class="card" style="margin:0 0 12px"><div style="display:flex;justify-content:space-between"><b>Contact</b>${l.id?`<a href="#" onclick="openLead(${l.id});return false" class="small">Open</a>`:''}</div>
-    <label class="f">${_ph||!l.id?'Select existing contact':'Linked to the wrong person? Pick the right contact'}</label>
+    ${l.id&&!_ph?`<a href="#" class="small" onclick="$('cp_wrong').hidden=!$('cp_wrong').hidden;return false">Wrong person?</a>`:''}
+    <div id="cp_wrong" ${l.id&&!_ph?'hidden':''}><label class="f">${_ph||!l.id?'Select existing contact':'Pick the right contact'}</label>
     <div style="position:relative"><input id="cp_link" placeholder="Search name, phone, address or APN" autocomplete="off" oninput="cpLinkSearch(${t.id})" onkeydown="if(event.key==='Enter'){event.preventDefault();cpLinkSearch(${t.id},1)}"><div id="cp_linkres" class="linkres"></div></div>
-    <div class="small muted" style="margin-top:4px">Picking a contact moves this conversation, its calls and any deal onto them, and saves ${esc(t.phone||'this number')} to their phone numbers.</div>
-    <label class="f">Tags</label><div id="tags_${l.id||0}">${tagsEditor(l)}</div>
-    <label class="f">Full Name (Required) <span style="float:right"><input type="checkbox" id="cp_dnm" style="width:auto" ${l.do_not_mail?'checked':''}> Do Not Mail</span></label><input id="cp_name" data-orig="${esc(l.full_name||'')}" value="${esc(l.full_name||'')}">
+    <div class="small muted" style="margin-top:4px">Picking a contact moves this conversation, its calls and any deal onto them, and saves ${esc(t.phone||'this number')} to their phone numbers.</div></div>
+    ${l.id?`<label class="small" style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="cp_dnm" style="width:auto" ${l.do_not_mail?'checked':''} onchange="cpDnm(${l.id},this.checked)"> Do Not Mail</label>`:''}
+    <div id="tags_${l.id||0}" data-slim="1" style="margin-top:6px">${l.id?tagsEditor(l,1):''}</div>
+    ${l.id?`<a href="#" class="small" onclick="$('cp_form').hidden=!$('cp_form').hidden;return false">Edit contact details</a>`:''}
+    <div id="cp_form" ${l.id?'hidden':''}>
+    <label class="f">Full Name (Required) ${l.id?'':`<span style="float:right"><input type="checkbox" id="cp_dnm" style="width:auto"> Do Not Mail</span>`}</label><input id="cp_name" data-orig="${esc(l.full_name||'')}" value="${esc(l.full_name||'')}">
     <label class="f">Contact Category</label><select id="cp_cat"><option value="">None</option>${['seller','buyer','real_estate_agent','builder','attorney','other'].map(c=>`<option ${l.category===c?'selected':''} value="${c}">${c.replace(/_/g,' ')}</option>`).join('')}</select>
     <label class="f">Email</label><input id="cp_email" value="${esc(l.email||'')}"><label class="f">Phone - Primary</label><input id="cp_phone" value="${esc(l.phone||t.phone||'')}">
     <label class="f">Phone - Secondary</label><input id="cp_phone2" value="${esc(l.phone2||'')}"><label class="f">Address</label><input id="cp_addr" data-orig="${esc([l.mail_address,l.mail_city,l.mail_state,l.mail_zip].filter(Boolean).join(', '))}" value="${esc([l.mail_address,l.mail_city,l.mail_state,l.mail_zip].filter(Boolean).join(', '))}">
-    <label class="f">Description</label><textarea id="cp_desc" placeholder="Looking to sell by, wants an offer of...">${esc(l.notes||'')}</textarea><br><br><button class="btn" style="width:100%" onclick="saveCPanel(${t.id},${l.id||'null'})">Save</button></div>
+    <label class="f">Description</label><textarea id="cp_desc" placeholder="Looking to sell by, wants an offer of...">${esc(l.notes||'')}</textarea><br><br><button class="btn" style="width:100%" onclick="saveCPanel(${t.id},${l.id||'null'})">Save</button></div></div>
    <div class="card" style="margin:0"><div style="display:flex;justify-content:space-between"><b>Deal</b><a href="#" class="small" onclick="dealFromThread(${t.id});return false">+ Add deal</a></div>
     ${(deals||[]).map(d=>`<div class="small" style="padding:6px 0;border-top:1px solid var(--line)"><a href="#" onclick="openDeal(${d.id});return false">${esc(d.property_label||'Deal')}</a><br><span class="muted">${d.board==='buyer'?'Buyer Deals':'Seller Deals'} · ${esc(STAGES.find(s=>s.id===d.stage_id)?.name||'')}${d.value?' · '+money(d.value):''}</span></div>`).join('')||'<div class="muted small" style="margin-top:6px">No deal yet.</div>'}</div>`}
 async function saveCPanel(tid,lid){const parts=$('cp_addr').value.split(',').map(x=>x.trim());const st=(parts[2]||'').split(' ');
@@ -1465,13 +1469,15 @@ async function saveCPanel(tid,lid){const parts=$('cp_addr').value.split(',').map
   if(lid){const {error}=await sb.from('leads').update(r).eq('id',lid);if(error)return toast(error.message)}else{const {data,error}=await sb.from('leads').insert({...r,source:'hq',status:'new',inbox:IST2.box}).select().single();if(error)return toast(error.message);await sb.from('threads').update({lead_id:data.id}).eq('id',tid)}
   toast('Contact saved');openThreadT(tid);loadThreads()}
 const TAG_QUICK=['Due Diligence','Called In','Hot','Follow Up','Not Selling'];
-function tagsEditor(l){if(!l||!l.id)return '<div class="small muted">Save the contact first, then add tags.</div>';const tg=l.tags||[];
+const TAG_QUICK_SLIM=['Due Diligence','Not Selling'];
+async function cpDnm(id,on){const {error}=await sb.from('leads').update({do_not_mail:on,updated_at:new Date().toISOString()}).eq('id',id);toast(error?error.message:(on?'Marked Do Not Mail':'Do Not Mail removed'))}
+function tagsEditor(l,slim){if(!l||!l.id)return '<div class="small muted">Save the contact first, then add tags.</div>';const tg=l.tags||[];const Q=slim?TAG_QUICK_SLIM:TAG_QUICK;
   return `<div class="tagrow">${tg.map(x=>`<span class="tagchip">${esc(x)}<button title="Remove tag" onclick="tagRemove(${l.id},'${jsa(x).replace(/'/g,"\\'")}')">×</button></span>`).join('')||'<span class="small muted">No tags yet.</span>'}</div>
-   <div class="tagrow">${TAG_QUICK.filter(q=>!tg.some(x=>x.toLowerCase()===q.toLowerCase())).map(q=>`<button class="tagadd" onclick="tagAdd(${l.id},'${q}')">+ ${q}</button>`).join('')}</div>
-   <div class="row" style="margin-top:6px"><input id="tagin_${l.id}" placeholder="Other tag" onkeydown="if(event.key==='Enter'){tagAdd(${l.id},this.value)}"><button class="btn ghost" style="flex:0" onclick="tagAdd(${l.id},$('tagin_${l.id}').value)">Add</button></div>`}
+   <div class="tagrow">${Q.filter(q=>!tg.some(x=>x.toLowerCase()===q.toLowerCase())).map(q=>`<button class="tagadd" onclick="tagAdd(${l.id},'${q}')">+ ${q}</button>`).join('')}</div>
+   ${slim?'':`<div class="row" style="margin-top:6px"><input id="tagin_${l.id}" placeholder="Other tag" onkeydown="if(event.key==='Enter'){tagAdd(${l.id},this.value)}"><button class="btn ghost" style="flex:0" onclick="tagAdd(${l.id},$('tagin_${l.id}').value)">Add</button></div>`}`}
 async function tagSet(id,fn){const {data:l,error:e1}=await sb.from('leads').select('id,tags').eq('id',id).single();if(e1)return toast(e1.message);
   const tags=fn(l.tags||[]);const {error}=await sb.from('leads').update({tags,updated_at:new Date().toISOString()}).eq('id',id);if(error)return toast(error.message);
-  l.tags=tags;document.querySelectorAll('#tags_'+id).forEach(el=>el.innerHTML=tagsEditor(l));return tags}
+  l.tags=tags;document.querySelectorAll('#tags_'+id).forEach(el=>el.innerHTML=tagsEditor(l,el.dataset.slim));return tags}
 async function tagAdd(id,v){v=String(v||'').trim();if(!v)return;await tagSet(id,t=>t.some(x=>x.toLowerCase()===v.toLowerCase())?t:[...t,v]);
   await sb.from('activity').insert({lead_id:id,kind:'tag',body:'Tagged: '+v});toast('Tagged '+v)}
 async function tagRemove(id,v){await tagSet(id,t=>t.filter(x=>x!==v));toast('Removed '+v)}
