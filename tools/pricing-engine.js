@@ -113,7 +113,8 @@
             const N1 = N0.filter(x => x.p.uc || x.p.date >= '2025-01-01');
             const N = (N1.length ? N1 : N0).sort((a, b) => a.d - b.d).slice(0, 3);
             const pct = PCT[r.county];
-            if (N.length && pct) {
+            // Dec 10c: need at least 2 new builds within 1 mile (one big custom home can't set the price alone)
+            if (N.length >= 2 && pct) {
               const lo = N.slice().sort((a, b) => a.p.price - b.p.price)[0]; const f = mk(r.county, lo.p.date);
               let pl = Math.round(lo.p.price * pct * f / 50) * 50, cap = null;
               // NEW Dec 10 rule (cap): compare with real lot sales of any size within 1 mile (closed, 2025+). If the lower of the
@@ -150,7 +151,7 @@
     const S = window.__PX; if (!S || !S.SG) throw new Error('Run DLGPricing.run() first');
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
     for (const k of ['land_suggest_v1', 'land_newbuild_v1']) { const d = await get(k); if (d) await sb.from('hub_targets').upsert({ key: k + '_bak_' + stamp, data: d }); }
-    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS only. Same town and ZIP. Same size bracket per buildable lot. 1/2 mile then 1 mile. Closed before under contract; lower of the 2 closest. Outliers out. Lots by right capped at 4. Over $500K a lot to review. Market: comps before the last 90 days lowered by the county drop in new-build prices. New-build values capped at real lot sales of the same size within 1/2 mile. New builds: 2025-2026 first, 2024 only if nothing newer.';
+    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS only. Same town and ZIP. Same size bracket per buildable lot. 1/2 mile then 1 mile. Closed before under contract; lower of the 2 closest. Outliers out. Lots by right capped at 4. Over $500K a lot to review. Market: comps before the last 90 days lowered by the county drop in new-build prices. New-build values capped at real lot sales of the same size within 1/2 mile. New builds: 2025-2026 first, 2024 only if nothing newer; at least 2 new builds within 1 mile.';
     await sb.from('hub_targets').upsert({ key: 'land_suggest_v1', data: { at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, lots: S.SG } });
     const old = await get('land_newbuild_v1') || {};
     await sb.from('hub_targets').upsert({ key: 'land_newbuild_v1', data: { ...old, at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, market: S.market, lots: S.NB } });
