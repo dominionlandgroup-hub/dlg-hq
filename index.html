@@ -1734,6 +1734,7 @@ async function vCampaign(id){
    ${c.channel==='mail'?`<div class="card"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><b>Mailing Progress</b><div style="flex:1;min-width:220px">${mailProgress(c)}</div>
      <span class="small muted">${[['To mail house',c.mail_to_house_at],['Received',c.mail_received_at],['Processing',c.mail_processing_at],['Mailed',c.mail_sent_at]].filter(x=>x[1]).map(x=>x[0]+' '+new Date(x[1]).toLocaleDateString()).join(' · ')}</span>
      <button class="btn ghost sm" onclick="copyMailLink(${id})">Copy mail house link</button></div></div>`:''}
+   <div id="c_how"></div>
    <div class="card" style="padding:12px 14px"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
      <input id="rq" placeholder="Search owner, code, APN or address" value="${esc(RSTATE.q)}" style="max-width:300px">
      <select id="rtag" style="width:auto"><option value="">Tag: Any</option>${[...new Set(['Due Diligence','Not Selling','Overpriced Offer',...(window._recTags||[])])].sort().map(t=>`<option ${RSTATE.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
@@ -1741,9 +1742,21 @@ async function vCampaign(id){
      <span style="flex:1"></span><div class="menu"><button class="btn ghost" onclick="toggleMenu(this)">Actions ▾</button><div class="mlist"><a href="#" onclick="adjustPrice(${id});return false">Adjust Price</a><a href="#" onclick="exportCampaign(${id});return false">Export</a></div></div></div></div>
    <div id="rlist"><div class="muted">Loading…</div></div>`;
   if(c.channel==='mail'&&(!c.mail_status||c.mail_status==='not_sent'))campReady(id,c.drop_date);
+  if(c.channel==='mail')campHow(id);
   const rsReset=()=>{RSTATE.all=false;RSTATE.sel.clear();RSTATE.page=0};let t;$('rq').oninput=e=>{clearTimeout(t);t=setTimeout(()=>{RSTATE.q=e.target.value.trim();rsReset();loadRecs(id)},300)};
   $('rtag').onchange=e=>{RSTATE.tag=e.target.value;rsReset();loadRecs(id)};$('rboard').onchange=e=>{RSTATE.board=e.target.value;rsReset();loadRecs(id)};
   loadRecs(id)}
+// HOW LOTS WERE PRICED (Dec 10 2026): Land Data saves, per campaign, whether each lot's value came from a real lot sale,
+// new builds nearby or Damien's own saved comp (hub_targets offer_test_<campaign id>). This card splits letters and
+// responses by that, so after a few weeks we can see if new-build-priced lots need a different offer.
+async function campHow(id){const box=$('c_how');if(!box)return;
+  const {data:t}=await sb.from('hub_targets').select('data').eq('key','offer_test_'+id).maybeSingle();const P=t?.data?.parcels;if(!P)return;
+  const recs=[];for(let off=0;;off+=1000){const {data,error}=await sb.from('campaign_records').select('lead_id,responded,properties(apn)').eq('campaign_id',id).range(off,off+999);if(error)return;recs.push(...(data||[]));if(!data||data.length<1000)break}
+  const {data:dl}=await sb.from('deals').select('lead_id').eq('campaign_id',id).eq('board','seller');const dset=new Set((dl||[]).map(d=>d.lead_id));
+  const G={};const seen=new Set();for(const r of recs){const m=P[r.properties?.apn]?.method||'unknown';const g=G[m]=G[m]||{letters:new Set(),resp:new Set()};if(r.lead_id){g.letters.add(r.lead_id);if(r.responded||dset.has(r.lead_id))g.resp.add(r.lead_id)}}
+  const name={'lot sale':'Priced from a real lot sale','new build':'Priced from new builds nearby','your comp':'Your saved comp','none':'No price','unknown':'Not matched'};
+  const rows=Object.entries(G).filter(([k,g])=>g.letters.size).sort((a,b)=>b[1].letters.size-a[1].letters.size);if(!rows.length)return;
+  box.innerHTML=`<div class="card"><b>How these lots were priced</b> <span class="small muted">(${Math.round((t.data.pct||0)*100)}% offer)</span><table style="margin-top:6px"><thead><tr><th>Priced from</th><th>Owners mailed</th><th>Responded</th><th>Response rate</th></tr></thead><tbody>${rows.map(([k,g])=>`<tr><td>${esc(name[k]||k)}</td><td>${g.letters.size.toLocaleString()}</td><td>${g.resp.size.toLocaleString()}</td><td>${(g.resp.size/g.letters.size*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div>`}
 async function loadRecTags(id){if(window._recTagsFor===id)return;window._recTagsFor=id;const T=new Set();for(let off=0;off<20000;off+=1000){const {data}=await sb.from('campaign_records').select('leads(tags)').eq('campaign_id',id).range(off,off+999);(data||[]).forEach(r=>(r.leads?.tags||[]).forEach(t=>t&&T.add(t)));if(!data||data.length<1000)break}
   window._recTags=[...T];const sel=$('rtag');if(sel){const cur=sel.value;sel.innerHTML='<option value="">Tag: Any</option>'+[...new Set(['Due Diligence','Not Selling','Overpriced Offer',...T])].sort().map(t=>`<option ${cur===t?'selected':''}>${esc(t)}</option>`).join('')}}
 let _recSeq=0;async function loadRecs(id){const P=20;const my=++_recSeq;loadRecTags(id);

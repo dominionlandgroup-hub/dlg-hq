@@ -259,7 +259,7 @@ async function pushGo(){const msg=t=>$('pcMsg').innerHTML=t,btn=$('pcGo');const 
       // 4. guard once more on the final campaign
       const g=await guard(c.id,md);for(const ids=[...g.bad];ids.length;)await sb.from('campaign_records').delete().in('id',ids.splice(0,300));
       const letters=new Set(g.ok.map(r=>r.lead_id)).size;await sb.from('campaigns').update({records:g.ok.length,cost:+(letters*PIECE).toFixed(2)}).eq('id',c.id);
-      if(off==='split'){const m={};mine.forEach(k=>by.get(k).forEach(r=>m[apn(r)]={pct:P.pct,value:lotValue(r)}));await sb.from('hub_targets').upsert({key:'offer_test_'+c.id,data:{campaign_id:c.id,pct:P.pct,made:new Date().toISOString(),parcels:m},updated_at:new Date().toISOString()})}
+      {const how=r=>{const t=TR.lots[r.id];if(t&&+t.comp)return 'your comp';return SGX.lots[r.id]?'lot sale':NBX.lots[r.id]?'new build':'none'};const m={};mine.forEach(k=>by.get(k).forEach(r=>m[apn(r)]={pct:P.pct,value:lotValue(r),method:how(r)}));await sb.from('hub_targets').upsert({key:'offer_test_'+c.id,data:{campaign_id:c.id,pct:P.pct,made:new Date().toISOString(),parcels:m},updated_at:new Date().toISOString()})}
       res.push({...P,id:c.id,letters,lots:g.ok.length,late:g.bad.size,codes:!fe})}
     const total=res.reduce((a,r)=>a+r.letters,0),short=need-total;
     msg(`<b>Done.</b> ${res.map(r=>r.id?`<a href="./#campaign:${r.id}" target="_blank" rel="noopener">${esc(r.name)}</a>: <b>${r.letters.toLocaleString()} letters</b> (${r.lots.toLocaleString()} lots, ${Math.round(r.pct*100)}% of value)${r.codes?'':' <span class="err">offer codes not assigned, don\'t mail yet</span>'}`:`${esc(r.name)}: not created (no clean owners left)`).join('<br>')}`+
