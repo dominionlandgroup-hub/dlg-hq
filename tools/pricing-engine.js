@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-10c';
+  const RULES_VERSION = '2026-12-11';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -44,7 +44,7 @@
       // and acres by the number of lots, same as multi-parcel sales below; 3+ lots is a package and is left out.
       const lotsIn = a => { a = String(a || ''); const r = a.match(/^\s*(?:lots?\s*|L(?=\d))#?(\d+)\s*-\s*(\d+)(?=\s)/i); if (r && +r[2] > +r[1]) return +r[2] - +r[1] + 1; const m = a.match(/^\s*(?:lots?\s*|L(?=\d))?#?\d+[A-Z]?(?:\s*(?:,|&|and)\s*#?\d+[A-Z]?)+(?=\s)/i); return m ? (m[0].match(/\d+/g) || []).length : 1; };
       for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { const np = lotsIn(addr); seen.add(String(mls)); if (np >= 3) continue; LAND.push({ mls: String(mls), co, lat, lng, pl: Math.round(price / np), ac: +ac ? +ac / np : null, np, date, addr, uc: false }); } }
-      { const C = L25.cols, ix = n => C.indexOf(n); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = 1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length; if (np >= 3) continue; const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
+      { const C = L25.cols, ix = n => C.indexOf(n); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
       const NBP = [];
       for (const [co, rows] of Object.entries(NB5.counties || {})) for (const r of rows) { const g = G['N' + r[0]]; const price = num(r[1]), date = iso(r[2]); if (g && price && date) NBP.push({ co, lat: g[0], lng: g[1], price, date, addr: r[6] + ', ' + r[7], mls: r[0] }); }
       { const c3 = NB3.cols, j = n => c3.indexOf(n); for (const [co, rows] of Object.entries(NB3.counties || {})) for (const r of rows) { const g = G['N' + r[j('ML #')]]; const price = num(r[j('Close Price')]), date = iso(r[j('Close Date')]); if (g && price && date) NBP.push({ co, lat: g[0], lng: g[1], price, date, addr: r[j('Address')] + ', ' + r[j('City')], mls: r[j('ML #')] }); } }
@@ -91,29 +91,29 @@
         const z = zipOf(r.lat, r.lng), zip = z?.zip, city = norm(z?.city || r.site_city);
         const k = Math.min(4, (typeof lbr === 'function' && lbr(r)) || 1);       // rule: lots by right capped at 4
         const perLotAc = r.acres ? r.acres / k : null, br = bracket(perLotAc);
-        const nbNear = NBP.filter(p => p.zip && p.zip === zip && !p.uc).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1);
+        const nbNear = NBP.filter(p => p.zip && p.zip === zip && !p.uc).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5); // Dec 11: 1.5 miles (was 1)
         const nbMed = med(nbNear.map(x => x.p.price));
         const isClient = CC.has(city) || CO.has(String(r.county || '').toUpperCase());
         let res = null;
         if (isClient) {
-          // Land: same ZIP, same size bracket, 1/2 mile then 1 mile; closed beats under contract; lower of the 2 closest
+          // Land: same ZIP, same size bracket, 1/2 mile then 1.5 miles (Dec 11, was 1 mile); closed beats under contract; lower of the 2 closest
           const L0 = LAND.filter(p => p.zip && p.zip === zip && bracket(p.ac) === br).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) }));
           // Outliers out: over 2x or under 1/2 the median of 3+ same-size sales within 1/2 mile; or over half the nearby new-build median
           const half = L0.filter(x => x.d <= 0.5), m3 = half.length >= 3 ? med(half.map(x => x.p.pl)) : null;
           const ok = x => (!m3 || (x.p.pl <= 2 * m3 && x.p.pl >= m3 / 2)) && (!nbMed || x.p.pl <= nbMed / 2);
-          let L = L0.filter(x => x.d <= 0.5 && ok(x)); if (!L.length) L = L0.filter(x => x.d <= 1 && ok(x));
+          let L = L0.filter(x => x.d <= 0.5 && ok(x)); if (!L.length) L = L0.filter(x => x.d <= 1.5 && ok(x));
           const closed = L.filter(x => !x.p.uc), use = (closed.length ? closed : L).sort((a, b) => a.d - b.d).slice(0, 2);
           if (use.length) {
             const c = use.slice().sort((a, b) => a.p.pl - b.p.pl)[0]; const f = mk(r.county, c.p.date);
             res = { kind: 'land', pl: Math.round(c.p.pl * f / 50) * 50, raw: c.p.pl, mkt: f, c };
           } else {
-            // No land comp: lowest of the 3 closest new builds within 1 mile x county %; new builds under 1/2 the nearby median are out
-            const N0 = NBP.filter(p => p.zip && p.zip === zip).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1 && (!nbMed || x.p.price >= nbMed / 2));
+            // No land comp: lowest of the 3 closest new builds within 1.5 miles (Dec 11, was 1) x county %; new builds under 1/2 the nearby median are out
+            const N0 = NBP.filter(p => p.zip && p.zip === zip).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5 && (!nbMed || x.p.price >= nbMed / 2));
             // Dec 10b: 2025-2026 new builds (or under contract) first; 2024 sales only when there is nothing newer
             const N1 = N0.filter(x => x.p.uc || x.p.date >= '2025-01-01');
             const N = (N1.length ? N1 : N0).sort((a, b) => a.d - b.d).slice(0, 3);
             const pct = PCT[r.county];
-            // Dec 10c: need at least 2 new builds within 1 mile (one big custom home can't set the price alone)
+            // Dec 10c: need at least 2 new builds within 1.5 miles (Dec 11) (one big custom home can't set the price alone)
             if (N.length >= 2 && pct) {
               const lo = N.slice().sort((a, b) => a.p.price - b.p.price)[0]; const f = mk(r.county, lo.p.date);
               let pl = Math.round(lo.p.price * pct * f / 50) * 50, cap = null;
@@ -151,7 +151,7 @@
     const S = window.__PX; if (!S || !S.SG) throw new Error('Run DLGPricing.run() first');
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
     for (const k of ['land_suggest_v1', 'land_newbuild_v1']) { const d = await get(k); if (d) await sb.from('hub_targets').upsert({ key: k + '_bak_' + stamp, data: d }); }
-    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS only. Same town and ZIP. Same size bracket per buildable lot. 1/2 mile then 1 mile. Closed before under contract; lower of the 2 closest. Outliers out. Lots by right capped at 4. Over $500K a lot to review. Market: comps before the last 90 days lowered by the county drop in new-build prices. New-build values capped at real lot sales of the same size within 1/2 mile. New builds: 2025-2026 first, 2024 only if nothing newer; at least 2 new builds within 1 mile.';
+    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS only. Same town and ZIP. Same size bracket per buildable lot. 1/2 mile then 1.5 miles. Closed before under contract; lower of the 2 closest. Outliers out. Lots by right capped at 4. Over $500K a lot to review. Market: comps before the last 90 days lowered by the county drop in new-build prices. New-build values capped at real lot sales of the same size within 1/2 mile. New builds: 2025-2026 first, 2024 only if nothing newer; at least 2 new builds within 1 mile.';
     await sb.from('hub_targets').upsert({ key: 'land_suggest_v1', data: { at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, lots: S.SG } });
     const old = await get('land_newbuild_v1') || {};
     await sb.from('hub_targets').upsert({ key: 'land_newbuild_v1', data: { ...old, at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, market: S.market, lots: S.NB } });
