@@ -33,6 +33,7 @@ tr.lot{cursor:pointer}tr.lot:hover td{background:#faf7fd}tr.lot.on td{background
 .dd{position:relative}.dd summary{list-style:none;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;min-width:150px;color:var(--ink)}.dd summary::-webkit-details-marker{display:none}.dd .ddl{position:absolute;z-index:1200;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;max-height:320px;overflow:auto;min-width:230px;box-shadow:0 8px 24px rgba(0,0,0,.12)}.dd .ddl label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:13px;padding:2px 0}
 #pushBox{border-left:4px solid var(--brand)}#pushBox .row label{min-width:0}
 .pg{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.lpop .leaflet-popup-content{font-size:12px;line-height:1.35;margin:8px 10px}.lpop .leaflet-popup-content input,.lpop .leaflet-popup-content select{font-size:12px;max-width:100%}.lpop .leaflet-popup-content button{font-size:12px}
 </style>
 </head>
 <body>
@@ -140,31 +141,33 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
   $('pi').textContent=`Page ${PG+1} of ${pages} · lots ${L.length?PG*PS+1:0}–${Math.min(L.length,(PG+1)*PS)} of ${L.length.toLocaleString()}`;$('pp').disabled=PG===0;$('pn').disabled=PG>=pages-1}
 // Map: satellite (Esri World Imagery, like Google satellite) with road labels, or street map. Zoomed out = dots;
 // zoomed in (16+) = each lot's real boundary drawn on the imagery, colored by result. Click a lot for details.
+// Dec 11, 2026 (Damien): popup was covering the whole lot. Keep it small, scroll inside, tools folded away.
+const PO={maxWidth:290,minWidth:220,maxHeight:230,autoPanPadding:[20,20],className:'lpop'};
 const COL={mail:'#36d17a',check:'#ffc53d',skip:'#ff5a5a'};const RINGS={};let outl=null;
 const popup=r=>`<b>${esc(r.site_addr||'(no street address)')}</b><br>${(+r.acres).toFixed(2)} ac · ${esc(r.owner||'')}<br>APN <b>${esc(apn(r))}</b>${apn(r)!==r.parno?' <span class="small">(tax bill; new county # '+esc(r.parno)+')</span>':''} <button type="button" class="cpy" data-apn="${esc(apn(r))}" style="padding:1px 8px;font-size:12px">Copy</button><br>${esc(r.zoning||'')}${r.frontage_ft?' · '+r.frontage_ft+' ft frontage':''}${lbr(r)!=null?' · likely '+lbr(r)+' lot'+(lbr(r)==1?'':'s')+' by right':''}<br>Sewer: ${esc(r.sewer||'unknown')}${utx(r)}<br>Offer: —<br>${TR.lots[r.id]?.comp?`<b>Your comp: ${money(TR.lots[r.id].comp)}</b>${TR.lots[r.id].ref?' · '+esc(TR.lots[r.id].ref):''}<br>`:'Comp: —<br>'}${sgs(r)}
-${hix(r)}<div class="trn" data-id="${r.id}" style="margin:6px 0;padding:6px;border:1px solid #ccc;border-radius:6px">
+${hix(r)}<details class="tdet"><summary style="cursor:pointer;margin-top:4px"><b>Your comp / Throw out</b></summary><div class="trn" data-id="${r.id}" style="margin:6px 0;padding:6px;border:1px solid #ccc;border-radius:6px">
 <b>Your comp</b><br><input class="tc" type="number" placeholder="Comp price (per lot)" style="width:110px" value="${TR.lots[r.id]?.comp||''}"> <input class="tr" placeholder="Comp address or MLS #" style="width:150px" value="${esc(TR.lots[r.id]?.ref||'')}"><br>
 <input class="tn" placeholder="Note (why this comp)" style="width:266px;margin-top:4px" value="${esc(TR.lots[r.id]?.note||'')}"><br>
 Lots by right <input class="tl" type="number" min="1" style="width:50px;margin-top:4px" value="${TR.lots[r.id]?.lots||''}" placeholder="${lbr(r)??''}"><br>
 <button type="button" class="tsave" style="margin-top:4px">Save comp</button>${SGX.lots[r.id]||NBX.lots[r.id]?' <button type="button" class="tuse" style="margin-top:4px">Use suggestion</button>':''}
 <hr style="margin:6px 0"><b>Throw out</b><br><select class="to"><option>No comps to support</option><option>Recently sold</option><option>Already split / builder bought it</option><option>Owned by a builder or LLC</option><option>Listed on MLS</option><option>No road / landlocked</option><option>Utility / power line easement</option><option>Stream buffer</option><option>Parking lot</option><option>Driveway / access to another property</option><option>Zoning no good</option><option>Bad shape or access</option><option>Wet / flood / creek</option><option>Too steep</option><option>Building or encroachment on it</option><option>Commercial / not residential</option><option>Owner won't sell</option><option>Bad area / not a builder lot</option><option>Other</option></select>
-<input class="tx" placeholder="Or type your own reason" style="width:266px;margin-top:4px"><br><button type="button" class="tout">Throw out</button> <span class="tmsg small"></span></div>${(r.flags||[]).map(esc).join('<br>')}`;
+<input class="tx" placeholder="Or type your own reason" style="width:266px;margin-top:4px"><br><button type="button" class="tout">Throw out</button> <span class="tmsg small"></span></div></details>${(r.flags||[]).map(esc).join('<br>')}`;
 function drawMap(fit=true){if(!map){map=L_init()}if(layer)layer.remove();layer=window.L.layerGroup().addTo(map);const pts=L.filter(r=>r.lat).slice(0,5000);
-  pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r)).addTo(layer)});
+  pts.forEach(r=>{window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict]||'#999',fillOpacity:.9}).bindPopup(popup(r),PO).addTo(layer)});
   if(fit&&pts.length){map.fitBounds(window.L.latLngBounds(pts.map(r=>[r.lat,r.lng])),{padding:[20,20]})}outlines()}
 async function outlines(){if(!map)return;if(outl){outl.remove();outl=null}const z=map.getZoom();if(z<16){if(layer&&!map.hasLayer(layer))layer.addTo(map);return}
   const bb=map.getBounds();const vis=L.filter(r=>r.lat&&bb.contains([r.lat,r.lng])).slice(0,600);const need=vis.filter(r=>!(r.id in RINGS)).map(r=>r.id);
   for(let i=0;i<need.length;i+=150){const {data}=await sb.from('land_parcels').select('id,rings').in('id',need.slice(i,i+150));(data||[]).forEach(d=>RINGS[d.id]=d.rings)}
   if(map.getZoom()<16)return;if(outl)outl.remove();outl=window.L.layerGroup().addTo(map);if(layer)layer.remove();
-  vis.forEach(r=>{const rg=RINGS[r.id];if(!rg){window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict],fillOpacity:.9}).bindPopup(popup(r)).addTo(outl);return}
-   window.L.polygon(rg.map(ring=>ring.map(p=>[p[1],p[0]])),{color:COL[r.verdict]||'#999',weight:2.5,fillOpacity:.18}).bindPopup(popup(r)).bindTooltip(esc(r.site_addr||r.parno),{sticky:true}).addTo(outl)})}
+  vis.forEach(r=>{const rg=RINGS[r.id];if(!rg){window.L.circleMarker([r.lat,r.lng],{radius:5,color:'#fff',weight:1,fillColor:COL[r.verdict],fillOpacity:.9}).bindPopup(popup(r),PO).addTo(outl);return}
+   window.L.polygon(rg.map(ring=>ring.map(p=>[p[1],p[0]])),{color:COL[r.verdict]||'#999',weight:2.5,fillOpacity:.18}).bindPopup(popup(r),PO).bindTooltip(esc(r.site_addr||r.parno),{sticky:true}).addTo(outl)})}
 // clicking a lot in the table flies the map to it, draws its boundary and opens its details
 async function goLot(id){const r=L.find(x=>x.id===id)||ALL.find(x=>x.id===id);if(!r||r.lat==null)return;
   document.querySelectorAll('tr.lot').forEach(t=>t.classList.toggle('on',+t.dataset.id===id));
   $('map').scrollIntoView({behavior:'smooth',block:'center'});
   if(!(id in RINGS)){const {data}=await sb.from('land_parcels').select('id,rings').eq('id',id).maybeSingle();RINGS[id]=data?.rings||null}
   const rg=RINGS[id];if(rg){map.fitBounds(window.L.latLngBounds(rg[0].map(p=>[p[1],p[0]])),{maxZoom:19,padding:[60,60]})}else map.setView([r.lat,r.lng],18);
-  setTimeout(()=>{window.L.popup().setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
+  setTimeout(()=>{window.L.popup(PO).setLatLng([r.lat,r.lng]).setContent(popup(r)).openOn(map)},700)}
 const onCard=async e=>{const hk=e.target.closest('.thiok');if(hk){const id=+hk.dataset.id;const err=await saveTR(id,{hiok:true});hk.outerHTML=err?'<span class="err">Not saved: '+esc(err.message)+'</span>':'<b>Kept. It drops off the spot-check filter.</b>';return}const sv=e.target.closest('.tsave'),ot=e.target.closest('.tout');const us=e.target.closest('.tuse');if(!sv&&!ot&&!us)return;const box=e.target.closest('.trn');const id=+box.dataset.id;const msg=box.querySelector('.tmsg');
   if(us){const r=ALL.find(x=>x.id===id),n=NBX.lots[id];const k=+box.querySelector('.tl').value||nlots(r);const g=SGX.lots[id];if(g){box.querySelector('.tc').value=g.pl;box.querySelector('.tl').value=k;box.querySelector('.tr').value=g.addr+' (sold '+g.date+')';box.querySelector('.tn').value=(g.same?'Same street':'Closest sales')+': '+money(g.pl)+' a lot'+(g.np>1?' ('+money(g.price)+' for '+g.np+')':'')+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}box.querySelector('.tc').value=Math.round(n.price*nbp(r)/500)*500;box.querySelector('.tl').value=k;box.querySelector('.tr').value=n.addr+' (new build, sold '+n.date+')';box.querySelector('.tn').value='No land comp: lowest new build nearby '+money(n.price)+' x '+Math.round(nbp(r)*100)+'%'+(k>1?' x '+k+' lots':'');msg.textContent='Filled in. Check it, then Save comp.';return}
   if(sv){const c=+box.querySelector('.tc').value||null;const tl=+box.querySelector('.tl').value||null;const err=await saveTR(id,{comp:c,ref:box.querySelector('.tr').value.trim(),note:box.querySelector('.tn').value.trim(),...(tl?{lots:tl}:{})});if(err){msg.textContent='Not saved: '+err.message;return}
