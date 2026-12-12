@@ -1852,6 +1852,9 @@ const MAIL_FROM='dominionlandgroup@gmail.com'; // Gmail account the mail-house e
 const MAIL_PIECE=0.55; // cost per letter at the mail house
 // TOP-UP (Nov 2026): the mail house rate needs 5,000+ letters per send; budget caps it at 5,200. A file holds at most 5,000.
 const MAIL_MIN=5000,MAIL_MAX=5200,MAIL_FILE_MAX=5000;
+// Dec 11, 2026 (Damien): blind-offer letters print the offer price and an expiration date. The offer expires
+// OFFER_DAYS after the mail date: about 2 weeks after the owner receives it (letters take 3-5 days), for urgency.
+const OFFER_DAYS=19;
 // ONE LETTER PER OWNER (Nov 2026): an owner (same mailing address, or same lead) with several lots on a mailing gets ONE
 // letter that lists all their parcels. Sizes (5,000 minimum, 5,200 cap) and costs count letters, not lots.
 // Owner = same mailing address + zip: everyone at one household (spouses, co-owners, name spellings) gets ONE letter.
@@ -2088,7 +2091,7 @@ async function _buildMailList(idOrIds,opt={}){
   let _cx={codes:[],prefixes:[]};try{for(const i of ids){const x=await LB.offerCodeClashes(i);_cx.codes.push(...(x.codes||[]));_cx.prefixes.push(...(x.prefixes||[]))}}catch(e){$('m_send').disabled=false;return $('m_msg').innerHTML=`<b style="color:var(--red)">Could not check offer codes: ${esc(e.message)}</b> Nothing was sent. Try again.`}
   if(_cx.codes.length||_cx.prefixes.length){$('m_send').disabled=false;return $('m_msg').innerHTML=`<b style="color:var(--red)">BLOCKED: ${esc(LB.clashMsg(_cx))}</b> Nothing was sent. Fix the codes first (offer_codes_check.sql).`}
   $('m_msg').textContent='Building list…';const all=[];
-  for(let from=0;;from+=1000){const {data,error}=await sb.from('campaign_records').select('id, campaign_id, offer_code, lead_id, property_id, leads(full_name,first_name,last_name,mail_address,mail_city,mail_state,mail_zip,do_not_mail,phone,phone2,phone3,status,tags,notes), properties(apn,address,city,state,zip,county,fips,acres,fields,tags,lat,lng)').in('campaign_id',ids).order('id').range(from,from+999);
+  for(let from=0;;from+=1000){const {data,error}=await sb.from('campaign_records').select('id, campaign_id, offer_code, offer_price, lead_id, property_id, leads(full_name,first_name,last_name,mail_address,mail_city,mail_state,mail_zip,do_not_mail,phone,phone2,phone3,status,tags,notes), properties(apn,address,city,state,zip,county,fips,acres,fields,tags,lat,lng)').in('campaign_id',ids).order('id').range(from,from+999);
     if(error){$('m_msg').textContent=error.message;return}all.push(...data);if(data.length<1000)break}
   const sup=new Set(),on=$('m_sup').checked;if(on){const s=[];for(let f=0;;f+=1000){const r=await sb.from('suppression').select('phone,apn').order('apn',{nullsFirst:true}).order('phone',{nullsFirst:true}).range(f,f+999);if(r.error){$('m_send').disabled=false;return $('m_msg').innerHTML='<b style="color:var(--red)">Could not load the opt-out list: '+esc(r.error.message)+'</b> Nothing was sent.'}s.push(...r.data);if(r.data.length<1000)break}(s||[]).forEach(x=>{if(p10(x.phone).length===10)sup.add(p10(x.phone));if(x.apn)sup.add('A'+LB.apnKey(x.apn))})}
   // open deals (any deal not closed, lost or cancelled) on the contact or the property: never mail them
@@ -2269,6 +2272,9 @@ async function _finishMailList(idOrIds){
     }catch(e){return $('m_msg').innerHTML+=`<br><b style="color:var(--red)">Top-up failed: ${esc(e.message)}</b> Nothing was sent. Try again.`}
     if(log.length)$('m_msg').innerHTML+=`<br><b>Top-up:</b><ul class="small">${log.map(x=>'<li>'+x+'</li>').join('')}</ul>`;window._tuLog=[];window._tuPass=0}
   const {data:_c0s}=await sb.from('campaigns').select('drop_date').in('id',ids);const _c0={drop_date:(_c0s||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]};const _mdate=new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  const _expires=new Date(new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').getTime()+OFFER_DAYS*864e5).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  // offer for the letter = the owner's lots added together (one letter per owner)
+  const _offer=g=>{const v=g.map(x=>+x.offer_price||0);return v.every(x=>x>0)?'$'+v.reduce((a,b)=>a+b,0).toLocaleString('en-US'):''};
   // Teardown letter: one letter per owner; the owner's other properties go in Other_Property_Line
   const tplName=($('m_tpl')?.value||'');const perOwner=/teardown/i.test(tplName);
   const tc=x=>String(x||'').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());
@@ -2283,8 +2289,9 @@ async function _finishMailList(idOrIds){
    .map(r=>{const l0=r.leads||{},l={...l0,full_name:dedupName(l0.full_name)},p=r.properties||{},f=p.fields||{};const nm=splitName(l);return {Salutation:f.Salutation||(/attorney/i.test(tplName)&&l.last_name?'Attorney '+tc(l.last_name):null)||(/\b(llc|inc|corp|co|company|church|ministries|trust|trustees?|estate|bank|association|partners|lp|ltd|holdings)\b/i.test(l.full_name||'')||!nm.first?'Property Owner':tc(nm.first)),Property_Address:paddr(p),Ownership_Line:f.Ownership_Line||'',Neighborhood:f.Neighborhood||f.Subdivision||f.neighborhood||f.subdivision||tc(/^\d{5}$/.test(p.city||'')?'':p.city)||'your neighborhood',Lot_Line:(()=>{const st=String(p.address||'').replace(/^\s*0*\d+[A-Z]?\s+/i,'').trim();return st&&!/N\/A|\?/.test(st)&&/[A-Za-z]{2}/.test(st)?'on '+tc(st):'(parcel '+(p.apn||'')+')'})(),Other_Property_Line:perOwner?otherLine(r):(f.Other_Property_Line||''),Owner:l.full_name||[l.first_name,l.last_name].filter(Boolean).join(' '),Greeting:l.first_name||l.full_name||'Property Owner',
      Mail1:l.mail_address||'',Mail2:'',Mail3:[l.mail_city,[l.mail_state,l.mail_zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),PropertyAddress:p.address||'',PropertyCity:/^\d{5}$/.test(p.city||'')?'':(p.city||''),APN:perOwner?(p.apn||''):joinList([...new Set((byOwner[ownKey(r)]||[r]).map(x=>x.properties?.apn).filter(Boolean))]),Parcels:parcelsText((byOwner[ownKey(r)]||[r]).map(x=>x.properties?.apn)),Lots:String((byOwner[ownKey(r)]||[r]).length),OfferCode:r.offer_code||'',
      OwnerName:l.full_name||[l.first_name,l.last_name].filter(Boolean).join(' '),FirstName:l.first_name||'',LastName:l.last_name||'',MailAddress:l.mail_address||'',MailCity:l.mail_city||'',MailState:l.mail_state||'',MailZip:l.mail_zip||'',
-     PropertyState:p.state||'',PropertyZip:p.zip||(/^\d{5}$/.test(p.city||'')?p.city:''),County:p.county||'',FIPS:p.fips||'',Acres:perOwner?(p.acres!=null?String(+(+p.acres).toFixed(2)):''):joinList((byOwner[ownKey(r)]||[r]).map(x=>x.properties?.acres!=null?String(+(+x.properties.acres).toFixed(2)):'').filter(Boolean)),MailDate:_mdate}});
+     PropertyState:p.state||'',PropertyZip:p.zip||(/^\d{5}$/.test(p.city||'')?p.city:''),County:p.county||'',FIPS:p.fips||'',Acres:perOwner?(p.acres!=null?String(+(+p.acres).toFixed(2)):''):joinList((byOwner[ownKey(r)]||[r]).map(x=>x.properties?.acres!=null?String(+(+x.properties.acres).toFixed(2)):'').filter(Boolean)),MailDate:_mdate,Offer_Price:_offer(byOwner[ownKey(r)]||[r]),OfferExpires:_expires}});
   const missing=rows.filter(r=>!r.OfferCode).length;
+  const noPrice=/blind offer/i.test(tplName)?rows.filter(r=>!r.Offer_Price).length:0;
   const {data:_cs}=await sb.from('campaigns').select('id,name,mail_token').in('id',ids);const CS=ids.map(i=>(_cs||[]).find(x=>x.id===i)).filter(Boolean);
   const c={name:CS.length>1?`${CS[0].name} + ${CS.length-1} more`:CS[0].name,mail_token:CS[0].mail_token};
   // No download: the list goes to secure storage and the draft email links to it (valid 7 days)
@@ -2318,7 +2325,7 @@ async function _finishMailList(idOrIds){
   const {data:_cnm}=await sb.from('campaigns').select('id,name').in('id',ids);
   for(const i of ids){const n=ids.length>1?(_byC[i]||0):rows.length,lots=ids.length>1?(_lotC[i]||0):kept.length;await sb.from('campaigns').update({template:$('m_tpl').value,mail_status:'to_house',mail_to_house_at:new Date().toISOString(),records:lots,cost:/\bJV/i.test((_cnm||[]).find(x=>x.id===i)?.name||'')?0:+(n*MAIL_PIECE).toFixed(2)}).eq('id',i)}
   window._ml=null;window._mlDone=String(ids);
-  $('m_msg').innerHTML=`${rows.length.toLocaleString()} letters (${kept.length.toLocaleString()} lots; ${all.length-kept.length} removed).${missing?` <b style="color:var(--red)">${missing} have no offer code.</b> Add codes before sending; Brandon flags lists without them.`:''}`;
+  $('m_msg').innerHTML=`${rows.length.toLocaleString()} letters (${kept.length.toLocaleString()} lots; ${all.length-kept.length} removed).${noPrice?` <b style="color:var(--red)">${noPrice} have no offer price for the blind offer letter; they would print blank.</b>`:''}${missing?` <b style="color:var(--red)">${missing} have no offer code.</b> Add codes before sending; Brandon flags lists without them.`:''}`;
   const body=`Hello,\n\n${CS.length>1?`Here is ONE list (${rows.length} records) that covers ${CS.length} campaigns: ${CS.map(x=>x.name).join(', ')}. Please run it as a single job with one letter.`:`Here is a new list for "${c.name}" (${rows.length} records).`}${links.length>1?` It comes in ${links.length} files (${MAIL_FILE_MAX.toLocaleString()} max per file); please run them together as one job.`:''} The list (Excel) and the letter (Word merge file) are attached. Mail date: ${_mdate}. Offer codes are in the OfferCode column.\n\nBackup download link for the list (valid 7 days):\n${sl.signedUrl}\n\nLetter template (Word merge file), also attached:
 ${location.origin}/mail-templates/${encodeURIComponent($('m_tpl').value)}
 
