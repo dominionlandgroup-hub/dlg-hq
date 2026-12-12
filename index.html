@@ -2505,9 +2505,16 @@ async function landData(pid,el){try{
   if(tr&&tr.out)comp+=row('Thrown out',esc(tr.out));
   if(hi&&!(tr&&(tr.hiok||tr.comp||tr.out)))comp+=row('Spot check',`<b style="color:var(--red)">Looks too high</b> · real lot sales nearby: median ${money(hi.med)} (${hi.n})`);
   if(!comp)comp=row('Comp','<span class="muted">none in the same town and size range</span>');
+  // offer: what was mailed (campaign record + the % used), or what 65% / 75% of the comp would be
+  let off='';{const {data:cr}=await sb.from('campaign_records').select('campaign_id,offer_price,offer_code,campaigns(name,drop_date)').eq('property_id',pid).order('id',{ascending:false}).limit(3);
+    for(const c of (cr||[])){let ot=null;try{const {data:o}=await sb.from('hub_targets').select('data').eq('key','offer_test_'+c.campaign_id).maybeSingle();ot=o?.data?.parcels?.[p.apn]||null}catch(e){}
+      if(c.offer_price||ot)off+=row('Mailed',`${c.offer_price?'<b>'+money(c.offer_price)+'</b>':'—'}${ot?` · ${Math.round(ot.pct*100)}% of ${money(ot.value)} value (${esc(ot.method||'')})`:''} · code ${esc(c.offer_code||'')} · ${esc(c.campaigns?.name||'')}${c.campaigns?.drop_date?' ('+fmtDate(c.campaigns.drop_date)+')':''}`)}
+    const per=tr&&+tr.comp?+tr.comp:(sg?sg.pl:nb?nb.pl:null);
+    if(per)off+=row('At 65% / 75%',`${money(Math.round(per*.65/500)*500)} / ${money(Math.round(per*.75/500)*500)} a lot`+(tr&&+tr.comp?' (of your comp)':''))}
   el.innerHTML=
    sec('Status',row('Land Data',`<b>${VD[r.verdict]||esc(r.verdict||'')}</b>`)+row('Pulled',r.pulled_at?fmtDate(r.pulled_at):''))+
    sec('Comp',comp)+
+   sec('Offer',off)+
    sec('Lot',row('Zoning',esc(r.zoning||''))+row('Size',(r.acres!=null?(+r.acres).toFixed(2)+' ac':'')+(r.sqft?' · '+Number(r.sqft).toLocaleString()+' sq ft':'')+(r.usable_acres!=null?' · '+(+r.usable_acres).toFixed(2)+' ac usable':''))+row('Frontage',r.frontage_ft!=null?r.frontage_ft+' ft'+(r.landlocked?' · <b style="color:var(--red)">landlocked</b>':''):'')+row('Slope',r.slope_avg!=null?`avg ${r.slope_avg}%`+(r.slope_max!=null?`, max ${r.slope_max}%`:''):'')+row('Flood',r.flood_pct!=null?r.flood_pct+'% in a flood zone':'')+row('Wetland',r.wetland_pct?r.wetland_pct+'%':''))+
    sec('Water & sewer',row('MLS sales nearby',ut?`<b>${esc(ut[0])}</b> · ${esc(ut[1])}`:'')+row('Example',ut&&ut[2]?`${esc(ut[2][0])} · MLS ${esc(ut[2][1])} · ${ut[2][2]} mi · ${esc(ut[2][3])}`:'')+row('County / map',esc(r.sewer||'')))+
    sec('Owner',row('Owned',r.years_owned!=null?(+r.years_owned).toFixed(1)+' yrs'+(r.sale_date?' (since '+fmtDate(r.sale_date)+')':''):'')+row('County land value',r.land_val?money(r.land_val):'')+row('MLS',r.mls_status?esc(r.mls_status)+(r.mls_date?' · '+fmtDate(r.mls_date):''):''))+
