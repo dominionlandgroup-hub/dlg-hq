@@ -2272,7 +2272,7 @@ async function _finishMailList(idOrIds){
     }catch(e){return $('m_msg').innerHTML+=`<br><b style="color:var(--red)">Top-up failed: ${esc(e.message)}</b> Nothing was sent. Try again.`}
     if(log.length)$('m_msg').innerHTML+=`<br><b>Top-up:</b><ul class="small">${log.map(x=>'<li>'+x+'</li>').join('')}</ul>`;window._tuLog=[];window._tuPass=0}
   const {data:_c0s}=await sb.from('campaigns').select('drop_date').in('id',ids);const _c0={drop_date:(_c0s||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]};const _mdate=new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
-  const _expires=new Date(new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').getTime()+OFFER_DAYS*864e5).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  const _expires=(()=>{const d=new Date(new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').getTime()+OFFER_DAYS*864e5);const w=d.getDay();if(w===6)d.setDate(d.getDate()-1);if(w===0)d.setDate(d.getDate()-2);return d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})})(); // weekend -> the Friday before (Damien, Dec 11)
   // offer for the letter = the owner's lots added together (one letter per owner)
   const _offer=g=>{const v=g.map(x=>+x.offer_price||0);return v.every(x=>x>0)?'$'+v.reduce((a,b)=>a+b,0).toLocaleString('en-US'):''};
   // Teardown letter: one letter per owner; the owner's other properties go in Other_Property_Line
