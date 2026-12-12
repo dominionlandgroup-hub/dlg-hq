@@ -1853,8 +1853,8 @@ const MAIL_PIECE=0.55; // cost per letter at the mail house
 // TOP-UP (Nov 2026): the mail house rate needs 5,000+ letters per send; budget caps it at 5,200. A file holds at most 5,000.
 const MAIL_MIN=5000,MAIL_MAX=5200,MAIL_FILE_MAX=5000;
 // Dec 11, 2026 (Damien): blind-offer letters print the offer price and an expiration date. The offer expires
-// OFFER_DAYS after the mail date (about 30 days after the owner receives it).
-const OFFER_DAYS=35;
+// OFFER_DAYS after the mail date: about 2 weeks after the owner receives it (letters take 3-5 days), for urgency.
+const OFFER_DAYS=19;
 // ONE LETTER PER OWNER (Nov 2026): an owner (same mailing address, or same lead) with several lots on a mailing gets ONE
 // letter that lists all their parcels. Sizes (5,000 minimum, 5,200 cap) and costs count letters, not lots.
 // Owner = same mailing address + zip: everyone at one household (spouses, co-owners, name spellings) gets ONE letter.
