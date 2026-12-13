@@ -544,8 +544,8 @@ let _dashSeq=0;async function vDashboard(){
   const S={conv:Math.round(h.conv)+live.conv,calls:Math.round(h.calls)+live.calls,missed:Math.round(h.missed)+live.missed,talk:h.talk+live.talk,texts:Math.round(h.texts)+live.texts,emails:Math.round(h.emails)+live.emails};
   // Calls (Nov 2026): Quo calls from the messages table + what callers logged on the dialer (caller_calls), for the date range
   const {data:cc0}=await sb.from('caller_calls').select('caller_id,outcome,created_at').gte('created_at',aUTC).lte('created_at',bUTC).limit(5000);
-  const {data:cacc}=await sb.from('caller_accounts').select('id,name,call_name');
-  const CC=cc0||[],ccN=o=>CC.filter(c=>o.includes(c.outcome)).length;
+  const {data:cacc0}=await sb.from('caller_accounts').select('id,name,call_name,active');const cacc=(cacc0||[]).filter(a=>a.active!==false),_onC=new Set(cacc.map(a=>a.id));
+  const CC=(cc0||[]).filter(c=>_onC.has(c.caller_id)),ccN=o=>CC.filter(c=>o.includes(c.outcome)).length;
   const dial={logged:CC.length,reached:ccN(['appointment','follow_up','not_interested','transferred']),vm:ccN(['no_answer','voicemail']),appt:ccN(['appointment','transferred']),bad:ccN(['wrong_number'])};
   const byCaller=(cacc||[]).map(a=>{const L=CC.filter(c=>c.caller_id===a.id);return L.length?`${esc(a.call_name||a.name)} ${L.length}`:''}).filter(Boolean).join(' · ');
   const talkFmt=s=>{s=Math.round(s||0);const hh=Math.floor(s/3600),mm=Math.floor(s%3600/60);return hh?`${hh}h ${mm}m`:`${mm}m`};
@@ -2929,7 +2929,7 @@ async function callerTimesheet(A,wk){
   const d10=x=>String(x||'').replace(/\D/g,'').slice(-10);
   const dialsOf=id=>{const ln=d10((acc2||[]).find(a=>a.id===id)?.quo_line||'7042755457');return (dials||[]).filter(m=>d10(m.our_number)===ln).map(m=>new Date(m.created_at))};
   const prev=new Date(etMidnight(wk).getTime()-7*86400000+12*3600000),next=new Date(t0.getTime()+7*86400000+12*3600000);
-  const out=A.filter(a=>a.active||(sh||[]).some(x=>x.caller_id===a.id)).map(a=>{
+  const out=A.filter(a=>a.active||(window._showOffCallers&&(sh||[]).some(x=>x.caller_id===a.id))).map(a=>{/* Dec 13, 2026 (Damien): turned-off callers (Olivia) hidden from the time clock too */
     const S=(sh||[]).filter(x=>x.caller_id===a.id),K0=(cl||[]).filter(x=>x.caller_id===a.id),K=[...K0,...BCW.calls.filter(x=>x.caller_id===a.id)],DL=[...dialsOf(a.id),...BCW.acts.filter(x=>x.caller_id===a.id).map(x=>new Date(x.created_at)),...(EVW||[]).filter(e=>e.caller_id===a.id).map(e=>new Date(e.at))];
     const EV=(EVW||[]).filter(e=>e.caller_id===a.id),ACT=BCW.acts.filter(x=>x.caller_id===a.id);
     // working blocks: in/break_end opens, break_start/out closes
@@ -3008,7 +3008,7 @@ async function vCallers(){
   const probRows=Object.entries(PB).sort((a,b)=>b[1].appt-a[1].appt||b[1].calls-a[1].calls);
   let skipDeals=[];if(skipSt){const {data}=await sb.from('deals').select('id,property_label').eq('stage_id',skipSt.id).limit(200);skipDeals=data||[]}
   if(e1){$('view').innerHTML=`<div class="card"><b>One-time setup needed.</b><p class="small">Run <code>sql/callers.sql</code> in Supabase (SQL Editor, paste, Run). Then reload this page.</p><p class="small muted">${esc(e1.message)}</p></div>`;return}
-  const C=calls||[],A=acc||[];const CK=[...C,...(await builderCalls(since)).calls];
+  const A=acc||[],_on=new Set(A.filter(a=>a.active||window._showOffCallers).map(a=>a.id)),C=(calls||[]).filter(c=>_on.has(c.caller_id));/* Dec 13, 2026: turned-off callers' calls hidden unless 'Show turned-off callers' */const CK=[...C,...(await builderCalls(since)).calls];
   const TS=await callerTimesheet(A,window.CALLER_TS_WEEK||callerWeek());
   const day=c=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(new Date(c.created_at));
   const kp=list=>{const n=o=>list.filter(c=>o.includes(c.outcome)).length;return {calls:list.length,reached:n(['appointment','follow_up','not_interested']),appt:n(['appointment']),fu:n(['follow_up']),ni:n(['not_interested']),na:n(['no_answer','voicemail']),bad:n(['wrong_number'])}};
