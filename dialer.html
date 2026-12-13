@@ -3,10 +3,10 @@
 <title>Damien's Dialer</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
-:root{--bg:#f4f5f2;--card:#fff;--ink:#17211b;--mut:#5f6b63;--line:#dbe1dc;--acc:#1f4d3a;--soft:#e3ede7;--hot:#d9601a;--hotsoft:#fbe9dd;--bad:#b4433a}
+:root{--bg:#f7f6fa;--card:#fff;--ink:#231b30;--mut:#6e6880;--line:#e7e3ee;--acc:#5C2977;--soft:#efe7fb;--hot:#D5A940;--hotsoft:#fbf1d8;--bad:#b23b3b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
 h1{font-size:1.5rem;margin:0}.sub{color:var(--mut);font-size:.85rem}
-.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end;max-width:1240px;margin:0 auto 12px}
+.top .sub{color:#e9def2}.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end;max-width:1240px;margin:0 auto 12px}
 .tabs{display:flex;gap:4px;max-width:1240px;margin:0 auto;border-bottom:1px solid var(--line)}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;font:700 1rem system-ui;color:var(--mut);cursor:pointer}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
@@ -19,13 +19,13 @@ h1{font-size:1.5rem;margin:0}.sub{color:var(--mut);font-size:.85rem}
 .qi{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 12px;cursor:pointer;font:inherit;color:inherit}
 .qi:hover,.qi[aria-current=true]{background:var(--soft)}.qi b{display:block;font-size:.9rem}.qi span{font-size:.76rem;color:var(--mut)}
 .pill{display:inline-block;font:600 .66rem system-ui;text-transform:uppercase;border-radius:999px;padding:1px 7px;background:var(--line);color:var(--mut);margin-left:4px}
-.pill.ok{background:#dcefe2;color:#1d6b35}.pill.due{background:var(--hotsoft);color:var(--hot)}
+.pill.ok{background:#efe7fb;color:#5C2977}.pill.due{background:var(--hotsoft);color:#8a5a00}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;display:grid;gap:16px;min-width:0}
 .card h2{margin:0;font-size:1.4rem}.facts{display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:.78rem;border:1px solid var(--line);border-radius:4px;padding:1px 7px;color:var(--mut)}
 .nums{display:grid;gap:6px}.num{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .num b{font:600 1.1rem ui-monospace,Menlo,monospace;min-width:150px}
 .btn{font:700 .88rem system-ui;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;display:inline-block}
-.btn.p{background:var(--hot);border-color:var(--hot);color:#fff}.btn.g{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.p{background:var(--hot);border-color:var(--hot);color:#231b30}.btn.g{background:var(--acc);border-color:var(--acc);color:#fff}
 .sec h3{margin:0 0 6px;font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;color:var(--acc)}
 pre{white-space:pre-wrap;font:inherit;font-size:.9rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0;max-height:300px;overflow:auto}
 textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;min-height:64px;background:var(--bg)}
@@ -34,11 +34,11 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.msg{font-size:.84rem;color:var(--acc)}
 .hist{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.84rem}.hist time{color:var(--mut);font-family:ui-monospace,monospace;font-size:.76rem;margin-right:6px}
 .kpi{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:12px auto 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-width:120px}.kpi b{display:block;font:700 1.2rem ui-monospace,monospace}.kpi span{font-size:.76rem;color:var(--mut)}
-.verse{max-width:1240px;margin:0 auto 12px;background:linear-gradient(90deg,#1f4d3a,#2c6a50);color:#fff;border-radius:8px;padding:10px 16px;font:italic .95rem/1.4 Georgia,serif}.verse b{display:block;font:700 .72rem system-ui;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:3px;font-style:normal}
-.kpi div.t{border-color:#c9dcd1;background:#f2f8f4}
+.verse{max-width:1240px;margin:0 auto 12px;background:linear-gradient(90deg,#5C2977,#7a3f9c);color:#fff;border-left:4px solid #D5A940;border-radius:8px;padding:10px 16px;font:italic .95rem/1.4 Georgia,serif}.verse b{display:block;font:700 .72rem system-ui;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:3px;font-style:normal}
+.kpi div.t{border-color:#d9c8ea;background:#fbf8fe}
 .empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
 </style></head><body>
-<div class="top"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. 📧 Email opens a Gmail draft · 💬 Text copies the message for Quo.</div></div>
+<div class="top" style="background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. 📧 Email opens a Gmail draft · 💬 Text copies the message for Quo.</div></div>
 <nav class="tabs" role="tablist">
   <!-- Dec 13, 2026 (Damien): agents only in his dialer -->
   <button role="tab" data-t="agents" aria-selected="true">Agents <span id="nA"></span></button>
