@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Damien's Dialer</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17211b;--mut:#5f6b63;--line:#dbe1dc;--acc:#1f4d3a;--soft:#e3ede7;--hot:#d9601a;--hotsoft:#fbe9dd;--bad:#b4433a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+h1{font-size:1.5rem;margin:0}.sub{color:var(--mut);font-size:.85rem}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end;max-width:1240px;margin:0 auto 12px}
+.tabs{display:flex;gap:4px;max-width:1240px;margin:0 auto;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 16px;font:700 1rem system-ui;color:var(--mut);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--hot)}
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;max-width:1240px;margin:14px auto 0;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.q{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.qf{display:flex;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+.qf select,.qf input{font:inherit;font-size:.85rem;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);flex:1 1 140px;min-width:0}
+.ql{max-height:calc(100vh - 230px);overflow:auto}@media(max-width:860px){.ql{max-height:260px}}
+.qi{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 12px;cursor:pointer;font:inherit;color:inherit}
+.qi:hover,.qi[aria-current=true]{background:var(--soft)}.qi b{display:block;font-size:.9rem}.qi span{font-size:.76rem;color:var(--mut)}
+.pill{display:inline-block;font:600 .66rem system-ui;text-transform:uppercase;border-radius:999px;padding:1px 7px;background:var(--line);color:var(--mut);margin-left:4px}
+.pill.ok{background:#dcefe2;color:#1d6b35}.pill.due{background:var(--hotsoft);color:var(--hot)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:18px;display:grid;gap:16px;min-width:0}
+.card h2{margin:0;font-size:1.4rem}.facts{display:flex;flex-wrap:wrap;gap:6px}.tag{font-size:.78rem;border:1px solid var(--line);border-radius:4px;padding:1px 7px;color:var(--mut)}
+.nums{display:grid;gap:6px}.num{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.num b{font:600 1.1rem ui-monospace,Menlo,monospace;min-width:150px}
+.btn{font:700 .88rem system-ui;border-radius:6px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;display:inline-block}
+.btn.p{background:var(--hot);border-color:var(--hot);color:#fff}.btn.g{background:var(--acc);border-color:var(--acc);color:#fff}
+.sec h3{margin:0 0 6px;font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;color:var(--acc)}
+pre{white-space:pre-wrap;font:inherit;font-size:.9rem;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0;max-height:300px;overflow:auto}
+textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;min-height:64px;background:var(--bg)}
+.outs{display:flex;flex-wrap:wrap;gap:6px}.oc{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font:600 .84rem system-ui;cursor:pointer}
+.oc[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.msg{font-size:.84rem;color:var(--acc)}
+.hist{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.84rem}.hist time{color:var(--mut);font-family:ui-monospace,monospace;font-size:.76rem;margin-right:6px}
+.empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
+</style></head><body>
+<div class="top"><div><h1>Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. Email opens a Gmail draft; text copies the message for Quo.</div></div>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-t="sellers" aria-selected="true">Sellers <span id="nS"></span></button>
+  <button role="tab" data-t="builders" aria-selected="false">Builders <span id="nB"></span></button>
+  <button role="tab" data-t="agents" aria-selected="false">Agents <span id="nA"></span></button>
+</nav>
+<div class="grid">
+  <aside class="q"><div class="qf" id="qf"></div><div class="ql" id="ql"><div class="empty">Loading…</div></div></aside>
+  <main class="card" id="card"><div class="empty">Pick someone from the list.</div></main>
+</div>
+<script>
+// Dec 13, 2026 (Damien): one dialer for him: sellers (DLG HQ seller deals), builders (buyers list), buyer's agents (Canopy).
+// Email = Gmail compose draft from damien@dominionlandgroup.land (he sends). Text = copy for Quo. Nothing is sent from this page.
+const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const FROM='damien@dominionlandgroup.land', BUYBOX='dominionlandgroup.land/buybox';
+const LINE={sellers:'(704) 387-3482',builders:'(980) 217-8806',agents:'(980) 217-8806'};
+const OUT={sellers:['No answer','Left voicemail','Call back','Interested','Not selling','Wrong number'],builders:['No answer','Left voicemail','Call back','Sent buy box link','Got buy box','Not interested','Wrong number'],agents:['No answer','Left voicemail','Call back','Has builders','Sent buy box link','Not interested','Wrong number']};
+const SKIP_STAGES=[8,30,32,33]; // Dead, Not interested, Dead, No motivation
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const d10=s=>String(s||'').replace(/\D/g,'').slice(-10), fmt=d=>d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:d;
+const title=s=>String(s||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+let TAB='sellers', DATA={sellers:[],builders:[],agents:[]}, LOG={}, cur=null, outcome='', STAGES={};
+const today=()=>new Date().toISOString().slice(0,10);
+
+const TPL={
+ sellers:p=>({sub:`Your lot${p.addr?' at '+p.addr:''}`,
+  email:`Hi ${p.sal},\n\nThis is Damien Dupee with Dominion Land Group. I'm reaching out about your lot${p.addr?' at '+p.addr:''}.\n\nWe're looking for the opportunity to earn your business. Our goal is to get you your number with the best terms. If you have an offer on the table, give us the opportunity to counter it.\n\nYou can reach me at ${LINE.sellers}.\n\nDamien Dupee\nDominion Land Group\n${LINE.sellers}\n${FROM}`,
+  text:`Hi ${p.sal}, this is Damien with Dominion Land Group about your lot${p.addr?' at '+p.addr:''}. Would you consider an offer? Our goal is to get you your number with the best terms. Reply STOP to unsubscribe.`}),
+ builders:p=>({sub:`Lots for ${p.co}: 2-minute buy box`,
+  email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I specialize in sourcing lots for builders.\n\nAre you buying lots right now? If so, this 2-minute buy box tells me exactly what to look for:\n${BUYBOX}\n\nIf someone else on your team handles land, feel free to forward this.\n\nDamien Dupee\nDominion Land Group\n${LINE.builders}\n${FROM}`,
+  text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. I specialize in sourcing lots for builders. Are you buying lots right now? 2-minute buy box: ${BUYBOX} Reply STOP to unsubscribe.`}),
+ agents:p=>({sub:`Builders looking for lots${p.area?' in '+p.area:''}?`,
+  email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I saw you represented the buyer on a lot sale${p.area?' in '+p.area:''} this year. I specialize in sourcing lots for builders.\n\nDo you have builders actively looking for lots? If one of your builders buys a lot I bring, I pay a 2.5% buyer's agent commission to your brokerage at closing.\n\nIf so, have them fill out this 2-minute buy box:\n${BUYBOX}\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`,
+  text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. Saw you closed a lot deal${p.area?' in '+p.area:''} this year. Do you have builders looking for lots? I pay 2.5% to the buyer's agent at closing. Buy box: ${BUYBOX} Reply STOP to unsubscribe.`})
+};
+
+async function loadLog(){const {data}=await sb.from('hub_targets').select('data').eq('key','damien_dialer_log_v1').maybeSingle();LOG=data?.data||{}}
+async function saveLog(){return (await sb.from('hub_targets').upsert({key:'damien_dialer_log_v1',data:LOG,updated_at:new Date().toISOString()})).error}
+const hist=k=>LOG[k]||[], lastOf=k=>{const h=hist(k);return h[h.length-1]};
+
+async function loadSellers(){
+  const {data:st}=await sb.from('board_stages').select('id,name').eq('board','seller'); (st||[]).forEach(s=>STAGES[s.id]=s.name.replace(/^Duet - /,''));
+  let D=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('deals').select('id,lead_id,stage_id,property_label,notes,status').eq('board','seller').neq('status','lost').range(f,f+999);if(error)throw error;D.push(...data);if(data.length<1000)break}
+  D=D.filter(d=>!SKIP_STAGES.includes(d.stage_id));
+  const ids=[...new Set(D.map(d=>d.lead_id).filter(Boolean))],L={};
+  for(let i=0;i<ids.length;i+=200){const {data}=await sb.from('leads').select('id,first_name,last_name,full_name,phone,phone2,phone3,email,prop_address,prop_city,county').in('id',ids.slice(i,i+200));(data||[]).forEach(l=>L[l.id]=l)}
+  return D.map(d=>{const l=L[d.lead_id]||{};const ph=new Map();
+    [l.phone,l.phone2,l.phone3].forEach(x=>{const n=d10(x);if(n.length===10)ph.set(n,'on lead')});
+    String(d.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40)||'from notes')}});
+    const last=title(l.last_name||(l.full_name||'').split(' ').slice(-1)[0]||'');
+    return {k:'s'+d.id,id:d.id,kind:'sellers',name:title(l.full_name||[l.first_name,l.last_name].join(' '))||d.property_label||'Seller',sal:last?('Mr./Ms. '+last):'there',
+      addr:d.property_label||[l.prop_address,l.prop_city].filter(Boolean).join(', '),email:l.email||'',phones:[...ph].map(([n,w])=>({n,w})),grp:STAGES[d.stage_id]||'',notes:d.notes||'',county:l.county||''}});
+}
+async function loadBuilders(){
+  let B=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('buyers').select('id,name,company,phone,email,counties,notes,bb_status,bb_submitted_at,kind').eq('kind','builder').range(f,f+999);if(error)throw error;B.push(...data);if(data.length<1000)break}
+  return B.filter(b=>d10(b.phone).length===10&&!/removed|bounced|stopped/i.test(b.bb_status||'')).map(b=>{
+    const ph=new Map([[d10(b.phone),'main']]);String(b.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40))}});
+    const co=(b.company||b.name||'').replace(/,?\s*\b(LLC|INC|CORP)\b\.?/gi,'').trim(); const pm=String(b.notes||'').match(/People: ([A-Z][a-z]+)/);
+    return {k:'b'+b.id,id:b.id,kind:'builders',name:b.company||b.name,co,first:pm?pm[1]:'',email:b.email||'',phones:[...ph].map(([n,w])=>({n,w})),grp:b.bb_submitted_at?'Has buy box':'No buy box yet',county:(b.counties||[]).join(', '),notes:b.notes||''}});
+}
+async function loadAgents(){
+  const {data}=await sb.from('hub_targets').select('data').eq('key','canopy_buyer_agents_v1').single();
+  return (data.data.agents||[]).filter(a=>d10(a.phone).length===10).map((a,i)=>{
+    const ph=[{n:d10(a.phone),w:'agent'}];if(d10(a.office_phone).length===10&&d10(a.office_phone)!==d10(a.phone))ph.push({n:d10(a.office_phone),w:'office: '+(a.office||'')});
+    const both=a.also_listing_agent_on&&a.also_listing_agent_on>=a.deals; // only ever on both sides of the deal: bottom of the list
+    return {k:'a'+(a.mls_id||i),id:a.mls_id||i,kind:'agents',name:a.name,first:(a.name||'').split(' ')[0],email:a.email||'',phones:ph,grp:(a.counties||[]).join(', '),county:(a.counties||[]).join(', '),
+      area:(a.cities||[])[0]||'',deals:a.deals,both,office:a.office||'',examples:a.examples||[],last:a.last_close||''}})
+   .sort((x,y)=>(x.both-y.both)||(y.deals-x.deals));
+}
+
+function filters(){
+  const L=DATA[TAB]; const grps=[...new Set(L.map(x=>TAB==='agents'?(x.county.split(', ')[0]||''):x.grp).filter(Boolean))].sort();
+  $('#qf').innerHTML=`<select id="fg"><option value="">${TAB==='sellers'?'All stages':TAB==='builders'?'All builders':'All counties'}</option>${grps.map(g=>`<option>${esc(g)}</option>`).join('')}</select>
+   <select id="fs"><option value="todo">Not called yet</option><option value="due">Call backs</option><option value="all">Everyone</option></select><input id="fq" type="search" placeholder="Search">`;
+  ['fg','fs','fq'].forEach(id=>$('#'+id).addEventListener('input',renderList));
+}
+function shown(){
+  const g=$('#fg')?.value||'',s=$('#fs')?.value||'todo',q=($('#fq')?.value||'').toLowerCase();
+  return DATA[TAB].filter(x=>{const l=lastOf(x.k);
+    if(g&&!(TAB==='agents'?x.county.includes(g):x.grp===g))return false;
+    if(s==='todo'&&l)return false; if(s==='due'&&!(l&&l.outcome==='Call back'))return false;
+    if(l&&/Not selling|Not interested|Wrong number/.test(l.outcome)&&s!=='all')return false;
+    return !q||(x.name+' '+x.county+' '+(x.addr||'')).toLowerCase().includes(q)});
+}
+function renderList(){
+  const L=shown(); $('#ql').innerHTML=L.length?L.slice(0,400).map(x=>{const l=lastOf(x.k);
+    return `<button class="qi" data-k="${esc(x.k)}" aria-current="${cur&&cur.k===x.k}"><b>${esc(x.name)}${l?`<span class="pill ${l.outcome==='Call back'?'due':'ok'}">${esc(l.outcome)}</span>`:''}</b><span>${esc(TAB==='agents'?x.deals+' lot deals · '+x.county:TAB==='sellers'?(x.grp+' · '+(x.addr||'')):(x.county||x.grp))}</span></button>`}).join('')+(L.length>400?`<div class="empty">Showing 400 of ${L.length}. Use the filters.</div>`:''):'<div class="empty">Nobody here. Try another filter.</div>';
+  $('#ql').querySelectorAll('.qi').forEach(b=>b.onclick=()=>openOne(b.dataset.k));
+}
+function gmail(to,sub,body){return `https://mail.google.com/mail/u/${encodeURIComponent(FROM)}/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`}
+function openOne(k){
+  cur=DATA[TAB].find(x=>x.k===k); outcome=''; if(!cur)return; renderList();
+  const t=TPL[TAB](cur), h=hist(k);
+  $('#card').innerHTML=`<div><h2>${esc(cur.name)}</h2><div class="facts">
+    ${cur.grp?`<span class="tag">${esc(cur.grp)}</span>`:''}${cur.addr?`<span class="tag">${esc(cur.addr)}</span>`:''}${TAB==='agents'?`<span class="tag">${cur.deals} lot deals</span><span class="tag">${esc(cur.office)}</span>${cur.last?`<span class="tag">last close ${esc(cur.last)}</span>`:''}`:''}</div></div>
+   <div class="sec"><h3>Call from ${LINE[TAB]}</h3><div class="nums">${cur.phones.map(p=>`<div class="num"><b>${fmt(p.n)}</b><span class="sub">${esc(p.w||'')}</span><a class="btn g" href="tel:+1${p.n}">Call</a><button class="btn" data-copy="${esc(t.text)}">Copy text</button><a class="btn" href="sms:+1${p.n}">Text</a></div>`).join('')||'<span class="sub">No phone on file.</span>'}</div>
+    <div class="sub" style="margin-top:4px">Text: copy the message, then send it from ${LINE[TAB]} in Quo.</div></div>
+   <div class="sec"><h3>Text message</h3><pre>${esc(t.text)}</pre></div>
+   <div class="sec"><h3>Email</h3>${cur.email?`<div class="row"><span>${esc(cur.email)}</span><a class="btn p" target="_blank" rel="noopener" href="${gmail(cur.email,t.sub,t.email)}">Email (opens a draft)</a></div>`:`<div class="sub">No email on file${TAB==='agents'?' (Canopy doesn\'t show buyer agent emails)':''}.</div>`}<pre style="margin-top:6px">${esc(t.email)}</pre></div>
+   ${TAB==='agents'&&cur.examples.length?`<div class="sec"><h3>Lots they helped buy</h3><pre>${esc(cur.examples.map(e=>`${e.date}  $${(e.price||0).toLocaleString()}  ${e.address}  (MLS ${e.ml})`).join('\n'))}</pre></div>`:''}
+   ${cur.notes?`<div class="sec"><h3>Notes in DLG HQ</h3><pre>${esc(cur.notes)}</pre></div>`:''}
+   <div class="sec"><h3>How did it go?</h3><div class="outs">${OUT[TAB].map(o=>`<button class="oc" data-o="${esc(o)}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>
+    <textarea id="note" placeholder="What they said, next step…" style="margin-top:8px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn p" id="save">Save &amp; next</button><span class="msg" id="msg"></span></div></div>
+   ${h.length?`<div class="sec"><h3>Your calls</h3><ul class="hist">${h.slice().reverse().map(x=>`<li><time>${esc(x.at.slice(0,16).replace('T',' '))}</time><b>${esc(x.outcome)}</b> ${esc(x.note||'')}</li>`).join('')}</ul></div>`:''}`;
+  $('#card').querySelectorAll('.oc').forEach(b=>b.onclick=()=>{outcome=b.dataset.o;$('#card').querySelectorAll('.oc').forEach(y=>y.setAttribute('aria-pressed',y===b))});
+  $('#card').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied'}catch(e){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='Copy text',1500)});
+  $('#save').onclick=save;
+}
+async function save(){
+  if(!outcome){$('#msg').textContent='Pick how it went first.';return}
+  const note=$('#note').value.trim(), at=new Date().toISOString(), x=cur;
+  (LOG[x.k]=LOG[x.k]||[]).push({at,outcome,note}); const e=await saveLog(); if(e){$('#msg').textContent='Not saved: '+e.message;return}
+  const stamp=new Date().toLocaleString('en-US',{month:'long',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+  const line=`Damien call ${stamp}: ${outcome}${note?' - '+note:''}`;
+  if(x.kind==='sellers'){const nn=line+(outcome==='Not selling'?'\nNot Selling':'')+'\n\n'+(x.notes||'');await sb.from('deals').update({notes:nn}).eq('id',x.id);x.notes=nn}
+  if(x.kind==='builders'){const nn=(x.notes?x.notes+'\n\n':'')+line;await sb.from('buyers').update({notes:nn}).eq('id',x.id);x.notes=nn}
+  $('#msg').textContent='Saved.'; const L=shown(); const nx=L.find(y=>y.k!==x.k); counts(); if(nx)openOne(nx.k); else renderList();
+}
+function counts(){$('#nS').textContent=DATA.sellers.length;$('#nB').textContent=DATA.builders.length;$('#nA').textContent=DATA.agents.length}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
+(async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
+  try{await loadLog();[DATA.sellers,DATA.builders,DATA.agents]=await Promise.all([loadSellers(),loadBuilders(),loadAgents()]);}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
+  $('#sub').textContent='Sellers from DLG HQ, builders from your buyers list, buyer\'s agents from Canopy lot sales.';counts();filters();renderList()})();
+</script>
+</body></html>
