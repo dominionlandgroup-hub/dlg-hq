@@ -38,9 +38,8 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 </style></head><body>
 <div class="top"><div><h1>Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. Email opens a Gmail draft; text copies the message for Quo.</div></div>
 <nav class="tabs" role="tablist">
-  <button role="tab" data-t="sellers" aria-selected="true">Sellers <span id="nS"></span></button>
-  <button role="tab" data-t="builders" aria-selected="false">Builders <span id="nB"></span></button>
-  <button role="tab" data-t="agents" aria-selected="false">Agents <span id="nA"></span></button>
+  <!-- Dec 13, 2026 (Damien): agents only in his dialer -->
+  <button role="tab" data-t="agents" aria-selected="true">Agents <span id="nA"></span></button>
 </nav>
 <div class="kpi" id="kpi"></div>
 <div class="grid">
@@ -60,7 +59,7 @@ const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>
 const OWN=new Set(['9809902356','7042755457','7043873482','9802178806','2023215846']); // DLG's own numbers show up in call notes; never list them
 const d10=s=>String(s||'').replace(/\D/g,'').slice(-10), fmt=d=>d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:d;
 const title=s=>String(s||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
-let TAB='sellers', DATA={sellers:[],builders:[],agents:[]}, LOG={}, cur=null, outcome='', STAGES={};
+let TAB='agents', DATA={sellers:[],builders:[],agents:[]}, LOG={}, cur=null, outcome='', STAGES={};
 const today=()=>new Date().toISOString().slice(0,10);
 
 const TPL={
@@ -165,10 +164,10 @@ function kpis(){const pre={sellers:'s',builders:'b',agents:'a'}[TAB],now=new Dat
   const C=since=>{let calls=0,talk=0,vm=0,win=0,ppl=new Set();for(const[k,h]of Object.entries(LOG)){if(!k.startsWith(pre))continue;for(const x of h){if(x.at.slice(0,10)<since)continue;calls++;ppl.add(k);if(x.outcome==='Left voicemail')vm++;if(!/No answer|Left voicemail|Wrong number/.test(x.outcome))talk++;if(WIN[TAB].includes(x.outcome))win++}}return{calls,talk,vm,win,ppl:ppl.size}};
   const a=C(t0),b=C(w0),wl=TAB==='sellers'?'interested':TAB==='builders'?'buy box links / buy boxes':'have builders / links sent';
   $('#kpi').innerHTML=[['Calls today',a.calls],['Talked to today',a.talk],['Voicemails today',a.vm],[wl+' today',a.win],['Calls this week',b.calls],['Talked to this week',b.talk],[wl+' this week',b.win]].map(([l,v])=>`<div><b>${v}</b><span>${esc(l)}</span></div>`).join('')}
-function counts(){kpis();$('#nS').textContent=DATA.sellers.length;$('#nB').textContent=DATA.builders.length;$('#nA').textContent=DATA.agents.length}
+function counts(){kpis();$('#nA').textContent=DATA.agents.length}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;kpis();document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
-  try{await loadLog();[DATA.sellers,DATA.builders,DATA.agents]=await Promise.all([loadSellers(),loadBuilders(),loadAgents()]);}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
-  $('#sub').textContent='Sellers from DLG HQ, builders from your buyers list, buyer\'s agents from Canopy lot sales.';counts();filters();renderList()})();
+  try{await loadLog();DATA.agents=await loadAgents();}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
+  $('#sub').textContent='Buyer\'s agents from Canopy lot sales, most lot deals first.';counts();filters();renderList()})();
 </script>
 </body></html>
