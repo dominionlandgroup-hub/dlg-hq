@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#5C2977">
+<meta name="theme-color" content="#1f4d3a">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <title>DLG Caller</title>
@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
-:root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--brand2:#7a3f9c;--gold:#D5A940;--red:#b23b3b;--green:#2f6b3a;--chip:#f2ecf7}
+:root{color-scheme:light;--bg:#f4f5f2;--card:#fff;--ink:#17211b;--muted:#5f6b63;--line:#dbe1dc;--brand:#1f4d3a;--brand2:#2c6a50;--gold:#d9601a;--red:#b4433a;--green:#1d6b35;--chip:#e3ede7}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
 button{font:inherit;cursor:pointer}input,textarea,select{font:inherit;color:inherit}
@@ -34,7 +34,7 @@ header{background:var(--brand);color:#fff;padding:10px 16px;display:flex;align-i
 header h1{font-size:17px}
 .clock{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cst{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:rgba(255,255,255,.18)}
-.cst.working{background:#2f6b3a}.cst.break{background:#D5A940;color:#231b30}.cst.off{background:#b23b3b}
+.cst.working{background:#2f6b3a}.cst.break{background:#d9601a;color:#fff}.cst.off{background:#b23b3b}
 .kpis{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .kpi{background:rgba(255,255,255,.14);border-radius:8px;padding:4px 10px;font-size:12px;white-space:nowrap}
 .kpi b{font-size:15px;margin-right:3px}
@@ -44,7 +44,7 @@ aside{border-right:1px solid var(--line);background:#fff;overflow:auto;max-heigh
 .qsearch{position:sticky;top:0;background:#fff;padding:10px 12px;border-bottom:1px solid var(--line);z-index:1}.qsearch input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit}#sres h3{margin-top:6px}
 aside h3{font-size:13px;padding:12px 14px 6px;color:var(--muted)}
 .q{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:9px 14px}
-.q:hover{background:var(--chip)}.q.on{background:#efe7fb;box-shadow:inset 3px 0 0 var(--brand)}
+.q:hover{background:var(--chip)}.q.on{background:#e3ede7;box-shadow:inset 3px 0 0 var(--brand)}
 .q .o{font-weight:600;font-size:14px}.q .s{font-size:12px;color:var(--muted)}
 .q .due{font-size:11px;font-weight:700;color:#8a5a00;background:#fbf1d8;border-radius:6px;padding:1px 6px;margin-left:4px}
 main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
@@ -62,12 +62,12 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .outs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .out{border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px;font-weight:700;text-align:left}
 .out small{display:block;font-weight:500;color:var(--muted);font-size:12px}
-.out[aria-pressed=true]{border-color:var(--brand);background:#efe7fb}
+.out[aria-pressed=true]{border-color:var(--brand);background:#e3ede7}
 .out.appt[aria-pressed=true]{border-color:var(--green);background:#e3f1e6}
 .when-et{font-size:12.5px;color:var(--green);margin-top:4px;font-weight:600}
 .hist{font-size:13px;border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap}
 .empty{text-align:center;padding:60px 16px;color:var(--muted)}
-.script{border-color:#d9c8ea;background:#fbf8fe}.script .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.script{border-color:#c9dcd1;background:#f7faf8}.script .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .ttl{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}.tbtn{border:0;background:#fff;padding:6px 12px;font-weight:600}.tbtn[aria-pressed=true]{background:var(--brand);color:#fff}
 #lname{width:170px;padding:6px 10px}.line{font-size:18px;font-weight:600;margin:10px 0 0;line-height:1.4}
 .rules{font-size:13px;background:#fbf7ec;border:1px solid #efe1b8;border-radius:10px;padding:10px 12px;margin-bottom:16px}
@@ -75,11 +75,11 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .called{font-size:12px;font-weight:700;color:#1a7f4b;background:#e6f4ec;border-radius:6px;padding:1px 7px;white-space:nowrap}.called:empty{display:none}
 .badb{border:1px solid var(--red);background:#fff;color:var(--red);border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .callb{background:var(--green);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
-.hbtn.hot{background:var(--gold);border-color:var(--gold);color:#231b30}
+.hbtn.hot{background:var(--gold);border-color:var(--gold);color:#fff}
 #missed .mc{margin:10px 12px;border:2px solid #c0392b;background:#fdecea;border-radius:10px;padding:10px 12px}#missed h3{margin:0 0 6px;color:#a52a1d;font-size:14px}#missed button{display:block;width:100%;text-align:left;background:#fff;border:1px solid #f0c4bf;border-radius:8px;padding:7px 9px;margin-top:6px;font:inherit;cursor:pointer}#missed small{color:#7a3b34}
 .pv{background:#fbf1d8;color:#6b4a00;border-bottom:1px solid #efe1b8;padding:8px 16px;font-size:13.5px}
-dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(35,27,48,.3)}
-dialog::backdrop{background:rgba(35,27,48,.45)}
+dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(23,33,27,.3)}
+dialog::backdrop{background:rgba(23,33,27,.45)}
 .dh{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
 .dh h2{font-size:18px}.dh .x{margin-left:auto;border:0;background:transparent;font-size:22px;line-height:1;color:var(--muted)}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;padding:10px 16px 0;border-bottom:1px solid var(--line);position:sticky;top:53px;background:#fff;z-index:1}
@@ -90,21 +90,21 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
 .gb table{border-collapse:collapse;width:100%;font-size:13.5px;margin:6px 0}.gb td,.gb th{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}.gb th{background:var(--chip)}
 .gb pre{background:var(--chip);border-radius:8px;padding:10px 12px;white-space:pre-wrap;font-size:13px}
 .rv{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}.rv b{color:var(--brand)}
-.faqq{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.fq{border:1px solid #d9c8ea;background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--brand)}
+.faqq{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.fq{border:1px solid #c9dcd1;background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--brand)}
 .fq[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
 .bookrow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.bookbtn{flex:1 1 220px;display:block;text-align:center;text-decoration:none;border:0;border-radius:10px;padding:12px;font-weight:800;font-size:15px;background:var(--green);color:#fff}
-.heirq{margin-top:10px;background:#fbf7ff;border:1px solid #d9c8ea;border-radius:10px;padding:8px 12px;font-size:14px}.heirq summary{font-weight:700;cursor:pointer}.heirq ol{margin:6px 0 2px;padding-left:20px}
+.heirq{margin-top:10px;background:#f2f8f4;border:1px solid #c9dcd1;border-radius:10px;padding:8px 12px;font-size:14px}.heirq summary{font-weight:700;cursor:pointer}.heirq ol{margin:6px 0 2px;padding-left:20px}
 .heirbox{margin-top:12px;border:2px solid var(--gold);border-radius:10px;padding:4px 12px 12px;background:#fffbef}
-.verse{margin:0 0 12px;background:#fbf7ff;border-left:4px solid var(--gold);border-radius:10px;padding:10px 14px;font-size:15px;font-style:italic}.verse b{display:block;font-style:normal;font-size:13px;color:var(--muted);margin-top:4px}
-.fa{margin-top:8px;font-size:15px;font-weight:600;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px}
+.verse{margin:0 0 12px;background:linear-gradient(90deg,#1f4d3a,#2c6a50);color:#fff;border-radius:10px;padding:10px 16px;font:italic 15px/1.4 Georgia,serif}.verse b{display:block;font:700 12px Inter,system-ui;letter-spacing:.05em;text-transform:uppercase;opacity:.85;margin-top:4px;font-style:normal}
+.fa{margin-top:8px;font-size:15px;font-weight:600;background:#fff;border:1px solid #c9dcd1;border-radius:10px;padding:10px 12px}
 .tf{padding:6px 18px 20px}.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;z-index:9}
 .nudge{position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100% - 32px));background:#b42318;color:#fff;padding:12px 16px;border-radius:10px;font-size:15px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center}
 .nudge button{background:#fff;color:#b42318;border:0;border-radius:7px;padding:6px 12px;font-weight:600;cursor:pointer}
 @media (max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}main{max-height:none}.kpis{margin-left:0}}
 .mode{display:flex;gap:6px;padding:10px 14px 0}.mode button{flex:1;border:2px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-weight:700;color:var(--muted)}
-.dripb{border:1px solid var(--brand);background:#efe7fb;color:var(--brand);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12px}
-.mode button[aria-pressed=true]{border-color:var(--brand);background:#efe7fb;color:var(--brand)}
+.dripb{border:1px solid var(--brand);background:#e3ede7;color:var(--brand);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12px}
+.mode button[aria-pressed=true]{border-color:var(--brand);background:#e3ede7;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -124,16 +124,16 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
 
 <div id="app" class="hidden">
   <header>
-    <h1>DLG Caller</h1><span class="small" id="meName"></span>
+    <h1>📞 DLG Caller</h1><span class="small" id="meName"></span>
     <div class="kpis" id="kpis" aria-label="Today"></div>
     <span class="clock" id="clock" aria-label="Time clock"></span>
-    <button class="hbtn" id="guideBtn" type="button">Guide</button>
-    <button class="hbtn hot" id="textBtn" type="button">Text Damien</button>
+    <button class="hbtn" id="guideBtn" type="button">📘 Guide</button>
+    <button class="hbtn hot" id="textBtn" type="button">💬 Text Damien</button>
     <button class="btn ghost" id="outBtn" type="button">Sign out</button>
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">Sellers</button><button type="button" data-m="builders" aria-pressed="false">Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">🏡 Sellers</button><button type="button" data-m="builders" aria-pressed="false">🏗️ Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="🔎 Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">📋 Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -169,7 +169,7 @@ const SKIP_STAGE='Duet - Needs Skip Trace';
 // Scripture (KJV) - shown only on Damien's own login, never on another caller's screen
 const VERSES=[['I can do all things through Christ which strengtheneth me.','Philippians 4:13'],['Commit thy works unto the LORD, and thy thoughts shall be established.','Proverbs 16:3'],['Trust in the LORD with all thine heart; and lean not unto thine own understanding.','Proverbs 3:5'],['In all thy ways acknowledge him, and he shall direct thy paths.','Proverbs 3:6'],['The hand of the diligent shall make rich.','Proverbs 10:4'],['Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.','Joshua 1:9'],['For I know the thoughts that I think toward you, saith the LORD, thoughts of peace, and not of evil, to give you an expected end.','Jeremiah 29:11'],['But my God shall supply all your need according to his riches in glory by Christ Jesus.','Philippians 4:19'],['Let us not be weary in well doing: for in due season we shall reap, if we faint not.','Galatians 6:9'],['And whatsoever ye do, do it heartily, as to the Lord, and not unto men.','Colossians 3:23'],['But thou shalt remember the LORD thy God: for it is he that giveth thee power to get wealth.','Deuteronomy 8:18'],['Delight thyself also in the LORD; and he shall give thee the desires of thine heart.','Psalm 37:4'],['The LORD is my shepherd; I shall not want.','Psalm 23:1'],['Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you.','Matthew 7:7'],['With men this is impossible; but with God all things are possible.','Matthew 19:26'],['Seest thou a man diligent in his business? he shall stand before kings.','Proverbs 22:29'],['The blessing of the LORD, it maketh rich, and he addeth no sorrow with it.','Proverbs 10:22'],['They that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles.','Isaiah 40:31'],['And we know that all things work together for good to them that love God.','Romans 8:28'],['Except the LORD build the house, they labour in vain that build it.','Psalm 127:1'],['A good name is rather to be chosen than great riches.','Proverbs 22:1'],['Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee.','Isaiah 41:10'],['Whatsoever thy hand findeth to do, do it with thy might.','Ecclesiastes 9:10'],['This is the day which the LORD hath made; we will rejoice and be glad in it.','Psalm 118:24']];
 const isDamien=()=>!PREVIEW&&/^damien\b/i.test(String(window.MENAME||'').trim());
-const verseHtml=id=>{if(!isDamien())return '';const [t,r]=VERSES[Math.abs(+id||0)%VERSES.length];return `<div class="verse">"${esc(t)}"<b>${esc(r)}</b></div>`};
+const verseHtml=id=>{/* Dec 13, 2026 (Damien): scripture on the caller screen for every caller */const [t,r]=VERSES[Math.abs(+id||0)%VERSES.length];return `<div class="verse">🙏 "${esc(t)}"<b>${esc(r)}</b></div>`};
 const HEIRQ=['"Do you have a price in mind?" (write it down; never give a price or an offer)','"Who else in the family has a share of the land? What are their names, and how are they related to you?"','"Is everyone on board with selling and able to sign? Is anyone against it, hard to reach, or passed away?"','"Was an estate opened? Who is the executor?"','"Can you share their numbers, or have them on the call with Damien?"','Then press Book the call with Damien below and book it with them on the line.'];
 const SKIP_TEMPLATE="Name - relationship to owner: \nMobile: \nLandline: \nAge / city: \nFound on: ";
 const SITES=[['TruePeopleSearch','https://www.truepeoplesearch.com'],['FastPeopleSearch','https://www.fastpeoplesearch.com'],['CyberBackgroundChecks','https://www.cyberbackgroundchecks.com']];
@@ -252,7 +252,7 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
   <p>Never call a number marked DO NOT USE, a number belonging to someone who has died, a number struck through in red, or anyone who asked not to be called again.</p>
   <p>If the person who answers isn't the person you asked for, ask if they know how to reach them. If not, log <b>Bad number</b> and try the next number. When the last number is marked bad, the lead goes back to research on its own. When new numbers or other heirs are found, it comes back to your list.</p>
   <h3>Keep hammering</h3><ul><li>Call every heir on the card, not just the first one. Try each person's mobile first, then their other numbers.</li><li>Ask everyone who answers: "How are you related to [owner]?" Write the answer in "Who did you talk to" (e.g. "Gloria Smith - daughter"). If they aren't family, ask who in the family you should talk to and get that number.</li><li>A lead that gets 3 no-answers or voicemails in a row rests for 7 days, then comes back to your list. After 10 tries with no answer it goes back to research.</li></ul>
-  <h3>Call script</h3><p>Use Mr. or Ms. and their last name, and name the property. The opening line at the top of each lead is filled in for you.</p>
+  <h3>🗒️ Call script</h3><p>Use Mr. or Ms. and their last name, and name the property. The opening line at the top of each lead is filled in for you.</p>
   <table><tr><th>They say</th><th>You say</th><th>Log it as</th></tr>
    <tr><td>Yes or maybe</td><td>"Great. Do you have a price in mind?" Write it down, then: "Damien handles the details and the offer himself. Let's get a quick call on his calendar. What day this week works for you?" Press <b>Book the call with Damien</b> on the lead and book it with them on the line. Then ask about the heirs: how many there are, their names, whether they all agree, whether an estate was opened and who the executor is, and whether everyone is willing and able to sign. Get the other heirs' numbers. Write it all in the heir check.</td><td>Appointment set</td></tr>
    <tr><td>"How much will you pay?"</td><td>"Do you have a price in mind?" Write it down, then: "Damien goes over numbers himself. He looks at the property first so he can give you a real offer. Let's get you on his calendar."</td><td>Appointment set or Follow up</td></tr>
@@ -260,7 +260,7 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
    <tr><td>No</td><td>"Understood. Thank you for your time, have a good day."</td><td>Not interested</td></tr>
    <tr><td>Wrong person</td><td>"Do you know how I can reach [name]?"</td><td>Bad number (if no help)</td></tr>
    <tr><td>Voicemail (3rd try)</td><td>"Hi Ms. Johnson, this is ${me} with Dominion Land Group. I was inquiring about your vacant lot at 2364 Main Street, Monroe. We wanted to see if you had any interest in selling. If so, give us a call back or send a text to ${window.LINE||'(704) 275-5457'}. Thank you." It's filled in for you on every lead. When there's no street address it names the county instead, like "your 2 vacant lots in Cabarrus County."</td><td>Left voicemail</td></tr></table>
-  <h3>Book the call with Damien</h3><p>Anyone who is open to selling, gave a price, asks for an offer, or wants to talk to Damien (even today) gets a call booked on his calendar. There are no live transfers.</p><ol>
+  <h3>📅 Book the call with Damien</h3><p>Anyone who is open to selling, gave a price, asks for an offer, or wants to talk to Damien (even today) gets a call booked on his calendar. There are no live transfers.</p><ol>
    <li>Say: "Damien handles the offer himself. Let's get a quick call on his calendar. What day works best for you?"</li>
    <li>Press the green <b>Book the call with Damien</b> button on the lead. His booking page opens in a new tab: ${BOOK_URL}</li>
    <li>Pick the day and time with them while they're on the line. Enter <b>their</b> name, phone and email (not yours), and the property in the notes box. Read the day and time back to them.</li>
@@ -391,7 +391,7 @@ async function clockDo(k){if(k==='out'&&!confirm('Clock out for the day?'))retur
 setInterval(drawClock,30000);
 async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e){return}
   window.REVIEWS=s.reviews||[];window.MENAME=s.name||'';if(isDamien()&&!window.__agentsOnly){window.__agentsOnly=1;/* Dec 13, 2026 (Damien): his caller login shows only his buyer's-agent dialer; the seller/builder caller and its stats are for Mary */const f=document.createElement('iframe');f.src='dialer.html';f.title='Agents dialer';f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#fff';document.body.appendChild(f);document.body.style.overflow='hidden';[...document.body.children].forEach(c=>{if(c!==f)c.style.visibility='hidden'})}$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
-  $('kpis').innerHTML=[['calls','Logged'],['reached','Reached'],['appointments','Appts'],['follow_ups','Follow-ups'],['not_interested','Not int.'],['bad_numbers','Bad #']]
+  $('kpis').innerHTML=[['calls','📞 Logged'],['reached','🗣️ Reached'],['appointments','📅 Appts'],['follow_ups','🔁 Follow-ups'],['not_interested','🚫 Not int.'],['bad_numbers','❌ Bad #']]
     .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo()}
 // Quo: every dial/text from this caller's line (sql/caller_quo.sql) - counts all dials and marks numbers already called
 let QUO={},QUOT={calls:0,texts:0};
@@ -480,7 +480,7 @@ async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null
      <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then press <b>Start texts</b> if the number is a mobile.</p>
      <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="bbAsk">📝 Ask the 6 buy box questions</button></div>
-     <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
+     <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #c9dcd1;border-radius:10px;padding:10px 12px">
        <p class="small muted" style="margin:0 0 8px">Read each question out loud, then tap or type what they say. About 2 minutes. Their answers save to their buy box in DLG HQ.</p>
        <p class="small" style="margin:0"><b>1.</b> "What areas are you buying lots in right now?"</p>
        <input id="bqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Concord, Harrisburg, all of Cabarrus)" style="width:100%;margin:4px 0 10px">
@@ -494,13 +494,13 @@ async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null
        <button type="button" class="btn" id="bqSave">Save their buy box</button> <span class="small" id="bqMsg"></span>
        <p class="small muted" style="margin:8px 0 0">Then pick <b>Filled out the buy box with them</b> below. ${B.code?`Need every question? <a href="${BB_URL+B.code}" target="_blank" rel="noopener">Open the full form</a>.`:''}</p></div>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only</span><button type="button" class="btn ghost" id="bCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
-       <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
+       <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #c9dcd1;border-radius:9px;padding:8px 10px"></p></div></div>
    <div class="cols"><div>
     <div class="card"><h2>${esc(B.name)}</h2><div class="facts"><div>County</div><div>${esc(B.county||'—')}</div>${B.cities?`<div>Town</div><div>${esc(B.cities)}</div>`:''}<div>Activity</div><div class="small">${esc(act||'Built new homes in the last 12 months')}</div>${mail?`<div>Company address</div><div class="small">${esc(mail)}</div>`:''}</div>
      <p class="small muted" style="margin:10px 0 0">The numbers below are people tied to the company's address. Confirm you're talking to the owner before you pitch.</p></div>
-    ${B.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">Earlier calls</h3>${B.calls.map(c=>`<div class="hist"><b>${esc(BLBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}</div>`).join('')}</div>`:''}
+    ${B.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🕘 Earlier calls</h3>${B.calls.map(c=>`<div class="hist"><b>${esc(BLBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}</div>`).join('')}</div>`:''}
    </div><div>
-    <form class="card" id="bForm"><h3 style="font-size:16px">Log this call</h3>
+    <form class="card" id="bForm"><h3 style="font-size:16px">✅ Log this call</h3>
      <label>1. Which number did you call?</label>
      <div id="phs">${P.length?P.map((p,i)=>`<label class="ph${p.bad?' bad':''}" style="font-weight:400;margin:0"><input type="radio" name="ph" value="${esc(p.fmt)}" ${p.bad?'disabled':''} ${!p.bad&&!P.slice(0,i).some(x=>!x.bad)?'checked':''}><span class="num">${esc(p.fmt)}</span>${p.bad?'':`<a class="callb" href="tel:+1${p.d}" data-d="${p.d}">Call</a>${/mobile/i.test(p.ctx)?` <button type="button" class="dripb drip" data-d="${p.d}">Start texts</button>`:''} <span class="called" data-cd="${p.d}"></span>`}<span class="ctx">${p.bad?'Bad number - ':''}${esc(p.ctx)}</span></label>`).join(''):'<p class="small muted">No phone numbers on this builder. Pick All numbers bad.</p>'}</div>
      <p class="small muted" style="margin:4px 0 0">Start texts = 4 texts with their buy box link over 2 weeks from Damien's builder line. They stop when the builder replies or fills out the form. Use it after a voicemail or when they're too busy.</p>
@@ -551,13 +551,13 @@ async function openLookup(id){leaveLookup(id);LKOPEN=id;ev('open_lookup',id);BOU
   const sc=/,\s*SC\b/i.test(mail);
   $('main').innerHTML=`<div class="rules"><b>Find the owner's number.</b> Search by hand only, one builder at a time. Spend 10 minutes max, then move on.</div>
    <div class="cols"><div><div class="card"><h2>${esc(B.name)}</h2><div class="facts"><div>County</div><div>${esc(B.county||'—')}</div>${act?`<div>Activity</div><div class="small">${esc(act)}</div>`:''}${mail?`<div>Company address</div><div class="small">${esc(mail)}</div>`:''}</div></div>
-    <div class="card"><h3 style="font-size:15px">Steps</h3><ol class="small" style="padding-left:18px;margin:6px 0 0">
+    <div class="card"><h3 style="font-size:15px">👣 Steps</h3><ol class="small" style="padding-left:18px;margin:6px 0 0">
      <li>Open the <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">NC Secretary of State business entity search</a>. Search: <b>${esc(coName(B.name))}</b></li>
      <li>Click the company. Make sure it's the right one: name matches, <b>Current-Active</b>, address or county fits.</li>
      <li>Click <b>View Filings</b>, then open the most recent filing at the top (usually the <b>Annual Report</b>).</li>
      <li>Find the owner (company official / manager / member) and the <b>phone number</b> on the report.</li>
      <li>Type each person below with their title and number(s). More than one person? Press <b>+ Add another person</b>. Same person listed twice (like "John Smith" and "John Smith II") with the same number? Put both names in one person and enter the number once.</li></ol></div></div>
-   <div><form class="card" id="lkForm"><h3 style="font-size:16px">What you found</h3>
+   <div><form class="card" id="lkForm"><h3 style="font-size:16px">🔎 What you found</h3>
      <div id="lkPeople"></div>
      <button class="btn ghost wide" type="button" id="lkAddP" style="margin:4px 0 10px">+ Add another person</button>
      <label for="lkNote">Note <span class="muted">(optional: where you found them)</span></label><input id="lkNote" type="text" placeholder="e.g. NC SOS annual report 2026">
@@ -675,7 +675,7 @@ async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('mai
      <p class="small muted" id="vmLine" style="margin:6px 0 0"></p>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only, after the voicemail</span>
        <button type="button" class="btn" id="txSend" style="padding:6px 12px;margin-left:auto">Send text</button><button type="button" class="btn ghost" id="txCopy" style="padding:6px 12px">Copy text</button></div>
-       <p class="small" id="txLine" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div>
+       <p class="small" id="txLine" style="margin:6px 0 0;background:#fff;border:1px solid #c9dcd1;border-radius:9px;padding:8px 10px"></p></div>
      <div class="faqq" aria-label="If the seller asks"><span class="small muted" style="align-self:center">If they ask:</span>${FAQ.map(([q],i)=>`<button type="button" class="fq" data-f="${i}" aria-pressed="false">${esc(q)}</button>`).join('')}</div>
      <div class="fa hidden" id="faqA" aria-live="polite"></div>
      <details class="heirq" open><summary>Interested? Ask these, then book the call</summary><ol>${HEIRQ.map(q=>`<li>${esc(q)}</li>`).join('')}</ol></details>
@@ -685,11 +685,11 @@ async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('mai
     <div class="card"><h2>${esc(niceName(L.owner)||'Owner')}</h2>${callPerson(L)?`<div class="small"><b>Call:</b> ${esc(callPerson(L))}</div>`:''}<div class="muted small">${esc(String(L.label||'').replace(/^\S+\s+/,''))}</div>
      <div class="facts"><div>Property</div><div>${esc(L.property||'—')}</div><div>County</div><div>${esc(L.county||'—')}${L.acres?` · ${esc(L.acres)} ac`:''}</div><div>Parcel</div><div>${esc(L.apn||'—')}</div><div>Owner mailing</div><div>${esc(L.mail||'—')}</div><div>Column</div><div>${esc(L.stage.replace('Duet - ',''))}</div></div>
      ${callCard(L,P)}</div>
-    ${L.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">Earlier calls</h3>${L.calls.map(c=>`<div class="hist"><b>${esc(LBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}${c.appt?`\nAppointment: ${esc(etFmt(c.appt))}`:''}</div>`).join('')}</div>`:''}
+    ${L.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🕘 Earlier calls</h3>${L.calls.map(c=>`<div class="hist"><b>${esc(LBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}${c.appt?`\nAppointment: ${esc(etFmt(c.appt))}`:''}</div>`).join('')}</div>`:''}
    </div>
    <div>
     ${L.stage===SKIP_STAGE?'<div class="card"><p>This lead is waiting on new numbers from Damien. It comes back to your list when they are added.</p></div>':`<form class="card" id="logForm">
-     <h3 style="font-size:16px">Log this call</h3>
+     <h3 style="font-size:16px">✅ Log this call</h3>
      <label>1. Which number did you call?</label>
      ${!P.some(p=>!p.bad)?'<p class="small" style="background:#fbf1d8;border-radius:8px;padding:8px 10px;margin:0 0 6px"><b>No good numbers left.</b> Pick <b>All numbers bad</b> below.</p>':''}<div id="phs">${P.length?P.map((p,i)=>`<label class="ph${p.bad?' bad':''}" style="font-weight:400;margin:0"><input type="radio" name="ph" value="${esc(p.fmt)}" ${p.bad?'disabled':''} ${!p.bad&&!P.slice(0,i).some(x=>!x.bad)?'checked':''}><span class="num">${esc(p.fmt)}</span>${p.bad?'':`<a class="callb" href="tel:+1${p.d}" data-d="${p.d}">Call</a> <button type="button" class="badb" data-bad="${esc(p.fmt)}" aria-label="Mark ${esc(p.fmt)} as a bad number">Bad number</button> <span class="called" data-cd="${p.d}"></span>`}<span class="ctx">${p.bad?'Bad number - ':''}${esc(whoLabel(p.ctx))}</span></label>`).join(''):'<p class="small muted">No phone numbers found on this lead. Tell Damien.</p>'}</div>
      <input id="other" type="hidden" value="">
