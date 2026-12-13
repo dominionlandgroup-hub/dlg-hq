@@ -104,7 +104,7 @@ let ALL=[],L=[],PG=0;const PS=200;let map,layer;
 async function load(){
   const {data:{session}}=await sb.auth.getSession();if(!session){$('sub').innerHTML='<span class="err">Sign in to DLG HQ first, then reload this page.</span>';return}
   const {data:cs}=await sb.from('land_parcels').select('county,state').limit(1);
-  const counties=['Mecklenburg','Union','Gaston','Iredell','Cabarrus','Rowan','Lincoln','Cleveland'];$('fCounty').innerHTML=counties.map(c=>`<option>${c}</option>`).join('')+'<option value="ALL">All counties</option>';window._LCOUNTIES=counties;
+  const counties=['Mecklenburg','Union','Gaston','Iredell','Cabarrus','Rowan','Lincoln','Cleveland','Catawba'];$('fCounty').innerHTML=counties.map(c=>`<option>${c}</option>`).join('')+'<option value="ALL">All counties</option>';window._LCOUNTIES=counties;
   await loadCounty();}
 async function loadCounty(){const c0=$('fCounty').value;ALL=[];
   for(const c of (c0==='ALL'?window._LCOUNTIES:[c0])){let last=0;$('sub').textContent='Loading '+c+'…';

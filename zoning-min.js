@@ -13,6 +13,14 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(r.county==='Gaston'){const cty=town==='Gaston County';
     if(cty&&/^R-[123]$/.test(zz))return D(sew?12000:30000,80);if(cty&&zz==='RLD')return D(87120,100);
     const RS={'RS-20':[20000,70],'RS-12':[12000,65],'RS-8':[8000,60]};if(RS[zz]&&(cty||town==='Gastonia'))return D(...RS[zz])}
+  // Dec 12, 2026: Catawba (single-family detached, from each ordinance; no zone sized from its name):
+  // County UDO Table 44-404-1; Hickory LDC 7.1; Newton Table 4-2; Conover Sec. 311.1; Maiden UDO 7.1; Long View Table 5-2.
+  if(r.county==='Catawba'){const K={County:{RCON:[217800,250],'R-80':[80000,150],'R-40':[40000,100],'R-30':[30000,75],'R-20':[sew?15000:20000,75],'R-15':[15000,75],'R-12':[12000,75],'R-10':[10000,60],'R-7':[7000,60]},
+    Hickory:{'R-1':[21780,100],'R-2':[10890,80],'R-3':[5445,50],'R-4':[3630,40]},
+    Newton:{'R-20':[sew?15000:20000,100],'R-20A':[sew?11000:20000,100],'R-11':[11000,75],'R-9':[9000,75],'R-7':[7000,60],'R-7A':[7000,60]},
+    Conover:{'R-20':[sew?9000:20000,100],'R-9':[9000,75],'R-9A':[9000,75]},
+    Maiden:{'R-20':[20000,100],'R-15':[15000,80],'R-15SF':[15000,80],'R-11':[11000,75],'R-8':[8000,70]},
+    'Long View':{'R-2':[15000,70],'R-3':[15000,70]}}[town];const v=K&&K[zz.toUpperCase().replace('RCON','RCON')];if(v)return D(...v)}
   if(/UNION COUNTY|FAIRVIEW|WEDDINGTON/.test(T)){const U={'RA-40':[40000,120],'R-40':[40000,120],'RA-20':[20000,100],'R-20':[20000,100],'R-15':[15000,80],'R-10':[10000,70],'R-6':[6000,50]};if(U[zz])return D(...U[zz])}
   if(/INDIAN TRAIL/.test(T)){const U={'SF-1':[20000,100],'SF-2':[15000,80],'SF-3':[12000,80]};if(U[zz])return D(...U[zz])}
   if(/^MONROE/.test(T)){const U={RLD:[20000,100],RMD:[12000,75]};if(U[zz])return D(...U[zz])}
