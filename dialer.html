@@ -38,7 +38,7 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .kpi div.t{border-color:#d9c8ea;background:#fbf8fe}
 .empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
 </style></head><body>
-<div class="top" style="background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. 📧 Email opens a Gmail draft · 💬 Text copies the message for Quo.</div></div>
+<div class="top" style="background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">📧 Email opens a Gmail draft · 💬 Text copies the message for Quo. After your first text or email, agents get 3 automatic nudges (day 3, 7, 14) until they answer.</div></div>
 <nav class="tabs" role="tablist">
   <!-- Dec 13, 2026 (Damien): agents only in his dialer -->
   <button role="tab" data-t="agents" aria-selected="true">Agents <span id="nA"></span></button>
@@ -71,7 +71,11 @@ const VERSES=[['I can do all things through Christ which strengtheneth me.','Phi
 const NUDGE_DAYS=[3,7,14];
 function nudgeDue(k){const h=hist(k);const em=h.filter(x=>x.type==='email');if(!em.length)return 0;if(h.some(x=>/Has builders|Not interested|Wrong number|Replied/.test(x.outcome||'')))return 0;
   const first=new Date(em[0].at),n=em.length;if(n>NUDGE_DAYS.length)return 0;const due=new Date(first.getTime()+NUDGE_DAYS[n-1]*864e5);return due<=new Date()?n:0}
-function track(type){if(!cur)return;(LOG[cur.k]=LOG[cur.k]||[]).push({at:new Date().toISOString(),type,outcome:type==='text'?'Texted':'Emailed'});saveLog();kpis();renderList()}
+function track(type){if(!cur)return;(LOG[cur.k]=LOG[cur.k]||[]).push({at:new Date().toISOString(),type,outcome:type==='text'?'Texted':'Emailed'});saveLog();kpis();renderList();enroll(cur,type)}
+// Dec 13, 2026 (Damien approved): the first text/email is his; the agent-drip function then sends the day 3, 7, 14 nudges on its own
+async function enroll(x,ch){if(x.kind!=='agents')return;if(ch==='email'&&!x.email)return;
+  const {data:ex}=await sb.from('agent_drip').select('id').eq('channel',ch).eq('mls_id',String(x.id)).maybeSingle();if(ex)return;
+  await sb.from('agent_drip').insert({channel:ch,mls_id:String(x.id),name:x.name,first_name:x.first,area:x.area,phone:(x.phones[0]||{}).n||'',email:x.email||'',next_at:new Date(Date.now()+3*864e5).toISOString()})}
 
 const TPL={
  sellers:p=>({sub:`Your lot${p.addr?' at '+p.addr:''}`,
@@ -80,9 +84,9 @@ const TPL={
  builders:p=>({sub:`Lots for ${p.co}: 2-minute buy box`,
   email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I specialize in sourcing lots for builders.\n\nAre you buying lots right now? If so, this 2-minute buy box tells me exactly what to look for:\n${BUYBOX}\n\nIf someone else on your team handles land, feel free to forward this.\n\nDamien Dupee\nDominion Land Group\n${LINE.builders}\n${FROM}`,
   text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. I specialize in sourcing lots for builders. Are you buying lots right now? 2-minute buy box: ${BUYBOX} Reply STOP to unsubscribe.`}),
- agents:p=>({sub:`🏡 Builders looking for lots${p.area?' in '+p.area:''}?`,
-  email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I saw you represented the buyer on a lot sale${p.area?' in '+p.area:''} this year. I specialize in sourcing lots for builders.\n\nDo you have builders actively looking for lots? If one of your builders buys a lot I bring, I pay a 2.5% buyer's agent commission to your brokerage at closing.\n\nIf so, have them fill out this 2-minute buy box:\n${BUYBOX}\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`,
-  text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. Saw you closed a lot deal${p.area?' in '+p.area:''} this year. Do you have builders looking for lots? I pay 2.5% to the buyer's agent at closing. Buy box: ${BUYBOX} Reply STOP to unsubscribe.`})
+ agents:p=>({sub:`🏡 Lots for your builder clients`,
+  email:`Hi ${p.first||'there'},\n\nThis is Damien with Dominion Land Group. I just tried calling. I source lots for builders.\n\nDo you have builders actively looking for lots${p.area?' in '+p.area:''}? If so, have them fill out this quick buy box so I can start hunting:\n${BUYBOX}\n\nI pay a 2.5% buyer's agent commission to your brokerage at closing.\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`,
+  text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. Just tried calling. I source lots for builders. Do you have builders actively looking for lots${p.area?' in '+p.area:''}? If so, have them fill out this quick buy box so I can start hunting: ${BUYBOX}. I pay 2.5% to your brokerage at closing. Reply STOP to unsubscribe.`})
 };
 
 // Agent email nudges (Dec 13, 2026): short, friendly, emoji subject lines. Drafts only until Damien turns on auto-send.
