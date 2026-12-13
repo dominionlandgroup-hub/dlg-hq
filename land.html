@@ -134,7 +134,7 @@ function draw(){const n=k=>L.filter(r=>r.verdict===k).length;
     <td>${r.acres?(+r.acres).toFixed(2):'—'}<br><span class="fl">${r.sqft?r.sqft.toLocaleString()+' sf':''}</span></td>
     <td>${esc(r.owner||'')}<br><span class="fl">${esc([r.mail_city,r.mail_state].filter(Boolean).join(', '))}</span>${OWNN[okey(r)]>1?`<br><b class="fl">Owner has ${OWNN[okey(r)]} lots</b>`:''}</td>
     <td>${r.years_owned!=null?r.years_owned+' yrs':'<span class="fl">no date</span>'}</td>
-    <td class="fl">${esc(r.zoning||'—')}</td><td>${r.frontage_ft?r.frontage_ft+' ft':'—'}</td><td>${lbr(r)>=2?`<b>Likely ${lbr(r)} lots</b>`:lbr(r)===1?'1 lot':'<span class="fl">—</span>'}</td><td class="fl">${esc(r.sewer||'—')}${UT.lots[r.id]?`<br><b>MLS: ${esc(uts(r))}</b><br>${esc(utw(r))}`:''}</td><td>${r.flood_pct!=null?r.flood_pct+'%':'—'}</td>
+    <td class="fl">${esc(r.zoning||'—')}</td><td>${r.frontage_ft?r.frontage_ft+' ft':'—'}</td><td>${TR.lots[r.id]?.lots?`<b>${TR.lots[r.id].lots} lot${TR.lots[r.id].lots>1?'s':''}</b><br><span class="small">your count</span>`:lbr(r)>=2?`<b>Likely ${lbr(r)} lots</b>`:lbr(r)===1?'1 lot':'<span class="fl">—</span>'}</td><td class="fl">${esc(r.sewer||'—')}${UT.lots[r.id]?`<br><b>MLS: ${esc(uts(r))}</b><br>${esc(utw(r))}`:''}</td><td>${r.flood_pct!=null?r.flood_pct+'%':'—'}</td>
     <td class="fl">${esc(r.mls_status||'')}${r.mls_date?'<br>'+esc(r.mls_date):''}</td>
     <td class="fl">${(r.flags||[]).map(esc).join('<br>')}</td></tr>`}).join('')||'<tr><td colspan="12" class="muted">No lots match these filters.</td></tr>';
   document.querySelectorAll('tr.lot').forEach(tr=>tr.addEventListener('click',e=>{if(e.target.closest('a'))return;goLot(+tr.dataset.id)}));
@@ -173,7 +173,8 @@ const onCard=async e=>{const hk=e.target.closest('.thiok');if(hk){const id=+hk.d
   if(sv){const c=+box.querySelector('.tc').value||null;const tl=+box.querySelector('.tl').value||null;const err=await saveTR(id,{comp:c,ref:box.querySelector('.tr').value.trim(),note:box.querySelector('.tn').value.trim(),...(tl?{lots:tl}:{})});if(err){msg.textContent='Not saved: '+err.message;return}
     // Dec 9, 2026 (Damien): a lot skipped only for having no comp goes back to Mail as soon as he saves a comp on it
     const r=ALL.find(x=>x.id===id);if(c&&r&&r.verdict==='skip'&&(r.flags||[]).some(f=>f.startsWith('No comp in the same town'))){const fl=(r.flags||[]).filter(f=>!f.startsWith('No comp in the same town'));const {error:e2}=await sb.from('land_parcels').update({verdict:'mail',flags:fl}).eq('id',id);if(!e2){r.verdict='mail';r.flags=fl;msg.textContent='Saved. Back in Mail with your comp.';draw();return}}
-    msg.textContent='Saved';return}
+    // Dec 12, 2026 (Damien): after a save, redraw so the lot leaves the check / spot-check list and shows your lot count
+    msg.textContent='Saved. Your comp is what the offer uses.';apply();return}
   const why=(box.querySelector('.tx').value.trim())||box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
   const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out. Close this card when you are done; the map stays put.';draw()};
 const onCopy=e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
