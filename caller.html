@@ -76,6 +76,7 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .badb{border:1px solid var(--red);background:#fff;color:var(--red);border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .callb{background:var(--green);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
 .hbtn.hot{background:var(--gold);border-color:var(--gold);color:#231b30}
+#missed .mc{margin:10px 12px;border:2px solid #c0392b;background:#fdecea;border-radius:10px;padding:10px 12px}#missed h3{margin:0 0 6px;color:#a52a1d;font-size:14px}#missed button{display:block;width:100%;text-align:left;background:#fff;border:1px solid #f0c4bf;border-radius:8px;padding:7px 9px;margin-top:6px;font:inherit;cursor:pointer}#missed small{color:#7a3b34}
 .pv{background:#fbf1d8;color:#6b4a00;border-bottom:1px solid #efe1b8;padding:8px 16px;font-size:13.5px}
 dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(35,27,48,.3)}
 dialog::backdrop{background:rgba(35,27,48,.45)}
@@ -132,7 +133,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">Sellers</button><button type="button" data-m="builders" aria-pressed="false">Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">Sellers</button><button type="button" data-m="builders" aria-pressed="false">Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -394,7 +395,15 @@ async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e
     .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo()}
 // Quo: every dial/text from this caller's line (sql/caller_quo.sql) - counts all dials and marks numbers already called
 let QUO={},QUOT={calls:0,texts:0};
-async function loadQuo(){if(PREVIEW)return;try{const q=await rpc('caller_quo',{tok:TOK});QUO={};(q.dialed||[]).forEach(x=>QUO[x.num]=x);QUOT={calls:q.calls_today||0,texts:q.texts_today||0};
+// Dec 13, 2026 (Damien): missed calls on her line from the day before (last 7 days) that she hasn't called or texted back (sql/caller_missed.sql)
+const fmtNum=d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):d;
+async function loadMissed(){if(PREVIEW||isDamien())return;let M=[];try{M=await rpc('caller_missed',{tok:TOK})||[]}catch(e){return}
+  const box=$('missed');if(!box)return;if(!M.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="mc" role="alert"><h3>📞 Call back first: ${M.length} missed call${M.length>1?'s':''}</h3><div class="small">These people called your line and you haven't called back yet. Call them before your list.</div>`+
+   M.map(m=>`<button type="button" data-n="${esc(m.num)}"><b>${esc(fmtNum(m.num))}</b><br><small>Missed ${esc(new Date(m.missed_at).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${m.n>1?' · called '+m.n+' times':''} · tap to find the lead</small></button>`).join('')+'</div>';
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('qSearch').value=b.dataset.n;runSearch()})}
+setInterval(()=>{if(TOK)loadMissed()},300000);
+async function loadQuo(){loadMissed();if(PREVIEW)return;try{const q=await rpc('caller_quo',{tok:TOK});QUO={};(q.dialed||[]).forEach(x=>QUO[x.num]=x);QUOT={calls:q.calls_today||0,texts:q.texts_today||0};
     // a dial from her Quo line counts as activity, so calling several numbers on one card before saving doesn't show as idle
     const lastDial=Math.max(0,...(q.dialed||[]).map(x=>Date.parse(x.last_at)||0));if(lastDial>LASTACT){markActive();LASTACT=lastDial}}catch(e){return}
   const k=$('kpis');if(k){k.querySelector('.qk')?.remove();k.insertAdjacentHTML('afterbegin',`<span class="kpi qk" title="Every call and text from your Quo line today"><b>${QUOT.calls}</b>Dials <b style="margin-left:6px">${QUOT.texts}</b>Texts</span>`)}
