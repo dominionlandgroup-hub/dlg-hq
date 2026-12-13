@@ -338,7 +338,7 @@ async function roadCheck(g){const pts=g.flat();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
    if(segs.some(([u,v])=>{const dx=v[0]-u[0],dy=v[1]-u[1],L2=dx*dx+dy*dy;let t=L2?((q[0]-u[0])*dx+(q[1]-u[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(q[0]-u[0]-t*dx,q[1]-u[1]-t*dy)<=15}))len+=D/n}}}return Math.round(len*3.281)};
  const dirt=near(paths(un)),pub=near([...paths(st),...paths(tw)]);return {dirt,pub}}
 // every rule, cheapest first; stops at the first reason to skip
-async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
+async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=((r.owner||'')+' '+(r.owner2||'')).toUpperCase().trim(); // Dec 13, 2026: both owner lines (an HOA or company is often on the 2nd line)
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
  if(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
  if(/SEPTIC\/WELL LOT/i.test(r.use_desc||''))skip.push('Community septic/well lot (county use code SEPTIC/WELL LOT)'); // Dec 9, 2026 (Damien)
@@ -376,7 +376,7 @@ const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
   await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
-  const scope=$('scope').value;const rows=await allRows('id,parno,owner,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
+  const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
