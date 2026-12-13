@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-12';
+  const RULES_VERSION = '2026-12-13';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -14,6 +14,8 @@
   const get = async k => (await sb.from('hub_targets').select('data').eq('key', k).maybeSingle()).data?.data;
   // Rule 3: size bracket per buildable lot
   const bracket = ac => ac == null ? null : ac < 0.5 ? 0 : ac < 1 ? 1 : ac < 2 ? 2 : ac < 5 ? 3 : ac <= 10.05 ? 4 : 5;
+  // Dec 13, 2026 fix: a lot just under a cutoff (0.48 ac) and one just over (0.52 ac) are the same size - count it as the same bracket when within 20% (min 0.1 ac)
+  const sameSize = (subj, comp) => subj == null || comp == null ? false : bracket(subj) === bracket(comp) || Math.abs(subj - comp) <= Math.max(0.1, 0.2 * subj);
   const COMPANY = /\b(LLC|L L C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|PARTNERS|PARTNERSHIP|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|ENTERPRISES|DEVELOPMENT|HOMES|BUILDERS|CONSTRUCTION|REALTY)\b/;
   const KEEP = /CHURCH|IGLESIA|TEMPLO|ASAMBLEA|MINISTR|TRUST|ESTATE|HEIRS/;
 
@@ -115,7 +117,7 @@
         let res = null;
         if (isClient) {
           // Land: same ZIP, same size bracket, 1/2 mile then 1.5 miles (Dec 11, was 1 mile); closed beats under contract; lower of the 2 closest
-          const L0 = LAND.filter(p => p.zip && p.zip === zip && bracket(p.ac) === br).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) }));
+          const L0 = LAND.filter(p => p.zip && p.zip === zip && sameSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) }));
           // Outliers out: over 2x or under 1/2 the median of 3+ same-size sales within 1/2 mile; or over half the nearby new-build median
           const half = L0.filter(x => x.d <= 0.5), m3 = half.length >= 3 ? med(half.map(x => x.p.pl)) : null;
           const ok = x => (!m3 || (x.p.pl <= 2 * m3 && x.p.pl >= m3 / 2)) && (!nbMed || x.p.pl <= nbMed / 2);
@@ -140,7 +142,7 @@
               // NEW Dec 10 rule (cap): compare with real lot sales of any size within 1 mile (closed, 2025+). If the lower of the
               // 2 closest is lower, use it.
               // Dec 10b: only real lot sales in the SAME size bracket within 1/2 mile can cap (a cheap odd lot of another size no longer drags a good lot down)
-              const any = LAND.filter(p => !p.uc && p.date >= '2025-01-01' && bracket(p.ac) === br).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 0.5).sort((a, b) => a.d - b.d).slice(0, 2);
+              const any = LAND.filter(p => !p.uc && p.date >= '2025-01-01' && sameSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 0.5).sort((a, b) => a.d - b.d).slice(0, 2);
               if (any.length) { const lo2 = any.slice().sort((a, b) => a.p.pl - b.p.pl)[0]; const v2 = Math.round(lo2.p.pl * mk(r.county, lo2.p.date) / 50) * 50; if (v2 < pl) { cap = { from: pl, addr: lo2.p.addr, mls: lo2.p.mls, date: lo2.p.date, d: +lo2.d.toFixed(2) }; pl = v2; } }
               res = { kind: 'newbuild', pl, lo, pct, mkt: f, n: N.length, cap };
             }
