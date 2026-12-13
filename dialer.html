@@ -53,7 +53,8 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const FROM='damien@dominionlandgroup.land', BUYBOX='dominionlandgroup.land/buybox';
-const LINE={sellers:'(704) 387-3482',builders:'(980) 217-8806',agents:'(980) 217-8806'};
+// Dec 13, 2026 (Damien): (980) 217-8806 is now Mary's line; all of Damien's own calls and texts use (704) 387-3482
+const LINE={sellers:'(704) 387-3482',builders:'(704) 387-3482',agents:'(704) 387-3482'};
 const OUT={sellers:['No answer','Left voicemail','Call back','Interested','Not selling','Wrong number'],builders:['No answer','Left voicemail','Call back','Sent buy box link','Got buy box','Not interested','Wrong number'],agents:['No answer','Left voicemail','Call back','Has builders','Sent buy box link','Not interested','Wrong number']};
 const SKIP_STAGES=[8,30,32,33]; // Dead, Not interested, Dead, No motivation
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
