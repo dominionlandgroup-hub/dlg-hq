@@ -33,6 +33,7 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .oc[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.msg{font-size:.84rem;color:var(--acc)}
 .hist{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.84rem}.hist time{color:var(--mut);font-family:ui-monospace,monospace;font-size:.76rem;margin-right:6px}
+.kpi{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:12px auto 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-width:120px}.kpi b{display:block;font:700 1.2rem ui-monospace,monospace}.kpi span{font-size:.76rem;color:var(--mut)}
 .empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
 </style></head><body>
 <div class="top"><div><h1>Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. Email opens a Gmail draft; text copies the message for Quo.</div></div>
@@ -41,6 +42,7 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
   <button role="tab" data-t="builders" aria-selected="false">Builders <span id="nB"></span></button>
   <button role="tab" data-t="agents" aria-selected="false">Agents <span id="nA"></span></button>
 </nav>
+<div class="kpi" id="kpi"></div>
 <div class="grid">
   <aside class="q"><div class="qf" id="qf"></div><div class="ql" id="ql"><div class="empty">Loading…</div></div></aside>
   <main class="card" id="card"><div class="empty">Pick someone from the list.</div></main>
@@ -156,8 +158,15 @@ async function save(){
   if(x.kind==='builders'){const nn=(x.notes?x.notes+'\n\n':'')+line;await sb.from('buyers').update({notes:nn}).eq('id',x.id);x.notes=nn}
   $('#msg').textContent='Saved.'; const L=shown(); const nx=L.find(y=>y.k!==x.k); counts(); if(nx)openOne(nx.k); else renderList();
 }
-function counts(){$('#nS').textContent=DATA.sellers.length;$('#nB').textContent=DATA.builders.length;$('#nA').textContent=DATA.agents.length}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
+
+// Dec 13, 2026 (Damien): KPIs for each tab, today and this week (Mon-Sun), from his saved call outcomes
+const WIN={sellers:['Interested'],builders:['Sent buy box link','Got buy box'],agents:['Has builders','Sent buy box link']};
+function kpis(){const pre={sellers:'s',builders:'b',agents:'a'}[TAB],now=new Date(),t0=today(),m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));const w0=m.toISOString().slice(0,10);
+  const C=since=>{let calls=0,talk=0,vm=0,win=0,ppl=new Set();for(const[k,h]of Object.entries(LOG)){if(!k.startsWith(pre))continue;for(const x of h){if(x.at.slice(0,10)<since)continue;calls++;ppl.add(k);if(x.outcome==='Left voicemail')vm++;if(!/No answer|Left voicemail|Wrong number/.test(x.outcome))talk++;if(WIN[TAB].includes(x.outcome))win++}}return{calls,talk,vm,win,ppl:ppl.size}};
+  const a=C(t0),b=C(w0),wl=TAB==='sellers'?'interested':TAB==='builders'?'buy box links / buy boxes':'have builders / links sent';
+  $('#kpi').innerHTML=[['Calls today',a.calls],['Talked to today',a.talk],['Voicemails today',a.vm],[wl+' today',a.win],['Calls this week',b.calls],['Talked to this week',b.talk],[wl+' this week',b.win]].map(([l,v])=>`<div><b>${v}</b><span>${esc(l)}</span></div>`).join('')}
+function counts(){kpis();$('#nS').textContent=DATA.sellers.length;$('#nB').textContent=DATA.builders.length;$('#nA').textContent=DATA.agents.length}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;kpis();document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
   try{await loadLog();[DATA.sellers,DATA.builders,DATA.agents]=await Promise.all([loadSellers(),loadBuilders(),loadAgents()]);}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
   $('#sub').textContent='Sellers from DLG HQ, builders from your buyers list, buyer\'s agents from Canopy lot sales.';counts();filters();renderList()})();
