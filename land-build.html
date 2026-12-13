@@ -33,6 +33,7 @@ table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-b
   <div class="row">
    <label>County<select id="county"></select></label>
    <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option></select></label>
+   <label>Size<select id="range"><option value="infill">Infill: 0.2 to 10 acres</option><option value="acre10">Acreage bucket: 10+ acres</option></select></label>
    <button class="p" id="runAll">Run all steps</button>
    <button id="stop" disabled>Stop</button>
   </div>
@@ -276,7 +277,7 @@ async function buyerArea(county){let B=[];for(let f=0;;f+=1000){const {data,erro
  const city=s=>String(s||'').toUpperCase().replace(/[^A-Z ]/g,'').replace(/\s+/g,' ').trim();
  return {all:whole.length>0,who:whole.map(b=>b.company),cities:new Set(B.flatMap(b=>(b.cities||[]).filter(c=>!BLANKET.test(c)).map(city))),zips:new Set(B.flatMap(b=>(b.zips||[]).map(z=>String(z).slice(0,5)))),
   ok(r){return this.all||this.cities.has(city(r.site_city))||this.zips.has(String(r.site_zip||'').slice(0,5))}}}
-async function areaFilter(rows){const A=await buyerArea(CFG.onemap);if(A.all){log('  Buyer areas: whole county ('+A.who.slice(0,4).join(', ')+(A.who.length>4?'…':'')+' listed it)');return rows}
+async function areaFilter(rows){if(CFG.acreage){log('  Acreage bucket: every 10+ acre parcel is kept (no buyer-area filter)');return rows}const A=await buyerArea(CFG.onemap);if(A.all){log('  Buyer areas: whole county ('+A.who.slice(0,4).join(', ')+(A.who.length>4?'…':'')+' listed it)');return rows}
  const keep=rows.filter(r=>A.ok(r));log(`  Buyer areas: no buyer listed the whole county, so only their cities/zips: kept ${keep.length.toLocaleString()} of ${rows.length.toLocaleString()} new parcels`);tally('Outside buyer areas (not pulled)',rows.length-keep.length);return keep}
 async function stepPull(){if(CFG.pull)return pullCounty();log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
  const w=`cntyname='${CFG.onemap}' AND gisacres>=${CFG.minAc} AND gisacres<=${CFG.maxAc} AND (improvval=0 OR improvval IS NULL)`;let feats=[],off=0;
@@ -288,7 +289,7 @@ async function stepPull(){if(CFG.pull)return pullCounty();log('\n1. Pull new par
  for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200).map(fixNames),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
  log(`  ${feats.length.toLocaleString()} parcels on the state map, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
 async function pullCounty(){const Q=CFG.pull;log('\n1. Pull new parcels from the county ('+CFG.minAc+' to '+CFG.maxAc+' acres, no building)');let feats=[],off=0;
- for(;;){const j=await getJSON(Q.url,new URLSearchParams({where:Q.where,outFields:Q.fields,outSR:'4326',geometryPrecision:'6',orderByFields:'OBJECTID',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('county parcel layer not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(!j.features.length||(!j.exceededTransferLimit&&j.features.length<1000))break;off+=j.features.length}
+ for(;;){const j=await getJSON(Q.url,new URLSearchParams({where:CFG.acreage?Q.where.replace(/>=0\.2\b/,'>='+CFG.minAc).replace(/<=10\.05\b/,'<='+CFG.maxAc):Q.where,outFields:Q.fields,outSR:'4326',geometryPrecision:'6',orderByFields:'OBJECTID',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('county parcel layer not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(!j.features.length||(!j.exceededTransferLimit&&j.features.length<1000))break;off+=j.features.length}
  const have=new Set((await allRows('id,parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));const seen=new Set();
  const rows=feats.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length).map(f=>{const p=f.geometry.rings[0];return {county:CFG.onemap,state:'NC',...Q.map(f.attributes),lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:f.geometry.rings,pulled_at:new Date().toISOString()}}).filter(r=>r.parno&&!have.has(r.parno)&&!seen.has(r.parno)&&seen.add(r.parno));
  const keep=[...await areaFilter(rows)];rows.length=0;rows.push(...keep);
@@ -374,15 +375,15 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  return {skip:[],info,u,check}}
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
- try{CFG=COUNTIES[$('county').value];const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
+ try{CFG=COUNTIES[$('county').value];if($('range').value==='acre10'){CFG={...CFG,minAc:10.05,maxAc:5000,acreage:true};$('scope').value='new';log('Acreage bucket run: 10+ acre parcels only. Lots that pass every rule go to Acreage, not Mail.')}const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
   await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
-  const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
+  const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);if(CFG.acreage)q=q.gte('acres',CFG.minAc);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
   await pool(work,Math.min(30,Math.max(1,+(new URLSearchParams(location.search).get('n'))||20)),async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
    if(r._fresh)fixNames(r);if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
-   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
+   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict=CFG.acreage?'acreage':'mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
 // Dec 12, 2026 (Damien): show which buyer counties are already in Land data, so no county is pulled twice
