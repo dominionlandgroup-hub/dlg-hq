@@ -2505,12 +2505,12 @@ async function landData(pid,el){try{
   if(tr&&tr.out)comp+=row('Thrown out',esc(tr.out));
   if(hi&&!(tr&&(tr.hiok||tr.comp||tr.out)))comp+=row('Spot check',`<b style="color:var(--red)">Looks too high</b> · real lot sales nearby: median ${money(hi.med)} (${hi.n})`);
   if(!comp)comp=row('Comp','<span class="muted">none in the same town and size range</span>');
-  // offer: what was mailed (campaign record + the % used), or what 65% / 75% of the comp would be
+  // offer: what was mailed (campaign record + the % used), or what 55% / 65% of the comp would be
   let off='';{const {data:cr}=await sb.from('campaign_records').select('campaign_id,offer_price,offer_code,campaigns(name,drop_date)').eq('property_id',pid).order('id',{ascending:false}).limit(3);
     for(const c of (cr||[])){let ot=null;try{const {data:o}=await sb.from('hub_targets').select('data').eq('key','offer_test_'+c.campaign_id).maybeSingle();ot=o?.data?.parcels?.[p.apn]||null}catch(e){}
       if(c.offer_price||ot)off+=row('Mailed',`${c.offer_price?'<b>'+money(c.offer_price)+'</b>':'—'}${ot?` · ${Math.round(ot.pct*100)}% of ${money(ot.value)} value (${esc(ot.method||'')})`:''} · code ${esc(c.offer_code||'')} · ${esc(c.campaigns?.name||'')}${c.campaigns?.drop_date?' ('+fmtDate(c.campaigns.drop_date)+')':''}`)}
     const per=tr&&+tr.comp?+tr.comp:(sg?sg.pl:nb?nb.pl:null);
-    if(per)off+=row('At 65% / 75%',`${money(Math.round(per*.65/500)*500)} / ${money(Math.round(per*.75/500)*500)}`+(tr&&+tr.comp?' (of your comp)':' a lot'))}
+    if(per)off+=row('At 55% / 65%',`${money(Math.round(per*.55/500)*500)} / ${money(Math.round(per*.65/500)*500)}`+(tr&&+tr.comp?' (of your comp)':' a lot'))}
   el.innerHTML=
    sec('Status',row('Land Data',`<b>${VD[r.verdict]||esc(r.verdict||'')}</b>`)+row('Pulled',r.pulled_at?fmtDate(r.pulled_at):''))+
    sec('Comp',comp)+
