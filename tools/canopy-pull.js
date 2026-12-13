@@ -14,6 +14,9 @@
 //      It checks that every status came back (refuses to save if lots or new builds are missing, or a status is
 //      missing), then saves hub_targets mls_<county>_raw_v1 and upserts every listing into mls_listings.
 // Go easy on Canopy: one county at a time; never re-pull a county that was pulled in the last 21 days.
+// Tested Dec 12, 2026 on Catawba: 790 lots (212 active, 46 under contract, 532 sold) and 2,166 new builds. A run takes a few
+// minutes; keep the Canopy tab in front (Chrome slows hidden tabs). From the JavaScript tool, start it without waiting:
+//   DLGCanopy.run('land','Catawba').then(r=>window.__st=r)   and check window.__st until it's filled in.
 (function () {
   const today = () => { const d = new Date(); return String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0') + '/' + d.getFullYear(); };
   const STATUSES = ['Coming Soon-No Show', 'Active', 'Under Contract-Show', 'Under Contract-No Show', 'Closed'];
