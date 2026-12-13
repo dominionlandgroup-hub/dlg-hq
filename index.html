@@ -3282,6 +3282,22 @@ window.quoContact=lid=>{if(lid)sb.functions.invoke('quo/contact',{body:{lead_id:
 if(typeof saveCPanel==='function'){const _s=saveCPanel;saveCPanel=async function(tid,lid){const r=await _s.apply(this,arguments);let id=lid;if(!id){const {data}=await sb.from('threads').select('lead_id').eq('id',tid).single();id=data?.lead_id}quoContact(id);return r}}
 if(typeof saveContactName==='function'){const _s2=saveContactName;saveContactName=async function(lid){const r=await _s2.apply(this,arguments);quoContact(lid);return r}}
  if(typeof openThreadT==='function'){const _o=openThreadT;openThreadT=async function(tid){const r=await _o.apply(this,arguments);const box=document.querySelector('.inbox3');if(box)box.classList.add('showc');const c=document.getElementById('convo');if(c&&!c.querySelector('.mback'))c.insertAdjacentHTML('afterbegin','<button class="mback" onclick="document.querySelector(\'.inbox3\').classList.remove(\'showc\')">&#8249; All conversations</button>');return r};}
+ // Dec 13, 2026 (Damien): "Needs you" card on the dashboard - sellers who asked for an offer, booked an appointment, or are past their callback,
+ // from the last 30 days of caller calls. A Dec 4 "just send him the offer" sat for 9 days; appointments were moved to Dead. This keeps them in front of him.
+ async function needsYou(){try{const v=$('view');if(!v||$('needsYou'))return;
+  const since=new Date(Date.now()-30*864e5).toISOString();
+  const {data:cc}=await sb.from('caller_calls').select('id,deal_id,caller_id,outcome,note,follow_up_at,appt_at,created_at').in('outcome',['follow_up','appointment']).gte('created_at',since).order('created_at',{ascending:false}).limit(300);
+  if(!cc||!cc.length)return;const ids=[...new Set(cc.map(x=>x.deal_id).filter(Boolean))];
+  const {data:D}=await sb.from('deals').select('id,stage_id,status,property_label,updated_at').in('id',ids);const {data:ca}=await sb.from('caller_accounts').select('id,call_name,name');
+  const HOT=/offer|interest|sell|price|call (me|him|her) back|wants? to talk|\$\s?\d/i,now=Date.now(),seen=new Set(),rows=[];
+  for(const c of cc){if(seen.has(c.deal_id))continue;seen.add(c.deal_id);const d=(D||[]).find(x=>x.id===c.deal_id);if(!d)continue;
+   const hot=c.outcome==='appointment'||HOT.test(c.note||''),late=c.follow_up_at&&new Date(c.follow_up_at)<now,dead=d.status==='lost'||[8,30,32,33].includes(d.stage_id);
+   if(!(hot||late))continue;rows.push({c,d,hot,late,dead,who:((ca||[]).find(x=>x.id===c.caller_id)||{}).call_name||''})}
+  if(!rows.length)return;
+  const card=document.createElement('div');card.id='needsYou';card.className='card';card.style.cssText='border-left:4px solid var(--hot,#d9601a);margin-bottom:12px';
+  card.innerHTML=`<h3 style="margin:0 0 6px">🔥 Needs you (${rows.length})</h3><div class="small muted" style="margin-bottom:6px">Sellers from the last 30 days who asked for an offer, booked an appointment, or are past their callback.</div><table>${rows.map(r=>`<tr><td><a href="#" data-deal="${r.d.id}">${esc(String(r.d.property_label||'Deal '+r.d.id).replace(/^📞\s*/,'').slice(0,70))}</a>${r.dead?' <b style="color:var(--red)">· moved to Dead</b>':''}</td><td class="small">${r.c.outcome==='appointment'?'📅 Appointment':r.hot?'💬 Asked for offer / interested':'⏰ Callback past due'}</td><td class="small">${esc(String(r.c.note||'').replace(/\s+/g,' ').replace(/^.*?What they said:\s*/,'').slice(0,90))}</td><td class="small muted">${esc(r.who)} · ${new Date(r.c.created_at).toLocaleDateString()}</td></tr>`).join('')}</table>`;
+  v.prepend(card);card.querySelectorAll('[data-deal]').forEach(a=>a.onclick=e=>{e.preventDefault();openDeal(+a.dataset.deal)})}catch(e){}}
+ {const _vd=vDashboard;vDashboard=async function(){const r=await _vd.apply(this,arguments);needsYou();return r}}
  if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 })();
 </script>
