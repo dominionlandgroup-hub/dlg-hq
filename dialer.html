@@ -55,6 +55,7 @@ const LINE={sellers:'(704) 387-3482',builders:'(980) 217-8806',agents:'(980) 217
 const OUT={sellers:['No answer','Left voicemail','Call back','Interested','Not selling','Wrong number'],builders:['No answer','Left voicemail','Call back','Sent buy box link','Got buy box','Not interested','Wrong number'],agents:['No answer','Left voicemail','Call back','Has builders','Sent buy box link','Not interested','Wrong number']};
 const SKIP_STAGES=[8,30,32,33]; // Dead, Not interested, Dead, No motivation
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const OWN=new Set(['9809902356','7042755457','7043873482','9802178806','2023215846']); // DLG's own numbers show up in call notes; never list them
 const d10=s=>String(s||'').replace(/\D/g,'').slice(-10), fmt=d=>d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:d;
 const title=s=>String(s||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 let TAB='sellers', DATA={sellers:[],builders:[],agents:[]}, LOG={}, cur=null, outcome='', STAGES={};
@@ -84,7 +85,7 @@ async function loadSellers(){
   for(let i=0;i<ids.length;i+=200){const {data}=await sb.from('leads').select('id,first_name,last_name,full_name,phone,phone2,phone3,email,prop_address,prop_city,county').in('id',ids.slice(i,i+200));(data||[]).forEach(l=>L[l.id]=l)}
   return D.map(d=>{const l=L[d.lead_id]||{};const ph=new Map();
     [l.phone,l.phone2,l.phone3].forEach(x=>{const n=d10(x);if(n.length===10)ph.set(n,'on lead')});
-    String(d.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40)||'from notes')}});
+    String(d.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!OWN.has(n)&&!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40)||'from notes')}});
     const last=title(l.last_name||(l.full_name||'').split(' ').slice(-1)[0]||'');
     return {k:'s'+d.id,id:d.id,kind:'sellers',name:title(l.full_name||[l.first_name,l.last_name].join(' '))||d.property_label||'Seller',sal:last?('Mr./Ms. '+last):'there',
       addr:d.property_label||[l.prop_address,l.prop_city].filter(Boolean).join(', '),email:l.email||'',phones:[...ph].map(([n,w])=>({n,w})),grp:STAGES[d.stage_id]||'',notes:d.notes||'',county:l.county||''}});
@@ -92,7 +93,7 @@ async function loadSellers(){
 async function loadBuilders(){
   let B=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('buyers').select('id,name,company,phone,email,counties,notes,bb_status,bb_submitted_at,kind').eq('kind','builder').range(f,f+999);if(error)throw error;B.push(...data);if(data.length<1000)break}
   return B.filter(b=>d10(b.phone).length===10&&!/removed|bounced|stopped/i.test(b.bb_status||'')).map(b=>{
-    const ph=new Map([[d10(b.phone),'main']]);String(b.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40))}});
+    const ph=new Map([[d10(b.phone),'main']]);String(b.notes||'').split('\n').forEach(line=>{const m=line.match(/\(?\d{3}\)?[ .-]?\d{3}-\d{4}/);if(m){const n=d10(m[0]);if(!OWN.has(n)&&!ph.has(n))ph.set(n,line.replace(m[0],'').replace(/^[\s\-:•]+/,'').trim().slice(0,40))}});
     const co=(b.company||b.name||'').replace(/,?\s*\b(LLC|INC|CORP)\b\.?/gi,'').trim(); const pm=String(b.notes||'').match(/People: ([A-Z][a-z]+)/);
     return {k:'b'+b.id,id:b.id,kind:'builders',name:b.company||b.name,co,first:pm?pm[1]:'',email:b.email||'',phones:[...ph].map(([n,w])=>({n,w})),grp:b.bb_submitted_at?'Has buy box':'No buy box yet',county:(b.counties||[]).join(', '),notes:b.notes||''}});
 }
