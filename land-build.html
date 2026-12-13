@@ -56,6 +56,8 @@ const IR='https://maps.iredellcountync.gov/server/rest/services/Data/';
 const CB='https://location.cabarruscounty.us/arcgisservices/rest/services/';
 // statewide NG911 road centerlines (no maintenance field): private only when named private/driveway
 const NG911=cty=>({url:'https://services.nconemap.gov/secure/rest/services/NC1Map_Transportation/FeatureServer/0/query',where:`UPPER(county_l) LIKE '%${cty}%'`,fields:'st_predir,st_name,st_postyp,st_posdir,incmuni_l',nameOf:a=>[a.st_predir,a.st_name,a.st_postyp,a.st_posdir].filter(Boolean).join(' '),isPub:a=>!/PRIVATE|PVT|DRIVEWAY|DRWY/i.test(a.st_name||''),isState:a=>/^(US|NC|I)\s?\d|HWY|HIGHWAY/i.test(a.st_name||'')});
+// Dec 13, 2026: 10+ acre parcels are coded vacant / farm / forest, not single-family, so acreage runs use this wider check
+const ACRE_OK=d=>RES_OK(d)||/FOREST/i.test(String(d||''))&&!/COMMON|EXEMPT|GOVERN/i.test(String(d||''));
 const RES_OK=d=>{d=String(d||'').toUpperCase();if(/COMMON AREA|COMMERCIAL|CONDO|MULTI|INDUSTR|OFFICE|RIGHT OF WAY|CHURCH|SCHOOL|CEMETER|BURIAL|GOLF COURSE$|UTILIT|EXEMPT|GOVERN|MUNICIPAL|COUNTY|STATE|CELL TOWER|PARKING/.test(d))return false;return !d||/SINGLE FAMILY|RESIDENT|VACANT|RURAL|HOMESITE|SEPTIC\/WELL|MOBILE HOME|LOT|ACREAGE|AGRIC|FARM|WOODLAND|TIMBER|RES\b/.test(d)};
 const GG='https://gis.gastoncountync.gov/publicgis/rest/services/PublicGIS/';
 const UB='https://atlas.unioncountync.gov/server/rest/services/OperationalLayers/MapServer/';
@@ -341,7 +343,7 @@ async function roadCheck(g){const pts=g.flat();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=((r.owner||'')+' '+(r.owner2||'')).toUpperCase().trim(); // Dec 13, 2026: both owner lines (an HOA or company is often on the 2nd line)
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
- if(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
+ if(CFG.acreage?!ACRE_OK(r.use_desc):(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc)))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
  if(/SEPTIC\/WELL LOT/i.test(r.use_desc||''))skip.push('Community septic/well lot (county use code SEPTIC/WELL LOT)'); // Dec 9, 2026 (Damien)
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 2 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
