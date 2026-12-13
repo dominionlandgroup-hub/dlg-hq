@@ -72,10 +72,20 @@ async function stopReason(d: any): Promise<[string, string] | null> {
 
 Deno.serve(async (req) => {
   const check = new URL(req.url).searchParams.get("check") === "1";
+  // Self-test: ?selftest=1 sends one test email from GMAIL_USER to GMAIL_USER (only ever to Damien's own address)
+  if (new URL(req.url).searchParams.get("selftest") === "1") {
+    const u = Deno.env.get("GMAIL_USER"), pw = Deno.env.get("GMAIL_APP_PASSWORD");
+    if (!u || !pw) return json({ ok: false, error: "GMAIL_USER / GMAIL_APP_PASSWORD not set" });
+    try {
+      const t = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: u, pass: pw.replace(/\s+/g, "") } });
+      await t.sendMail({ from: `Damien Dupee <${u}>`, to: u, subject: "✅ DLG agent follow-ups: test email", text: "If you're reading this, automatic agent follow-up emails are set up and working.\n\nDLG HQ" });
+      return json({ ok: true, sent_to: u });
+    } catch (e) { return json({ ok: false, error: String((e as any)?.message || e) }); }
+  }
   if (!inHours() && !check) return json({ ok: true, skipped: "outside weekday 9-6 Eastern" });
   const quoKey = Deno.env.get("QUO_API_KEY");
   const gUser = Deno.env.get("GMAIL_USER"), gPass = Deno.env.get("GMAIL_APP_PASSWORD");
-  const mailer = gUser && gPass ? nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gUser, pass: gPass } }) : null;
+  const mailer = gUser && gPass ? nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: gUser, pass: gPass.replace(/\s+/g, "") } }) : null;
 
   const { data: due, error } = await sb.from("agent_drip").select("*").in("status", ["active", "waiting"]).lte("next_at", new Date().toISOString()).order("next_at").limit(MAX_PER_RUN);
   if (error) return json({ error: error.message }, 500);
