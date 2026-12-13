@@ -26,6 +26,14 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(r.county==='Stanly'){const K=/COUNTY/.test(T)?{RA:[sew?30000:40000,100],'R-R':[40000,100],'R-40':[sew?30000:40000,100],'R-20':[sew?15000:20000,sew?80:100],'R-10':[sew?10000:15000,75],'R-8':[sew?8000:15000,sew?70:75]}
     :/OAKBORO/.test(T)?{'R-A':[20000,100],'R-20':[20000,100],'R-15':[15000,75],'R-9':[9000,50]}:/STANFIELD/.test(T)?{RA:[43560,100],'R-20':[20000,100],'R-12':[12000,90],R12:[12000,90]}
     :/LOCUST/.test(T)?{GR:[20000,100],NR:[30000,110],OPS:[44000,120]}:null;const v=K&&K[zz.toUpperCase()];if(v)return D(...v)}
+  // Dec 12, 2026: York County SC. County Ch. 155 Tables 155.056-1 / 155.057-1 (minor-road frontage; RMX-10/RMX-6 widths not
+  // confirmed, left out); Fort Mill Art. II; Tega Cay Sec. 19-180/19-182(B); Clover ZLDO Sec. 2.4; City of York Sec. XI.
+  // Rock Hill left out (lot widths not confirmed) - those lots count as 1 lot.
+  if(r.county==='York'){const K={'York County':{AGC:[217800,100],RUD:[43560,100],'RSF-40':[40000,100],'RSF-30':[30000,100],'RMX-20':[20000,65]},
+    'Fort Mill':{'R-25':[25000,125],'R-15':[15000,100],'R-12':[12500,100],'R-10':[10000,75],GR:[10000,75],'GR-A':[10000,75],'R-5':[5000,50]},
+    'Tega Cay':{'R-3':[3000,50],'R-6':[6000,60],'R-8':[8000,70],'R-10':[10000,80],'R-13':[13000,80],'R-15':[15000,90],'R-40':[40000,90]},
+    Clover:{'R-20':[20000,100],'R-12':[12000,80],'R-7':[7000,60],'R-5':[5000,50]},
+    York:{'R-15':[15000,80],'R-12':[12000,80]}}[town];const v=K&&K[zz.toUpperCase()];if(v)return D(...v)}
   if(/UNION COUNTY|FAIRVIEW|WEDDINGTON/.test(T)){const U={'RA-40':[40000,120],'R-40':[40000,120],'RA-20':[20000,100],'R-20':[20000,100],'R-15':[15000,80],'R-10':[10000,70],'R-6':[6000,50]};if(U[zz])return D(...U[zz])}
   if(/INDIAN TRAIL/.test(T)){const U={'SF-1':[20000,100],'SF-2':[15000,80],'SF-3':[12000,80]};if(U[zz])return D(...U[zz])}
   if(/^MONROE/.test(T)){const U={RLD:[20000,100],RMD:[12000,75]};if(U[zz])return D(...U[zz])}

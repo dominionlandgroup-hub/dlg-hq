@@ -133,6 +133,22 @@ const COUNTIES={
   zoning:[{url:'https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/sde_SDE_zoning/FeatureServer/17/query',field:'ZONING',muni:'Jurisdiction2'}],
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(RA|R-A|R-R|R-?\d+A?|GR|NR|OPS)$/.test(c)&&!/^R-?9M$/.test(c)},
   mlsKey:'land_mls_stanly_v1'},
+ // Dec 12, 2026: York County SC. County's own parcel layer (updated daily); roads from the county street layer (ST_OWNER:
+ // PRVT = private, SDOT = state, CNTY = county, town codes = town); zoning per town from the county / Catawba COG layers.
+ York:{onemap:'York', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05,
+  pull:{url:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',where:"ImprovedStatus='Vacant' AND (AprBldgVal IS NULL OR AprBldgVal=0) AND GISSizeAC>=0.2 AND GISSizeAC<=10.05",
+   fields:'ParcelID,Owner1,Owner2,MailAddr1,MailAddr2,MailApt,MailCity,MailState,MailZip,PropertyAddress,MuniTaxDist,GISSizeAC,AprLandVal,AprTotVal,LandUse,LandUseDesc,DateSold,SalePrice,Neighborhood',
+   map:a=>{const sd=a.DateSold?new Date(a.DateSold):null;return {state:'SC',parno:String(a.ParcelID||'').trim(),owner:(a.Owner1||'').trim(),owner2:(a.Owner2||'').trim()||null,mail_addr:[a.MailAddr1,a.MailAddr2,a.MailApt].filter(Boolean).join(' '),mail_city:a.MailCity,mail_state:a.MailState,mail_zip:a.MailZip,site_addr:(a.PropertyAddress||'').trim(),site_city:{RH:'ROCK HILL',YR:'YORK'}[a.MuniTaxDist]||null,acres:a.GISSizeAC,sqft:Math.round(a.GISSizeAC*43560),land_val:a.AprLandVal,impr_val:0,total_val:a.AprTotVal,use_code:a.LandUse,use_desc:a.LandUseDesc||a.LandUse,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null}}},
+  useOK:r=>/^R/.test(r.use_code||'')||/RESIDENTIAL|VACANT/.test(r.use_desc||''),
+  roads:{url:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Streets/FeatureServer/0/query',where:"1=1",fields:'ST_DIR_NAM,ST_OWNER',name:'ST_DIR_NAM',isPub:a=>!/^(PRVT|PRCN|UNKN)/.test(String(a.ST_OWNER||'').toUpperCase())&&!!String(a.ST_OWNER||'').trim(),isState:a=>/^SDOT/.test(String(a.ST_OWNER||'').toUpperCase())},
+  zoning:[{url:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Rock%20Hill%20Zoning/FeatureServer/0/query',field:'ZONE',muni:'Rock Hill'},
+          {url:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/TownofFortMillSC_Zoning/FeatureServer/4/query',field:'ZONING',muni:'Fort Mill'},
+          {url:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/CityofTegaCaySC_Zoning/FeatureServer/2/query',field:'ZoningCode',muni:'Tega Cay'},
+          {url:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/TownofCloverSC_Zoning/FeatureServer/0/query',field:'Zoning',muni:'Clover'},
+          {url:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/CityofYorkSC_Zoning/FeatureServer/5/query',field:'Zoning',muni:'York'},
+          {url:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/York%20County%20Zoning%20(regions)/FeatureServer/0/query',field:'zone',muni:'York County'}],
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU|PD)$/,'').trim();return /^(AGC|RUD|RSF-?\d+|RMX-?\d+|SF-?\d+|R-?\d+|GR|GR-A|RH)$/.test(c)&&!/MF|MH/.test(c)},
+  mlsKey:'land_mls_york_v1'},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:10.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
