@@ -15,7 +15,7 @@
   // Rule 3: size bracket per buildable lot
   const bracket = ac => ac == null ? null : ac < 0.5 ? 0 : ac < 1 ? 1 : ac < 2 ? 2 : ac < 5 ? 3 : ac <= 10.05 ? 4 : 5;
   const COMPANY = /\b(LLC|L L C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|PARTNERS|PARTNERSHIP|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|ENTERPRISES|DEVELOPMENT|HOMES|BUILDERS|CONSTRUCTION|REALTY)\b/;
-  const KEEP = /CHURCH|MINISTR|TRUST|ESTATE|HEIRS/;
+  const KEEP = /CHURCH|IGLESIA|TEMPLO|ASAMBLEA|MINISTR|TRUST|ESTATE|HEIRS/;
 
   async function run(opts = {}) {
     const S = window.__PX = { step: 'start', version: RULES_VERSION };
