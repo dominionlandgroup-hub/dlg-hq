@@ -94,7 +94,7 @@
 
       // Price every lot
       S.step = 'price';
-      const SG = {}, NB = {}, st = { train: 0, land: 0, newbuild: 0, rule10: 0, none: 0, review500k: 0, capped: 0, marketLowered: 0, company: 0 };
+      const SG = {}, NB = {}, HI = {}, st = { train: 0, land: 0, newbuild: 0, rule10: 0, none: 0, review500k: 0, capped: 0, marketLowered: 0, company: 0 };
       for (const r of lots) {
         if (!r.lat) { st.none++; continue; }
         const t = TR?.lots?.[r.id];
@@ -156,8 +156,14 @@
           st.newbuild++; const lo = res.lo;
           NB[r.id] = { price: lo.p.price, pl: res.pl, pct: res.pct, mkt: res.mkt, cap: res.cap, addr: lo.p.addr, date: lo.p.date, d: +lo.d.toFixed(2), mls: lo.p.mls, n: res.n, rad: 1, win: 24, v: RULES_VERSION };
         }
+        // Dec 12, 2026 (Damien): "looks too high" check runs with every pricing. Priced at more than 2x the median of real closed
+        // 2025-26 lot sales of a similar size (one size range up or down) in the same ZIP within 1.5 miles, not its own comp, 2+ sales.
+        // Those lots are HELD out of the mail list (Land data "Held: looks too high") until Damien checks them.
+        { const own = res.c?.p?.mls || res.lo?.p?.mls; const near = LAND.filter(p => !p.uc && p.date >= '2025-01-01' && p.zip && p.zip === zip && br != null && p.ac && Math.abs(bracket(p.ac) - br) <= 1 && p.mls !== own)
+            .map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5).sort((a, b) => a.d - b.d);
+          if (near.length >= 2) { const m = med(near.map(x => x.p.pl)); if (res.pl > 2 * m) HI[r.id] = { k, m: res.kind === 'newbuild' ? 'new build' : 'lot sale', n: near.length, pl: res.pl, med: Math.round(m), ex: near.slice(0, 3).map(x => [x.p.addr, x.p.mls, x.p.pl, x.p.date, +x.d.toFixed(2)]) }; } }
       }
-      S.stats = st; S.SG = SG; S.NB = NB; S.pcts = PCT; S.step = 'fin (dry run, nothing written)';
+      S.stats = st; S.SG = SG; S.NB = NB; S.HI = HI; S.pcts = PCT; S.step = 'fin (dry run, nothing written)';
       return S;
     } catch (e) { S.step = 'ERR ' + e.message; S.stack = e.stack; return S; }
   }
@@ -170,6 +176,8 @@
     await sb.from('hub_targets').upsert({ key: 'land_suggest_v1', data: { at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, lots: S.SG } });
     const old = await get('land_newbuild_v1') || {};
     await sb.from('hub_targets').upsert({ key: 'land_newbuild_v1', data: { ...old, at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, market: S.market, lots: S.NB } });
+    { const d = await get('spotcheck_high_v1'); if (d) await sb.from('hub_targets').upsert({ key: 'spotcheck_high_v1_bak_' + stamp, data: d }); }
+    await sb.from('hub_targets').upsert({ key: 'spotcheck_high_v1', data: { at: new Date().toISOString(), rules: RULES_VERSION, test: 'Mail lot priced at more than 2x the median of real closed 2025-26 MLS lot sales of a similar size (one size range up or down) in the same ZIP within 1.5 miles, not counting its own comp. Needs 2+ such sales. Held out of the mail list until checked.', lots: S.HI || {} } });
     return 'written (backups *_bak_' + stamp + ')';
   }
   window.DLGPricing = { run, write, RULES_VERSION };
