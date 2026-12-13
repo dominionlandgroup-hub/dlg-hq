@@ -34,13 +34,16 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.msg{font-size:.84rem;color:var(--acc)}
 .hist{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:.84rem}.hist time{color:var(--mut);font-family:ui-monospace,monospace;font-size:.76rem;margin-right:6px}
 .kpi{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:12px auto 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-width:120px}.kpi b{display:block;font:700 1.2rem ui-monospace,monospace}.kpi span{font-size:.76rem;color:var(--mut)}
+.verse{max-width:1240px;margin:0 auto 12px;background:linear-gradient(90deg,#1f4d3a,#2c6a50);color:#fff;border-radius:8px;padding:10px 16px;font:italic .95rem/1.4 Georgia,serif}.verse b{display:block;font:700 .72rem system-ui;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:3px;font-style:normal}
+.kpi div.t{border-color:#c9dcd1;background:#f2f8f4}
 .empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
 </style></head><body>
-<div class="top"><div><h1>Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. Email opens a Gmail draft; text copies the message for Quo.</div></div>
+<div class="top"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">Nothing sends from here. 📧 Email opens a Gmail draft · 💬 Text copies the message for Quo.</div></div>
 <nav class="tabs" role="tablist">
   <!-- Dec 13, 2026 (Damien): agents only in his dialer -->
   <button role="tab" data-t="agents" aria-selected="true">Agents <span id="nA"></span></button>
 </nav>
+<div class="verse" id="verse"></div>
 <div class="kpi" id="kpi"></div>
 <div class="grid">
   <aside class="q"><div class="qf" id="qf"></div><div class="ql" id="ql"><div class="empty">Loading…</div></div></aside>
@@ -53,7 +56,7 @@ const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E
 const sb=supabase.createClient(SB_URL,SB_KEY);
 const FROM='damien@dominionlandgroup.land', BUYBOX='dominionlandgroup.land/buybox';
 const LINE={sellers:'(704) 387-3482',builders:'(980) 217-8806',agents:'(980) 217-8806'};
-const OUT={sellers:['No answer','Left voicemail','Call back','Interested','Not selling','Wrong number'],builders:['No answer','Left voicemail','Call back','Sent buy box link','Got buy box','Not interested','Wrong number'],agents:['No answer','Left voicemail','Call back','Has builders','Sent buy box link','Not interested','Wrong number']};
+const OUT={sellers:['No answer','Left voicemail','Call back','Interested','Not selling','Wrong number'],builders:['No answer','Left voicemail','Call back','Sent buy box link','Got buy box','Not interested','Wrong number'],agents:['No answer','Left voicemail','Call back','Has builders','Sent buy box link','Replied to email','Not interested','Wrong number']};
 const SKIP_STAGES=[8,30,32,33]; // Dead, Not interested, Dead, No motivation
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const OWN=new Set(['9809902356','7042755457','7043873482','9802178806','2023215846']); // DLG's own numbers show up in call notes; never list them
@@ -61,6 +64,14 @@ const d10=s=>String(s||'').replace(/\D/g,'').slice(-10), fmt=d=>d.length===10?`(
 const title=s=>String(s||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
 let TAB='agents', DATA={sellers:[],builders:[],agents:[]}, LOG={}, cur=null, outcome='', STAGES={};
 const today=()=>new Date().toISOString().slice(0,10);
+// Scripture (KJV), one per day - Damien's own dialer only
+const VERSES=[['I can do all things through Christ which strengtheneth me.','Philippians 4:13'],['Commit thy works unto the LORD, and thy thoughts shall be established.','Proverbs 16:3'],['Trust in the LORD with all thine heart; and lean not unto thine own understanding.','Proverbs 3:5'],['In all thy ways acknowledge him, and he shall direct thy paths.','Proverbs 3:6'],['The hand of the diligent shall make rich.','Proverbs 10:4'],['Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.','Joshua 1:9'],['For I know the thoughts that I think toward you, saith the LORD, thoughts of peace, and not of evil, to give you an expected end.','Jeremiah 29:11'],['But my God shall supply all your need according to his riches in glory by Christ Jesus.','Philippians 4:19'],['Let us not be weary in well doing: for in due season we shall reap, if we faint not.','Galatians 6:9'],['And whatsoever ye do, do it heartily, as to the Lord, and not unto men.','Colossians 3:23'],['But thou shalt remember the LORD thy God: for it is he that giveth thee power to get wealth.','Deuteronomy 8:18'],['Delight thyself also in the LORD; and he shall give thee the desires of thine heart.','Psalm 37:4'],['The LORD is my shepherd; I shall not want.','Psalm 23:1'],['Ask, and it shall be given you; seek, and ye shall find; knock, and it shall be opened unto you.','Matthew 7:7'],['With men this is impossible; but with God all things are possible.','Matthew 19:26'],['Seest thou a man diligent in his business? he shall stand before kings.','Proverbs 22:29'],['The blessing of the LORD, it maketh rich, and he addeth no sorrow with it.','Proverbs 10:22'],['They that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles.','Isaiah 40:31'],['And we know that all things work together for good to them that love God.','Romans 8:28'],['Except the LORD build the house, they labour in vain that build it.','Psalm 127:1'],['A good name is rather to be chosen than great riches.','Proverbs 22:1'],['Fear thou not; for I am with thee: be not dismayed; for I am thy God: I will strengthen thee.','Isaiah 41:10'],['Whatsoever thy hand findeth to do, do it with thy might.','Ecclesiastes 9:10'],['This is the day which the LORD hath made; we will rejoice and be glad in it.','Psalm 118:24']];
+(()=>{const d=Math.floor((Date.now()-new Date().getTimezoneOffset()*6e4)/864e5),[t,r]=VERSES[d%VERSES.length];$('#verse').innerHTML=`🙏 "${esc(t)}"<b>${esc(r)}</b>`})();
+// Dec 13, 2026 (Damien): texts and emails are tracked too (typed entries in the log, not calls). Agent email nudges: day 3, 7 and 14 after the first email if no reply.
+const NUDGE_DAYS=[3,7,14];
+function nudgeDue(k){const h=hist(k);const em=h.filter(x=>x.type==='email');if(!em.length)return 0;if(h.some(x=>/Has builders|Not interested|Wrong number|Replied/.test(x.outcome||'')))return 0;
+  const first=new Date(em[0].at),n=em.length;if(n>NUDGE_DAYS.length)return 0;const due=new Date(first.getTime()+NUDGE_DAYS[n-1]*864e5);return due<=new Date()?n:0}
+function track(type){if(!cur)return;(LOG[cur.k]=LOG[cur.k]||[]).push({at:new Date().toISOString(),type,outcome:type==='text'?'Texted':'Emailed'});saveLog();kpis();renderList()}
 
 const TPL={
  sellers:p=>({sub:`Your lot${p.addr?' at '+p.addr:''}`,
@@ -69,11 +80,16 @@ const TPL={
  builders:p=>({sub:`Lots for ${p.co}: 2-minute buy box`,
   email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I specialize in sourcing lots for builders.\n\nAre you buying lots right now? If so, this 2-minute buy box tells me exactly what to look for:\n${BUYBOX}\n\nIf someone else on your team handles land, feel free to forward this.\n\nDamien Dupee\nDominion Land Group\n${LINE.builders}\n${FROM}`,
   text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. I specialize in sourcing lots for builders. Are you buying lots right now? 2-minute buy box: ${BUYBOX} Reply STOP to unsubscribe.`}),
- agents:p=>({sub:`Builders looking for lots${p.area?' in '+p.area:''}?`,
+ agents:p=>({sub:`🏡 Builders looking for lots${p.area?' in '+p.area:''}?`,
   email:`Hi ${p.first||'there'},\n\nThis is Damien Dupee with Dominion Land Group. I saw you represented the buyer on a lot sale${p.area?' in '+p.area:''} this year. I specialize in sourcing lots for builders.\n\nDo you have builders actively looking for lots? If one of your builders buys a lot I bring, I pay a 2.5% buyer's agent commission to your brokerage at closing.\n\nIf so, have them fill out this 2-minute buy box:\n${BUYBOX}\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`,
   text:`Hi ${p.first||'there'}, this is Damien with Dominion Land Group. Saw you closed a lot deal${p.area?' in '+p.area:''} this year. Do you have builders looking for lots? I pay 2.5% to the buyer's agent at closing. Buy box: ${BUYBOX} Reply STOP to unsubscribe.`})
 };
 
+// Agent email nudges (Dec 13, 2026): short, friendly, emoji subject lines. Drafts only until Damien turns on auto-send.
+const NUDGE=[
+ p=>({sub:`👋 Quick nudge, ${p.first||'there'}: any builders hunting for lots?`,email:`Hi ${p.first||'there'},\n\nJust floating my last note back to the top of your inbox. 🙂\n\nIf any of your builders are looking for lots${p.area?' around '+p.area:''}, I'd love to help. If one of them buys a lot I bring, I pay 2.5% to your brokerage at closing.\n\n2-minute buy box: ${BUYBOX}\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`}),
+ p=>({sub:`🏗️ Lots for your builders (2.5% to you)`,email:`Hi ${p.first||'there'},\n\nI know your inbox is busy, so I'll keep this short. 🙏\n\nI find off-market lots for builders every week. If you have a builder client who needs lots, send them my buy box and I'll start looking: ${BUYBOX}\n\nYou get 2.5% at closing when they buy one I bring.\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`}),
+ p=>({sub:`🙋 I'd love to earn your business, ${p.first||'there'}`,email:`Hi ${p.first||'there'},\n\nLast note from me, I promise. 😄\n\nIf you ever have a builder looking for lots, I'd love to earn your business. My buy box is here whenever you need it: ${BUYBOX}\n\nThanks, and have a great week!\n\nDamien Dupee\nDominion Land Group\n${LINE.agents}\n${FROM}`})];
 async function loadLog(){const {data}=await sb.from('hub_targets').select('data').eq('key','damien_dialer_log_v1').maybeSingle();LOG=data?.data||{}}
 async function saveLog(){return (await sb.from('hub_targets').upsert({key:'damien_dialer_log_v1',data:LOG,updated_at:new Date().toISOString()})).error}
 const hist=k=>LOG[k]||[], lastOf=k=>{const h=hist(k);return h[h.length-1]};
@@ -101,7 +117,7 @@ async function loadBuilders(){
 async function loadAgents(){
   const {data}=await sb.from('hub_targets').select('data').eq('key','canopy_buyer_agents_v1').single();
   return (data.data.agents||[]).filter(a=>d10(a.phone).length===10).map((a,i)=>{
-    const ph=[{n:d10(a.phone),w:'agent'}];if(d10(a.office_phone).length===10&&d10(a.office_phone)!==d10(a.phone))ph.push({n:d10(a.office_phone),w:'office: '+(a.office||'')});
+    const ph=[{n:d10(a.phone),w:'📱 cell (agent\'s own line)'}]; // Dec 13, 2026 (Damien): agent only, never the brokerage office line
     const both=a.also_listing_agent_on&&a.also_listing_agent_on>=a.deals; // only ever on both sides of the deal: bottom of the list
     return {k:'a'+(a.mls_id||i),id:a.mls_id||i,kind:'agents',name:a.name,first:(a.name||'').split(' ')[0],email:a.email||'',phones:ph,grp:(a.counties||[]).join(', '),county:(a.counties||[]).join(', '),
       area:(a.cities||[])[0]||'',deals:a.deals,both,office:a.office||'',examples:a.examples||[],last:a.last_close||''}})
@@ -109,15 +125,16 @@ async function loadAgents(){
 }
 
 function filters(){
-  const L=DATA[TAB]; const grps=[...new Set(L.map(x=>TAB==='agents'?(x.county.split(', ')[0]||''):x.grp).filter(Boolean))].sort();
-  $('#qf').innerHTML=`<select id="fg"><option value="">${TAB==='sellers'?'All stages':TAB==='builders'?'All builders':'All counties'}</option>${grps.map(g=>`<option>${esc(g)}</option>`).join('')}</select>
-   <select id="fs"><option value="todo">Not called yet</option><option value="due">Call backs</option><option value="all">Everyone</option></select><input id="fq" type="search" placeholder="Search">`;
+  const L=DATA[TAB],cnt={};L.forEach(x=>(TAB==='agents'?x.county.split(', '):[x.grp]).filter(Boolean).forEach(g=>cnt[g]=(cnt[g]||0)+1));const grps=Object.keys(cnt).sort();
+  $('#qf').innerHTML=`<select id="fg" aria-label="County"><option value="">📍 ${TAB==='sellers'?'All stages':TAB==='builders'?'All builders':'All counties'} (${L.length})</option>${grps.map(g=>`<option value="${esc(g)}">${esc(g)} (${cnt[g]})</option>`).join('')}</select>
+   <select id="fs" aria-label="Show"><option value="todo">🆕 Not called yet</option><option value="due">🔁 Call backs</option><option value="nudge">📬 Email nudges due</option><option value="all">👥 Everyone</option></select><input id="fq" type="search" placeholder="🔎 Search">`;
   ['fg','fs','fq'].forEach(id=>$('#'+id).addEventListener('input',renderList));
 }
 function shown(){
   const g=$('#fg')?.value||'',s=$('#fs')?.value||'todo',q=($('#fq')?.value||'').toLowerCase();
   return DATA[TAB].filter(x=>{const l=lastOf(x.k);
-    if(g&&!(TAB==='agents'?x.county.includes(g):x.grp===g))return false;
+    if(g&&!(TAB==='agents'?x.county.split(', ').includes(g):x.grp===g))return false;
+    if(s==='nudge')return !!nudgeDue(x.k)&&(!q||(x.name+' '+x.county).toLowerCase().includes(q));
     if(s==='todo'&&l)return false; if(s==='due'&&!(l&&l.outcome==='Call back'))return false;
     if(l&&/Not selling|Not interested|Wrong number/.test(l.outcome)&&s!=='all')return false;
     return !q||(x.name+' '+x.county+' '+(x.addr||'')).toLowerCase().includes(q)});
@@ -130,22 +147,25 @@ function renderList(){
 function gmail(to,sub,body){return `https://mail.google.com/mail/u/${encodeURIComponent(FROM)}/?view=cm&fs=1&to=${encodeURIComponent(to)}&su=${encodeURIComponent(sub)}&body=${encodeURIComponent(body)}`}
 function openOne(k){
   cur=DATA[TAB].find(x=>x.k===k); outcome=''; if(!cur)return; renderList();
-  const t=TPL[TAB](cur), h=hist(k);
+  const t=TPL[TAB](cur), h=hist(k), nd=TAB==='agents'?nudgeDue(k):0, et=nd?NUDGE[nd-1](cur):t;
   $('#card').innerHTML=`<div><h2>${esc(cur.name)}</h2><div class="facts">
     ${cur.grp?`<span class="tag">${esc(cur.grp)}</span>`:''}${cur.addr?`<span class="tag">${esc(cur.addr)}</span>`:''}${TAB==='agents'?`<span class="tag">${cur.deals} lot deals</span><span class="tag">${esc(cur.office)}</span>${cur.last?`<span class="tag">last close ${esc(cur.last)}</span>`:''}`:''}</div></div>
-   <div class="sec"><h3>Call from ${LINE[TAB]}</h3><div class="nums">${cur.phones.map(p=>`<div class="num"><b>${fmt(p.n)}</b><span class="sub">${esc(p.w||'')}</span><a class="btn g" href="tel:+1${p.n}">Call</a><button class="btn" data-copy="${esc(t.text)}">Copy text</button><a class="btn" href="sms:+1${p.n}">Text</a></div>`).join('')||'<span class="sub">No phone on file.</span>'}</div>
+   <div class="sec"><h3>📞 Call from ${LINE[TAB]}</h3><div class="nums">${cur.phones.map(p=>`<div class="num"><b>${fmt(p.n)}</b><span class="sub">${esc(p.w||'')}</span><a class="btn g" href="tel:+1${p.n}">📞 Call</a><button class="btn" data-copy="${esc(t.text)}" data-track="text">📋 Copy text</button><a class="btn" data-track="text" href="sms:+1${p.n}">💬 Text</a></div>`).join('')||'<span class="sub">No phone on file.</span>'}</div>
     <div class="sub" style="margin-top:4px">Text: copy the message, then send it from ${LINE[TAB]} in Quo.</div></div>
-   <div class="sec"><h3>Text message</h3><pre>${esc(t.text)}</pre></div>
-   <div class="sec"><h3>Email</h3>${cur.email?`<div class="row"><span>${esc(cur.email)}</span><a class="btn p" target="_blank" rel="noopener" href="${gmail(cur.email,t.sub,t.email)}">Email (opens a draft)</a></div>`:`<div class="sub">No email on file${TAB==='agents'?' (Canopy doesn\'t show buyer agent emails)':''}.</div>`}<pre style="margin-top:6px">${esc(t.email)}</pre></div>
-   ${TAB==='agents'&&cur.examples.length?`<div class="sec"><h3>Lots they helped buy</h3><pre>${esc(cur.examples.map(e=>`${e.date}  $${(e.price||0).toLocaleString()}  ${e.address}  (MLS ${e.ml})`).join('\n'))}</pre></div>`:''}
-   ${cur.notes?`<div class="sec"><h3>Notes in DLG HQ</h3><pre>${esc(cur.notes)}</pre></div>`:''}
-   <div class="sec"><h3>How did it go?</h3><div class="outs">${OUT[TAB].map(o=>`<button class="oc" data-o="${esc(o)}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>
+   <div class="sec"><h3>💬 Text message</h3><pre>${esc(t.text)}</pre></div>
+   <div class="sec"><h3>📧 ${nd?'Email nudge #'+nd+' is due':'Email'}</h3>${cur.email?`<div class="row"><span>${esc(cur.email)}</span><a class="btn p" data-track="email" target="_blank" rel="noopener" href="${gmail(cur.email,et.sub,et.email)}">📧 ${nd?'Nudge':'Email'} (opens a draft)</a></div>`:`<div class="sub">No email on file.</div>`}<pre style="margin-top:6px"><b>${esc(et.sub)}</b>
+
+${esc(et.email)}</pre></div>
+   ${TAB==='agents'&&cur.examples.length?`<div class="sec"><h3>🏡 Lots they helped buy</h3><pre>${esc(cur.examples.map(e=>`${e.date}  $${(e.price||0).toLocaleString()}  ${e.address}  (MLS ${e.ml})`).join('\n'))}</pre></div>`:''}
+   ${cur.notes?`<div class="sec"><h3>📝 Notes in DLG HQ</h3><pre>${esc(cur.notes)}</pre></div>`:''}
+   <div class="sec"><h3>✅ How did it go?</h3><div class="outs">${OUT[TAB].map(o=>`<button class="oc" data-o="${esc(o)}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>
     <textarea id="note" placeholder="What they said, next step…" style="margin-top:8px"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn p" id="save">Save &amp; next</button><span class="msg" id="msg"></span></div></div>
-   ${h.length?`<div class="sec"><h3>Your calls</h3><ul class="hist">${h.slice().reverse().map(x=>`<li><time>${esc(x.at.slice(0,16).replace('T',' '))}</time><b>${esc(x.outcome)}</b> ${esc(x.note||'')}</li>`).join('')}</ul></div>`:''}`;
+   ${h.length?`<div class="sec"><h3>🕘 History</h3><ul class="hist">${h.slice().reverse().map(x=>`<li><time>${esc(x.at.slice(0,16).replace('T',' '))}</time><b>${x.type==='text'?'💬 ':x.type==='email'?'📧 ':'📞 '}${esc(x.outcome)}</b> ${esc(x.note||'')}</li>`).join('')}</ul></div>`:''}`;
   $('#card').querySelectorAll('.oc').forEach(b=>b.onclick=()=>{outcome=b.dataset.o;$('#card').querySelectorAll('.oc').forEach(y=>y.setAttribute('aria-pressed',y===b))});
-  $('#card').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied'}catch(e){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='Copy text',1500)});
+  $('#card').querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='✅ Copied'}catch(e){b.textContent='Copy blocked'}setTimeout(()=>b.textContent='📋 Copy text',1500)});
   $('#save').onclick=save;
+  $('#card').querySelectorAll('[data-track]').forEach(b=>b.addEventListener('click',()=>track(b.dataset.track)));
 }
 async function save(){
   if(!outcome){$('#msg').textContent='Pick how it went first.';return}
@@ -161,9 +181,10 @@ async function save(){
 // Dec 13, 2026 (Damien): KPIs for each tab, today and this week (Mon-Sun), from his saved call outcomes
 const WIN={sellers:['Interested'],builders:['Sent buy box link','Got buy box'],agents:['Has builders','Sent buy box link']};
 function kpis(){const pre={sellers:'s',builders:'b',agents:'a'}[TAB],now=new Date(),t0=today(),m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));const w0=m.toISOString().slice(0,10);
-  const C=since=>{let calls=0,talk=0,vm=0,win=0,ppl=new Set();for(const[k,h]of Object.entries(LOG)){if(!k.startsWith(pre))continue;for(const x of h){if(x.at.slice(0,10)<since)continue;calls++;ppl.add(k);if(x.outcome==='Left voicemail')vm++;if(!/No answer|Left voicemail|Wrong number/.test(x.outcome))talk++;if(WIN[TAB].includes(x.outcome))win++}}return{calls,talk,vm,win,ppl:ppl.size}};
+  const C=since=>{let calls=0,talk=0,vm=0,win=0,tx=0,em=0,ppl=new Set();for(const[k,h]of Object.entries(LOG)){if(!k.startsWith(pre))continue;for(const x of h){if(x.at.slice(0,10)<since)continue;if(x.type==='text'){tx++;continue}if(x.type==='email'){em++;continue}calls++;ppl.add(k);if(x.outcome==='Left voicemail')vm++;if(!/No answer|Left voicemail|Wrong number/.test(x.outcome))talk++;if(WIN[TAB].includes(x.outcome))win++}}return{calls,talk,vm,win,tx,em,ppl:ppl.size}};
   const a=C(t0),b=C(w0),wl=TAB==='sellers'?'interested':TAB==='builders'?'buy box links / buy boxes':'have builders / links sent';
-  $('#kpi').innerHTML=[['Calls today',a.calls],['Talked to today',a.talk],['Voicemails today',a.vm],[wl+' today',a.win],['Calls this week',b.calls],['Talked to this week',b.talk],[wl+' this week',b.win]].map(([l,v])=>`<div><b>${v}</b><span>${esc(l)}</span></div>`).join('')}
+  const nud=DATA[TAB].filter(x=>nudgeDue(x.k)).length;
+  $('#kpi').innerHTML=[['📞 Calls today',a.calls],['🗣️ Talked to today',a.talk],['📼 Voicemails today',a.vm],['💬 Texts today',a.tx],['📧 Emails today',a.em],['⭐ '+wl+' today',a.win],['📞 Calls this week',b.calls,1],['🗣️ Talked to this week',b.talk,1],['💬 Texts this week',b.tx,1],['📧 Emails this week',b.em,1],['⭐ '+wl+' this week',b.win,1],['📬 Nudges due',nud]].map(([l,v,w])=>`<div${w?' class="t"':''}><b>${v}</b><span>${esc(l)}</span></div>`).join('')}
 function counts(){kpis();$('#nA').textContent=DATA.agents.length}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;kpis();document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
