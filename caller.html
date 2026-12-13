@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f4d3a">
+<meta name="theme-color" content="#5C2977">
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <title>DLG Caller</title>
@@ -11,7 +11,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
-:root{color-scheme:light;--bg:#f4f5f2;--card:#fff;--ink:#17211b;--muted:#5f6b63;--line:#dbe1dc;--brand:#1f4d3a;--brand2:#2c6a50;--gold:#d9601a;--red:#b4433a;--green:#1d6b35;--chip:#e3ede7}
+:root{color-scheme:light;--bg:#f7f6fa;--card:#fff;--ink:#231b30;--muted:#6e6880;--line:#e7e3ee;--brand:#5C2977;--brand2:#7a3f9c;--gold:#D5A940;--red:#b23b3b;--green:#2f6b3a;--chip:#f2ecf7}
 *{box-sizing:border-box}html,body{margin:0;height:100%}
 body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
 button{font:inherit;cursor:pointer}input,textarea,select{font:inherit;color:inherit}
@@ -34,7 +34,7 @@ header{background:var(--brand);color:#fff;padding:10px 16px;display:flex;align-i
 header h1{font-size:17px}
 .clock{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .cst{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;background:rgba(255,255,255,.18)}
-.cst.working{background:#2f6b3a}.cst.break{background:#d9601a;color:#fff}.cst.off{background:#b23b3b}
+.cst.working{background:#2f6b3a}.cst.break{background:#D5A940;color:#231b30}.cst.off{background:#b23b3b}
 .kpis{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
 .kpi{background:rgba(255,255,255,.14);border-radius:8px;padding:4px 10px;font-size:12px;white-space:nowrap}
 .kpi b{font-size:15px;margin-right:3px}
@@ -44,7 +44,7 @@ aside{border-right:1px solid var(--line);background:#fff;overflow:auto;max-heigh
 .qsearch{position:sticky;top:0;background:#fff;padding:10px 12px;border-bottom:1px solid var(--line);z-index:1}.qsearch input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit}#sres h3{margin-top:6px}
 aside h3{font-size:13px;padding:12px 14px 6px;color:var(--muted)}
 .q{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:#fff;padding:9px 14px}
-.q:hover{background:var(--chip)}.q.on{background:#e3ede7;box-shadow:inset 3px 0 0 var(--brand)}
+.q:hover{background:var(--chip)}.q.on{background:#efe7fb;box-shadow:inset 3px 0 0 var(--brand)}
 .q .o{font-weight:600;font-size:14px}.q .s{font-size:12px;color:var(--muted)}
 .q .due{font-size:11px;font-weight:700;color:#8a5a00;background:#fbf1d8;border-radius:6px;padding:1px 6px;margin-left:4px}
 main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
@@ -62,12 +62,12 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .outs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .out{border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px;font-weight:700;text-align:left}
 .out small{display:block;font-weight:500;color:var(--muted);font-size:12px}
-.out[aria-pressed=true]{border-color:var(--brand);background:#e3ede7}
+.out[aria-pressed=true]{border-color:var(--brand);background:#efe7fb}
 .out.appt[aria-pressed=true]{border-color:var(--green);background:#e3f1e6}
 .when-et{font-size:12.5px;color:var(--green);margin-top:4px;font-weight:600}
 .hist{font-size:13px;border-top:1px solid var(--line);padding:8px 0;white-space:pre-wrap}
 .empty{text-align:center;padding:60px 16px;color:var(--muted)}
-.script{border-color:#c9dcd1;background:#f7faf8}.script .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.script{border-color:#d9c8ea;background:#fbf8fe}.script .sh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .ttl{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:auto}.tbtn{border:0;background:#fff;padding:6px 12px;font-weight:600}.tbtn[aria-pressed=true]{background:var(--brand);color:#fff}
 #lname{width:170px;padding:6px 10px}.line{font-size:18px;font-weight:600;margin:10px 0 0;line-height:1.4}
 .rules{font-size:13px;background:#fbf7ec;border:1px solid #efe1b8;border-radius:10px;padding:10px 12px;margin-bottom:16px}
@@ -75,11 +75,11 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .called{font-size:12px;font-weight:700;color:#1a7f4b;background:#e6f4ec;border-radius:6px;padding:1px 7px;white-space:nowrap}.called:empty{display:none}
 .badb{border:1px solid var(--red);background:#fff;color:var(--red);border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .callb{background:var(--green);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
-.hbtn.hot{background:var(--gold);border-color:var(--gold);color:#fff}
+.hbtn.hot{background:var(--gold);border-color:var(--gold);color:#231b30}
 #missed .mc{margin:10px 12px;border:2px solid #c0392b;background:#fdecea;border-radius:10px;padding:10px 12px}#missed h3{margin:0 0 6px;color:#a52a1d;font-size:14px}#missed button{display:block;width:100%;text-align:left;background:#fff;border:1px solid #f0c4bf;border-radius:8px;padding:7px 9px;margin-top:6px;font:inherit;cursor:pointer}#missed small{color:#7a3b34}
 .pv{background:#fbf1d8;color:#6b4a00;border-bottom:1px solid #efe1b8;padding:8px 16px;font-size:13.5px}
-dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(23,33,27,.3)}
-dialog::backdrop{background:rgba(23,33,27,.45)}
+dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(35,27,48,.3)}
+dialog::backdrop{background:rgba(35,27,48,.45)}
 .dh{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
 .dh h2{font-size:18px}.dh .x{margin-left:auto;border:0;background:transparent;font-size:22px;line-height:1;color:var(--muted)}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;padding:10px 16px 0;border-bottom:1px solid var(--line);position:sticky;top:53px;background:#fff;z-index:1}
@@ -90,21 +90,21 @@ dialog::backdrop{background:rgba(23,33,27,.45)}
 .gb table{border-collapse:collapse;width:100%;font-size:13.5px;margin:6px 0}.gb td,.gb th{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}.gb th{background:var(--chip)}
 .gb pre{background:var(--chip);border-radius:8px;padding:10px 12px;white-space:pre-wrap;font-size:13px}
 .rv{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0}.rv b{color:var(--brand)}
-.faqq{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.fq{border:1px solid #c9dcd1;background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--brand)}
+.faqq{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.fq{border:1px solid #d9c8ea;background:#fff;border-radius:999px;padding:5px 11px;font-size:12.5px;font-weight:600;color:var(--brand)}
 .fq[aria-pressed=true]{background:var(--brand);color:#fff;border-color:var(--brand)}
 .bookrow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.bookbtn{flex:1 1 220px;display:block;text-align:center;text-decoration:none;border:0;border-radius:10px;padding:12px;font-weight:800;font-size:15px;background:var(--green);color:#fff}
-.heirq{margin-top:10px;background:#f2f8f4;border:1px solid #c9dcd1;border-radius:10px;padding:8px 12px;font-size:14px}.heirq summary{font-weight:700;cursor:pointer}.heirq ol{margin:6px 0 2px;padding-left:20px}
+.heirq{margin-top:10px;background:#fbf7ff;border:1px solid #d9c8ea;border-radius:10px;padding:8px 12px;font-size:14px}.heirq summary{font-weight:700;cursor:pointer}.heirq ol{margin:6px 0 2px;padding-left:20px}
 .heirbox{margin-top:12px;border:2px solid var(--gold);border-radius:10px;padding:4px 12px 12px;background:#fffbef}
-.verse{margin:0 0 12px;background:linear-gradient(90deg,#1f4d3a,#2c6a50);color:#fff;border-radius:10px;padding:10px 16px;font:italic 15px/1.4 Georgia,serif}.verse b{display:block;font:700 12px Inter,system-ui;letter-spacing:.05em;text-transform:uppercase;opacity:.85;margin-top:4px;font-style:normal}
-.fa{margin-top:8px;font-size:15px;font-weight:600;background:#fff;border:1px solid #c9dcd1;border-radius:10px;padding:10px 12px}
+.verse{margin:0 0 12px;background:linear-gradient(90deg,#5C2977,#7a3f9c);color:#fff;border-left:4px solid #D5A940;border-radius:10px;padding:10px 16px;font:italic 15px/1.4 Georgia,serif}.verse b{display:block;font:700 12px Inter,system-ui;letter-spacing:.05em;text-transform:uppercase;opacity:.85;margin-top:4px;font-style:normal}
+.fa{margin-top:8px;font-size:15px;font-weight:600;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px}
 .tf{padding:6px 18px 20px}.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:9px;font-size:14px;z-index:9}
 .nudge{position:fixed;top:12px;left:50%;transform:translateX(-50%);max-width:min(560px,calc(100% - 32px));background:#b42318;color:#fff;padding:12px 16px;border-radius:10px;font-size:15px;z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center}
 .nudge button{background:#fff;color:#b42318;border:0;border-radius:7px;padding:6px 12px;font-weight:600;cursor:pointer}
 @media (max-width:860px){.wrap{grid-template-columns:1fr}aside{max-height:240px;border-right:0;border-bottom:1px solid var(--line)}.cols{grid-template-columns:1fr}main{max-height:none}.kpis{margin-left:0}}
 .mode{display:flex;gap:6px;padding:10px 14px 0}.mode button{flex:1;border:2px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-weight:700;color:var(--muted)}
-.dripb{border:1px solid var(--brand);background:#e3ede7;color:var(--brand);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12px}
-.mode button[aria-pressed=true]{border-color:var(--brand);background:#e3ede7;color:var(--brand)}
+.dripb{border:1px solid var(--brand);background:#efe7fb;color:var(--brand);border-radius:7px;padding:3px 8px;font-weight:700;font-size:12px}
+.mode button[aria-pressed=true]{border-color:var(--brand);background:#efe7fb;color:var(--brand)}
 </style>
 </head>
 <body>
@@ -480,7 +480,7 @@ async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null
      <p class="small" style="margin:6px 0 0"><b>They have a lot need right now or want to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Olivia')} with Dominion Land Group. We source lots for builders and I wanted to see if you're buying. I'll text you our buy box form." Then press <b>Start texts</b> if the number is a mobile.</p>
      <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="bbAsk">📝 Ask the 6 buy box questions</button></div>
-     <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #c9dcd1;border-radius:10px;padding:10px 12px">
+     <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
        <p class="small muted" style="margin:0 0 8px">Read each question out loud, then tap or type what they say. About 2 minutes. Their answers save to their buy box in DLG HQ.</p>
        <p class="small" style="margin:0"><b>1.</b> "What areas are you buying lots in right now?"</p>
        <input id="bqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Concord, Harrisburg, all of Cabarrus)" style="width:100%;margin:4px 0 10px">
@@ -494,7 +494,7 @@ async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null
        <button type="button" class="btn" id="bqSave">Save their buy box</button> <span class="small" id="bqMsg"></span>
        <p class="small muted" style="margin:8px 0 0">Then pick <b>Filled out the buy box with them</b> below. ${B.code?`Need every question? <a href="${BB_URL+B.code}" target="_blank" rel="noopener">Open the full form</a>.`:''}</p></div>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only</span><button type="button" class="btn ghost" id="bCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
-       <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #c9dcd1;border-radius:9px;padding:8px 10px"></p></div></div>
+       <p class="small" id="bTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
    <div class="cols"><div>
     <div class="card"><h2>${esc(B.name)}</h2><div class="facts"><div>County</div><div>${esc(B.county||'—')}</div>${B.cities?`<div>Town</div><div>${esc(B.cities)}</div>`:''}<div>Activity</div><div class="small">${esc(act||'Built new homes in the last 12 months')}</div>${mail?`<div>Company address</div><div class="small">${esc(mail)}</div>`:''}</div>
      <p class="small muted" style="margin:10px 0 0">The numbers below are people tied to the company's address. Confirm you're talking to the owner before you pitch.</p></div>
@@ -675,7 +675,7 @@ async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('mai
      <p class="small muted" id="vmLine" style="margin:6px 0 0"></p>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only, after the voicemail</span>
        <button type="button" class="btn" id="txSend" style="padding:6px 12px;margin-left:auto">Send text</button><button type="button" class="btn ghost" id="txCopy" style="padding:6px 12px">Copy text</button></div>
-       <p class="small" id="txLine" style="margin:6px 0 0;background:#fff;border:1px solid #c9dcd1;border-radius:9px;padding:8px 10px"></p></div>
+       <p class="small" id="txLine" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div>
      <div class="faqq" aria-label="If the seller asks"><span class="small muted" style="align-self:center">If they ask:</span>${FAQ.map(([q],i)=>`<button type="button" class="fq" data-f="${i}" aria-pressed="false">${esc(q)}</button>`).join('')}</div>
      <div class="fa hidden" id="faqA" aria-live="polite"></div>
      <details class="heirq" open><summary>Interested? Ask these, then book the call</summary><ol>${HEIRQ.map(q=>`<li>${esc(q)}</li>`).join('')}</ol></details>
