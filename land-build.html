@@ -333,7 +333,7 @@ async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=fal
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
-  await pool(work,5,async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
+  await pool(work,Math.min(30,Math.max(1,+(new URLSearchParams(location.search).get('n'))||20)),async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
    if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
    if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
