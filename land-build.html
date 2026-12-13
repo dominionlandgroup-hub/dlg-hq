@@ -188,6 +188,20 @@ const NATIONAL=/OLYMPIA\s*(&|AND)?\s*WRIGHT|\bCENTEX\b|\bPULTE\b|\bLENNAR\b|D\.?
 const MIN_FRONT=50, MIN_SQFT=10000, MIN_YEARS=2, // Dec 9, 2026 (Damien): owned 2+ years (was 3). Under 10,000 sq ft passes only when the lot's own city/town zone is loaded with a confirmed minimum and the lot meets its size and frontage; no blanket floor
       MAIL_HOLD_DAYS=60, MAX_AVG_GRADE=10, // Dec 9, 2026 (Damien): average grade of the whole lot 10% or less
       UTIL_PCT=10;
+// Dec 13, 2026 (Damien): owner names in First Last order. County files list people LAST FIRST MIDDLE; companies, churches and trusts stay as written.
+const NM_BIZ=/^THE\b|\b(LLC|L L C|INC|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|PARTNERS|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|ENTERPRISES|DEVELOPMENT|HOMES|BUILDERS|REALTY|CHURCH|CH|MINISTR\w*|BAPTIST|METHODIST|TEMPLE|ASSOCIATION|ASSOC|HOMEOWNERS|COUNTY|CITY|TOWN|STATE|TRUST|TRUSTS|FOUNDATION|FUND|BANK|CEMETERY|LODGE|CLUB|PRAYER|PEOPLE|FELLOWSHIP|FAMILY|LIVING|REVOCABLE|RESTATED|IRREVOCABLE|AGREEMENT|UNITED|FARM|FARMS|LAND|RENTALS)\b/;
+const NM_JUNK=/^(WF|HUS|HB|HUSBAND|WIFE|ETUX|ETAL|ETVIR|TRSTEE|TRUSTEE|TRUSTEES|TR|TRS|AM|AGT|EXEC|EXECUTOR|EXECUTRIX|ADMR|POA|OTHERS|OTHER|HEIRS|HRS|ESTATE|EST)$/;
+const NM_PRE=new Set(['MC','MAC','DE','DEL','DELA','LA','LAS','LOS','VAN','VON','ST','DI','DA','LE','DU','O','VANDER','DOS','DAS']),NM_SUF=new Set(['SR','JR','II','III','IV','V']);
+const nmToks=s=>s.replace(/[.,]/g,' ').replace(/\bET (AL|UX|VIR)\b/g,' ').trim().split(/\s+/).filter(x=>x&&!NM_JUNK.test(x));
+function nmPerson(s,shared){let t=nmToks(s);if(!t.length)return null;let suf='';if(t.length>1&&NM_SUF.has(t.at(-1)))suf=t.pop();let last,given;const lf=()=>{let n=1;while(n<t.length-1&&NM_PRE.has(t[n-1]))n++;last=t.slice(0,n).join(' ');given=t.slice(n)};
+ if(shared){if(t.length>1&&t.at(-1)===shared){last=shared;given=t.slice(0,-1)}else if(t.length>=3)lf();else{last=shared;given=t}}else{if(t.length<2)return null;lf()}
+ return given.length?{first:given.join(' '),last,suf}:null}
+function firstLast(raw){if(!raw)return null;let s=String(raw).toUpperCase().replace(/\s+/g,' ').trim();if(NM_BIZ.test(s))return null;const tail=/\b(HEIRS|HRS)\b/.test(s)?' HEIRS':/\b(ESTATE|EST)\b/.test(s)?' ESTATE':'';
+ s=s.replace(/&\s*WF\b/g,' ').replace(/&\s*(OTHERS?|ETAL)\b/g,' ').replace(/\s*&\s*$/,'');const parts=s.split(/\s*\+\s*|\s+&\s+|\s+AND\s+/).filter(x=>nmToks(x).length);if(!parts.length)return null;
+ const p0=nmPerson(parts[0]);if(!p0)return null;const full=p=>p.first+' '+p.last+(p.suf?' '+p.suf:'');const others=parts.slice(1).map(x=>nmPerson(x,p0.last)).filter(Boolean);
+ const name=!others.length?full(p0):(!p0.suf&&others.every(o=>o.last===p0.last&&!o.suf))?[p0.first,...others.map(o=>o.first)].join(' & ')+' '+p0.last:[p0,...others].map(full).join(' & ');
+ return {name:name+tail,first:p0.first,last:p0.last}}
+function fixNames(r){if(!r||r.owner_first)return r;const a=firstLast(r.owner);if(a){r.owner=a.name;r.owner_first=a.first;r.owner_last=a.last}const b=firstLast(r.owner2);if(b)r.owner2=b.name;return r}
 // ---------- helpers ----------
 let STOP=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const log=s=>{$('log').textContent+=s+'\n';$('log').scrollTop=1e9};
@@ -271,14 +285,14 @@ async function stepPull(){if(CFG.pull)return pullCounty();log('\n1. Pull new par
  const rows=feats.filter(f=>f.geometry&&!have.has(norm8(f.attributes.parno,CFG.pad))).map(f=>{const a=f.attributes,rg=f.geometry.rings,p=rg[0];const sd=a.saledate?new Date(a.saledate):null;
   return {county:CFG.onemap,state:'NC',parno:norm8(a.parno,CFG.pad),altparno:a.altparno,owner:(a.ownname||'').trim(),mail_addr:a.mailadd,mail_city:a.mcity,mail_state:a.mstate,mail_zip:a.mzip,site_addr:a.siteadd,site_city:a.scity,site_zip:a.szip?String(a.szip).slice(0,5):null,subdivision:a.subdivisio,acres:a.gisacres,sqft:Math.round(a.gisacres*43560),land_val:a.landval,impr_val:a.improvval||0,total_val:a.parval,use_code:a.parusecode,use_desc:a.parusedesc,sale_date:sd?sd.toISOString().slice(0,10):null,years_owned:sd?+((Date.now()-sd)/3.15576e10).toFixed(1):null,lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:rg,pulled_at:new Date().toISOString()}});
  const keep=[...await areaFilter(rows)];rows.length=0;rows.push(...keep);
- for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
+ for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200).map(fixNames),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
  log(`  ${feats.length.toLocaleString()} parcels on the state map, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
 async function pullCounty(){const Q=CFG.pull;log('\n1. Pull new parcels from the county ('+CFG.minAc+' to '+CFG.maxAc+' acres, no building)');let feats=[],off=0;
  for(;;){const j=await getJSON(Q.url,new URLSearchParams({where:Q.where,outFields:Q.fields,outSR:'4326',geometryPrecision:'6',orderByFields:'OBJECTID',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('county parcel layer not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(!j.features.length||(!j.exceededTransferLimit&&j.features.length<1000))break;off+=j.features.length}
  const have=new Set((await allRows('id,parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));const seen=new Set();
  const rows=feats.filter(f=>f.geometry&&f.geometry.rings&&f.geometry.rings.length).map(f=>{const p=f.geometry.rings[0];return {county:CFG.onemap,state:'NC',...Q.map(f.attributes),lng:p.reduce((s,q)=>s+q[0],0)/p.length,lat:p.reduce((s,q)=>s+q[1],0)/p.length,rings:f.geometry.rings,pulled_at:new Date().toISOString()}}).filter(r=>r.parno&&!have.has(r.parno)&&!seen.has(r.parno)&&seen.add(r.parno));
  const keep=[...await areaFilter(rows)];rows.length=0;rows.push(...keep);
- for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
+ for(let i=0;i<rows.length;i+=200){const {error}=await sb.from('land_parcels').upsert(rows.slice(i,i+200).map(fixNames),{onConflict:'county,state,parno',ignoreDuplicates:true});if(error)log('  insert error: '+error.message)}
  log(`  ${feats.length.toLocaleString()} parcels at the county, ${rows.length.toLocaleString()} new added`);tally('New parcels added',rows.length)}
 async function loadContext(){log('\nLoading DLG HQ checks (suppression, deals, tags, recent mail), buyers and MLS data…');const norm=a=>norm8(a,CFG.pad);
  let sup=[],f=0;for(;;){const {data}=await sb.from('suppression').select('apn,reason').range(f,f+999);sup=sup.concat(data||[]);if(!data||data.length<1000)break;f+=1000}
@@ -367,7 +381,7 @@ async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=fal
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
   await pool(work,Math.min(30,Math.max(1,+(new URLSearchParams(location.search).get('n'))||20)),async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
-   if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
+   if(r._fresh)fixNames(r);if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
    if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
