@@ -311,6 +311,18 @@ async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){con
   for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
   const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
  for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&(z.get?z.get(a):a[z.field]))return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+// Dec 13, 2026 (Damien): dirt roads are a no-go. NC only: NCDOT unpaved state roads = skip; a lot with no 50 ft on a state road
+// (NCDOT) or a town street (NC 911 centerlines inside a town) is on a private road, which may be dirt, so it goes to Check.
+const NCDOT='https://gis11.services.ncdot.gov/arcgis/rest/services/';
+async function roadCheck(g){const pts=g.flat();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;pts.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});const b=0.0003;
+ const env=`geometry=${x0-b},${y0-b},${x1+b},${y1+b}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&returnGeometry=true&f=json`;
+ const [un,st,tw]=await Promise.all([getJSON(NCDOT+'NCDOT_UnpavedQtr/MapServer/0/query?outFields=OBJECTID&'+env),getJSON(NCDOT+'NCDOT_StateMaintainedRoadsQtr/MapServer/0/query?outFields=OBJECTID&'+env),
+  getJSON('https://services.nconemap.gov/secure/rest/services/NC1Map_Transportation/FeatureServer/0/query?outFields=st_name,incmuni_l&where='+encodeURIComponent("incmuni_l IS NOT NULL AND incmuni_l<>'' AND UPPER(incmuni_l) NOT LIKE '%UNINC%' AND UPPER(incmuni_l) NOT LIKE '%COUNTY%'")+'&'+env)]);
+ if(!un||!st||!tw)return null;const paths=j=>(j.features||[]).filter(f=>!/PRIVATE|PVT|DRIVEWAY|DRWY/i.test(f.attributes?.st_name||'')).flatMap(f=>f.geometry?.paths||[]);
+ const near=L=>{let len=0;for(const rg of g){const c=Math.cos(rg[0][1]*Math.PI/180),M=([x,y])=>[x*111320*c,y*110540];const segs=L.flatMap(p=>p.slice(1).map((q,i)=>[M(p[i]),M(q)]));
+  for(let i=1;i<rg.length;i++){const a=M(rg[i-1]),z=M(rg[i]),D=Math.hypot(z[0]-a[0],z[1]-a[1]),n=Math.max(1,Math.ceil(D/3));for(let k=0;k<n;k++){const q=[a[0]+(z[0]-a[0])*(k+.5)/n,a[1]+(z[1]-a[1])*(k+.5)/n];
+   if(segs.some(([u,v])=>{const dx=v[0]-u[0],dy=v[1]-u[1],L2=dx*dx+dy*dy;let t=L2?((q[0]-u[0])*dx+(q[1]-u[1])*dy)/L2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(q[0]-u[0]-t*dx,q[1]-u[1]-t*dy)<=15}))len+=D/n}}}return Math.round(len*3.281)};
+ const dirt=near(paths(un)),pub=near([...paths(st),...paths(tw)]);return {dirt,pub}}
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=(r.owner||'').toUpperCase();
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
@@ -326,6 +338,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  if(skip.length)return {skip,u};const g=ringsOf(r);if(!g)return {skip:['No parcel shape'],u};
  const sh=shapeOf(g);if(sh.parts>1)return {skip:['Lot is in separate pieces'],u};if(sh.cmp<0.25)return {skip:['Odd shape (long strip or irregular)'],u};
  const ft=frontOnOwnStreet(r,frontageByStreet(g));u.frontage_ft=ft.fr;if(ft.fr<MIN_FRONT)return {skip:[ft.fr<1?'Landlocked: no city, town or state road touches the lot':'Under 50 ft on the street it fronts ('+ft.fr+' ft on '+(ft.on||'no public road')+')'],u};
+ let check=null;if((r.state||'NC')!=='SC'){const rc=await roadCheck(g);if(rc){if(rc.dirt>=15&&rc.pub-rc.dirt<MIN_FRONT)return {skip:['Dirt road: fronts an unpaved state road (NCDOT unpaved roads list)'],u};if(rc.pub<MIN_FRONT)check='Private road: not a state or town road (may be dirt) - check before mailing'}}
  const [fl,wl,cr,pdn,wf]=await Promise.all([floodHit(g),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
  if(fl)skip.push('In a FEMA flood zone');else if(fl==null)skip.push('Flood check could not run (map server down) - rerun later');if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
  if(skip.length)return {skip,u};
@@ -341,8 +354,10 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
   if(!d)return {skip:['Under 10,000 sq ft and its zoning minimum isn\'t confirmed'+(u.zoning?' ('+u.zoning+')':'')],u};
   if((r.sqft||0)<d.a||(u.frontage_ft||0)<d.w)return {skip:['Under its zoning minimum ('+u.zoning+': '+d.a.toLocaleString()+' sq ft and '+d.w+' ft; lot is '+(r.sqft||0).toLocaleString()+' sq ft, '+(u.frontage_ft||0)+' ft)'],u};
   info.push('Meets '+u.zoning+' minimum ('+d.a.toLocaleString()+' sq ft, '+d.w+' ft)')}
+ else{const d=u.zoning?zdim({...r,zoning:u.zoning,sewer}):null; // Dec 13, 2026 (Damien): lots that don't meet their zoning minimum aren't mailed, at any size
+  if(d&&((r.sqft||0)<d.a||(u.frontage_ft||0)<d.w))return {skip:['Under its zoning minimum ('+u.zoning+': '+d.a.toLocaleString()+' sq ft and '+d.w+' ft; lot is '+(r.sqft||0).toLocaleString()+' sq ft, '+(u.frontage_ft||0)+' ft)'],u}}
  if(r.slope_avg!=null&&r.slope_avg>MAX_AVG_GRADE)return {skip:['Too steep: average grade '+r.slope_avg+'% (over 10%)'],u};
- return {skip:[],info,u}}
+ return {skip:[],info,u,check}}
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
@@ -353,7 +368,7 @@ async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=fal
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
   await pool(work,Math.min(30,Math.max(1,+(new URLSearchParams(location.search).get('n'))||20)),async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
    if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
-   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
+   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict='mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
 // Dec 12, 2026 (Damien): show which buyer counties are already in Land data, so no county is pulled twice
