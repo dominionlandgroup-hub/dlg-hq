@@ -21,6 +21,11 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
     Conover:{'R-20':[sew?9000:20000,100],'R-9':[9000,75],'R-9A':[9000,75]},
     Maiden:{'R-20':[20000,100],'R-15':[15000,80],'R-15SF':[15000,80],'R-11':[11000,75],'R-8':[8000,70]},
     'Long View':{'R-2':[15000,70],'R-3':[15000,70]}}[town];const v=K&&K[zz.toUpperCase().replace('RCON','RCON')];if(v)return D(...v)}
+  // Dec 12, 2026: Stanly. County Zoning Ordinance Sec. 701 (smaller sizes need public water + sewer); Oakboro UDO 420-423;
+  // Stanfield ZO 3-6 Table 1; Locust LDO 2.6. Albemarle left out (ordinance gives no lot width).
+  if(r.county==='Stanly'){const K=/COUNTY/.test(T)?{RA:[sew?30000:40000,100],'R-R':[40000,100],'R-40':[sew?30000:40000,100],'R-20':[sew?15000:20000,sew?80:100],'R-10':[sew?10000:15000,75],'R-8':[sew?8000:15000,sew?70:75]}
+    :/OAKBORO/.test(T)?{'R-A':[20000,100],'R-20':[20000,100],'R-15':[15000,75],'R-9':[9000,50]}:/STANFIELD/.test(T)?{RA:[43560,100],'R-20':[20000,100],'R-12':[12000,90],R12:[12000,90]}
+    :/LOCUST/.test(T)?{GR:[20000,100],NR:[30000,110],OPS:[44000,120]}:null;const v=K&&K[zz.toUpperCase()];if(v)return D(...v)}
   if(/UNION COUNTY|FAIRVIEW|WEDDINGTON/.test(T)){const U={'RA-40':[40000,120],'R-40':[40000,120],'RA-20':[20000,100],'R-20':[20000,100],'R-15':[15000,80],'R-10':[10000,70],'R-6':[6000,50]};if(U[zz])return D(...U[zz])}
   if(/INDIAN TRAIL/.test(T)){const U={'SF-1':[20000,100],'SF-2':[15000,80],'SF-3':[12000,80]};if(U[zz])return D(...U[zz])}
   if(/^MONROE/.test(T)){const U={RLD:[20000,100],RMD:[12000,75]};if(U[zz])return D(...U[zz])}

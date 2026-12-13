@@ -127,6 +127,12 @@ const COUNTIES={
   zoning:[{url:'https://arcgis2.catawbacountync.gov/arcgis/rest/services/energov/ugly_map/MapServer/7/query',field:'Zoning',muni:'District'}],
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(RCON|R-?\d+[A-Z]*|R-15SF|NR|R-A)$/.test(c)&&!/MF|MH/.test(c)},
   mlsKey:'land_mls_catawba_v1'},
+ // Dec 12, 2026: Stanly. State parcel map; zoning for the county and all towns from one layer (ZONING, Jurisdiction2).
+ // R-9M (Oakboro) and MH left out: single-family not confirmed there.
+ Stanly:{onemap:'Stanly', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('STANLY'),
+  zoning:[{url:'https://services6.arcgis.com/w1igg0Q14weqYXUh/arcgis/rest/services/sde_SDE_zoning/FeatureServer/17/query',field:'ZONING',muni:'Jurisdiction2'}],
+  zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/[-\s]?(CD|CZ|CU)$/,'').trim();return /^(RA|R-A|R-R|R-?\d+A?|GR|NR|OPS)$/.test(c)&&!/^R-?9M$/.test(c)},
+  mlsKey:'land_mls_stanly_v1'},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:10.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
@@ -178,6 +184,17 @@ const KX=297500,KY=364000;let LAT0=35.2,LNG0=-80.85;const P=([x,y])=>[(x-LNG0)*K
 const inPoly=(pt,rings)=>{let c=false;rings.forEach(rg=>{for(let i=0,j=rg.length-1;i<rg.length;j=i++){const [xi,yi]=rg[i],[xj,yj]=rg[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c}});return c};
 const pd=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)};
 const polyBody=(g,extra={})=>new URLSearchParams({geometry:JSON.stringify({rings:g,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',inSR:'4326',spatialRel:'esriSpatialRelIntersects',f:'json',...extra});
+// Dec 12, 2026: the FEMA flood server answers in ~10 s a call, so flood zones are loaded once per map tile (0.05 deg) and every
+// lot is checked against the saved shapes (same rule: any part of the lot in a FEMA flood zone, SFHA = T). Falls back to asking FEMA.
+const FT=new Map();const segX=(a,b,c,d)=>{const o=(p,q,r)=>Math.sign((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]));return o(a,b,c)!==o(a,b,d)&&o(c,d,a)!==o(c,d,b)};
+function floodTile(tx,ty){const k=tx+':'+ty;if(FT.has(k))return FT.get(k);const p=(async()=>{const T=0.05,env=[tx*T,ty*T,(tx+1)*T,(ty+1)*T];let out=[],off=0;
+ for(;;){const j=await getJSON(FEMA,new URLSearchParams({where:"SFHA_TF='T'",geometry:env.join(','),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.00001',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));
+  if(!j||j.error)throw new Error('FEMA tile failed');for(const f of j.features||[]){const r=f.geometry?.rings;if(!r)continue;const fl=r.flat();out.push({r,bb:[Math.min(...fl.map(q=>q[0])),Math.min(...fl.map(q=>q[1])),Math.max(...fl.map(q=>q[0])),Math.max(...fl.map(q=>q[1]))]})}
+  if(!j.exceededTransferLimit&&(j.features||[]).length<1000)break;off+=(j.features||[]).length}return out})();FT.set(k,p);p.catch(()=>FT.delete(k));return p}
+async function floodHit(g){const fl=g.flat(),bb=[Math.min(...fl.map(q=>q[0])),Math.min(...fl.map(q=>q[1])),Math.max(...fl.map(q=>q[0])),Math.max(...fl.map(q=>q[1]))];const T=0.05;let polys=[];
+ try{for(let tx=Math.floor(bb[0]/T);tx<=Math.floor(bb[2]/T);tx++)for(let ty=Math.floor(bb[1]/T);ty<=Math.floor(bb[3]/T);ty++)polys=polys.concat(await floodTile(tx,ty))}catch(e){return countHits(FEMA,g,{where:"SFHA_TF='T'"})}
+ for(const z of polys){if(z.bb[0]>bb[2]||z.bb[2]<bb[0]||z.bb[1]>bb[3]||z.bb[3]<bb[1])continue;if(fl.some(p=>inPoly(p,z.r)))return 1;const zf=z.r.flat();if(zf.some(p=>p[0]>=bb[0]&&p[0]<=bb[2]&&p[1]>=bb[1]&&p[1]<=bb[3]&&inPoly(p,g)))return 1;
+  for(const a of g)for(let i=1;i<a.length;i++)for(const b of z.r)for(let j=1;j<b.length;j++)if(segX(a[i-1],a[i],b[j-1],b[j]))return 1}return 0}
 async function countHits(url,g,extra){const j=await getJSON(url,polyBody(g,{returnCountOnly:'true',...extra}));return j?j.count:null}
 // share of the lot covered by polygons from a layer, and the sq ft
 async function coverage(url,g){const j=await getJSON(url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j)return null;if(!j.features.length)return {pct:0,sf:0,attrs:[]};
@@ -288,7 +305,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  if(skip.length)return {skip,u};const g=ringsOf(r);if(!g)return {skip:['No parcel shape'],u};
  const sh=shapeOf(g);if(sh.parts>1)return {skip:['Lot is in separate pieces'],u};if(sh.cmp<0.25)return {skip:['Odd shape (long strip or irregular)'],u};
  const ft=frontOnOwnStreet(r,frontageByStreet(g));u.frontage_ft=ft.fr;if(ft.fr<MIN_FRONT)return {skip:[ft.fr<1?'Landlocked: no city, town or state road touches the lot':'Under 50 ft on the street it fronts ('+ft.fr+' ft on '+(ft.on||'no public road')+')'],u};
- const [fl,wl,cr,pdn,wf]=await Promise.all([countHits(FEMA,g,{where:"SFHA_TF='T'"}),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
+ const [fl,wl,cr,pdn,wf]=await Promise.all([floodHit(g),countHits(NWI,g),countHits(NHD+'6/query',g),countHits(NHD+'12/query',g),countHits(NHD+'12/query',g,{distance:'30',units:'esriSRUnit_Meter'})]);
  if(fl)skip.push('In a FEMA flood zone');if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
  if(skip.length)return {skip,u};
  const z=CTX.zmap?(CTX.zmap[r.parno]?{code:CTX.zmap[r.parno].split(' (')[0],label:CTX.zmap[r.parno]}:null):await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(CFG.zoneOK?!CFG.zoneOK(z.code):z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
