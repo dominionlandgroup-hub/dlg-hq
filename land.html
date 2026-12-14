@@ -87,7 +87,9 @@ const apn=r=>r.county==='Gaston'&&r.altparno?r.altparno:r.parno;
 const lbr0=r=>{const d=zdim(r);if(!d||!r.frontage_ft||!r.sqft)return null;return Math.max(0,Math.min(Math.floor(r.frontage_ft/d.w),Math.floor(r.sqft/d.a)))};
 // Dec 13, 2026 (Damien): splits count only when public sewer is confirmed. "likely sewer" is a guess from nearby listings, so extra lots
 // are counted at the septic minimum; a lot that meets its zone's minimum still counts as 1 lot.
-const lbr=r=>{const n=lbr0(r);if(n==null||n<=1||r.sewer==='sewer')return n;const s=lbr0({...r,sewer:'likely septic'});return Math.max(1,Math.min(n,s??n))};
+// Dec 14, 2026 (Damien, a 1-acre N1-C lot on "likely sewer" showed 4 lots): when the zone has no separate septic size (Charlotte N1 zones),
+// the septic count came out the same as the sewer count. Without confirmed sewer, a zone with no septic size counts as 1 lot.
+const lbr=r=>{const n=lbr0(r);if(n==null||n<=1||r.sewer==='sewer')return n;const d1=zdim(r),d2=zdim({...r,sewer:'likely septic'});if(!d2||(d1&&d1.a===d2.a&&d1.w===d2.w))return 1;const s=lbr0({...r,sewer:'likely septic'});return Math.max(1,Math.min(n,s??n))};
 // Damien's comps and throw-outs for training: hub_targets key land_train_v1 = {lots:{<land_parcels id>:{comp,ref,note,at,out}}}
 let SGX={lots:{}};async function loadSG(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_suggest_v1').maybeSingle();SGX=data?.data||{lots:{}};if(!SGX.lots)SGX.lots={}}
 const sgs=r=>{const g=SGX.lots[r.id];if(!g)return nbs(r);const k=nlots(r),v=Math.round(g.pl*k/500)*500;return `<span title="${esc(SGX.method||'')}">Suggested comp: <b>${money(v)}</b> = ${money(g.pl)} a lot${g.mkt&&g.mkt<1?' (sold '+money(g.raw)+', market '+Math.round(g.mkt*100)+'%)':''}${k>1?' × '+k+' lots':''}</span><br><span class="small">${esc(g.addr)} · sold ${esc(g.date)} · ${g.d} mi · ${g.same?'same street':'closest sales'} · ${g.src==='MLS'?'MLS closed':'county record'}${g.np>1?' · '+money(g.price)+' for '+g.np+' lots':''}</span><br>`};
