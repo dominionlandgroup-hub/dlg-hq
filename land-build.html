@@ -234,7 +234,9 @@ async function floodHit(g){const fl=g.flat(),bb=[Math.min(...fl.map(q=>q[0])),Ma
   for(const a of g)for(let i=1;i<a.length;i++)for(const b of z.r)for(let j=1;j<b.length;j++)if(segX(a[i-1],a[i],b[j-1],b[j]))return 1}return 0}
 async function countHits(url,g,extra){const j=await getJSON(url,polyBody(g,{returnCountOnly:'true',...extra}));return j?j.count:null}
 // share of the lot covered by polygons from a layer, and the sq ft
-async function coverage(url,g){const j=await getJSON(url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j)return null;if(!j.features.length)return {pct:0,sf:0,attrs:[]};
+async function coverage(url,g){const gf=g.flat(),dg=Math.max(Math.max(...gf.map(q=>q[0]))-Math.min(...gf.map(q=>q[0])),Math.max(...gf.map(q=>q[1]))-Math.min(...gf.map(q=>q[1])));
+ // Dec 14, 2026: on big tracts, ask for simplified shapes (detail about 1/400 of the tract's width) so huge wetland outlines don't lock up the page; lots get full detail
+ const j=await getJSON(url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326',...(dg>0.004?{maxAllowableOffset:String(dg/400)}:{})}));if(!j)return null;if(!j.features.length)return {pct:0,sf:0,attrs:[]};
  const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const fr=j.features.map(f=>{const r=(f.geometry.rings||[]).map(x=>x.map(P)),q=r.flat();return {r,bb:[Math.min(...q.map(p=>p[0])),Math.min(...q.map(p=>p[1])),Math.max(...q.map(p=>p[0])),Math.max(...q.map(p=>p[1]))]}});let inL=0,inB=0;
  // Dec 14, 2026: a 3 ft grid froze the page on big acreage tracts (millions of points), so the grid widens to keep about 40,000 points; small lots keep 3 ft
  const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),st=Math.max(3,Math.sqrt((x1-x0)*(y1-y0)/40000));
