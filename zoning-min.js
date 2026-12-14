@@ -64,4 +64,13 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(/CORNELIUS/.test(T)){const U={RP:[130680,50],GR:[21780,50],NR:[14520,50]};if(U[zz])return D(...U[zz])}
   if(/STALLINGS/.test(T)){const U={'SFR-1':[20000,100],'SFR-2':[13000,90],'SFR-3':[10000,80]};if(U[zz])return D(...U[zz])}
   if(/KINGS MOUNTAIN/.test(T)){const U={SR:[15000,85],SU:[8000,65],RU:[43560,100]};if(U[zz])return D(...U[zz])}
+  // Dec 14, 2026 (Damien asked to fill the missing zones from each ordinance, nothing guessed):
+  // Shelby Code Sec. 9-4.1(A) Table 9-4-1 (single-family min. lot size and width).
+  if(/^SHELBY/.test(T)){const U={R20:[20000,90],'R-20':[20000,90],R10:[10000,70],'R-10':[10000,70],R8:[8000,60],'R-8':[8000,60],R6:[6000,50],'R-6':[6000,50]};if(U[zz])return D(...U[zz])}
+  // Boiling Springs Sec. 6.2 Table 6-1 (R-20 and R-15 use sq ft per dwelling unit; width measured at the setback line).
+  if(/BOILING/.test(T)){const U={R20:[21780,100],'R-20':[21780,100],R15:[15000,50],'R-15':[15000,50],R10:[6250,50],'R-10':[6250,50]};if(U[zz])return D(...U[zz])}
+  // These two ordinances give a minimum lot size but no lot width, so width = Damien's own 50 ft street-frontage rule:
+  // Albemarle Code Sec. 92.120 (lot size per single-family unit); Rock Hill Zoning Ordinance Ch. 3 district purpose statements.
+  if(/^ALBEMARLE/.test(T)){const U={'R-15':15000,'R-10':10000,'R-8':8000,'R-6':6000,'R-4':4000};if(U[zz])return D(U[zz],50)}
+  if(/^ROCK HILL/.test(T)){const U={'SF-2':20000,'SF-3':14000,'SF-4':9600,'SF-5':7800};if(U[zz])return D(U[zz],50)}
   return null};
