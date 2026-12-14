@@ -72,5 +72,11 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   // These two ordinances give a minimum lot size but no lot width, so width = Damien's own 50 ft street-frontage rule:
   // Albemarle Code Sec. 92.120 (lot size per single-family unit); Rock Hill Zoning Ordinance Ch. 3 district purpose statements.
   if(/^ALBEMARLE/.test(T)){const U={'R-15':15000,'R-10':10000,'R-8':8000,'R-6':6000,'R-4':4000};if(U[zz])return D(U[zz],50)}
+  // Cherryville Zoning Ordinance Part 7 (Secs. 7.1.3-7.4.3): lot size 1.a and lot width 6.
+  if(/CHERRYVILLE/.test(T)){const U={'R-40':[40000,100],'R-15':[15000,90],'R-12':[12000,80],'R-9':[9000,70]};if(U[zz])return D(...U[zz])}
+  // Norwood Zoning Ordinance Sec. 3-6 Table 1: R-20 20,000 & 100 ft, or 15,000 & 80 ft with public water and sewer (R-10 and RA rows unclear in the table, left out).
+  if(/NORWOOD/.test(T)&&zz==='R-20')return D(sew?15000:20000,sew?80:100);
+  // Lincolnton Code Sec. 153.091 (no lot width given, so width = Damien's 50 ft frontage rule; R-25 gives no lot size, left out).
+  if(/LINCOLNTON/.test(T)){const U={'R-15':15000,'R-10':10000,'R-8':6000};if(U[zz])return D(U[zz],50)}
   if(/^ROCK HILL/.test(T)){const U={'SF-2':20000,'SF-3':14000,'SF-4':9600,'SF-5':7800};if(U[zz])return D(U[zz],50)}
   return null};
