@@ -235,15 +235,19 @@ async function floodHit(g){const fl=g.flat(),bb=[Math.min(...fl.map(q=>q[0])),Ma
 async function countHits(url,g,extra){const j=await getJSON(url,polyBody(g,{returnCountOnly:'true',...extra}));return j?j.count:null}
 // share of the lot covered by polygons from a layer, and the sq ft
 async function coverage(url,g){const j=await getJSON(url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j)return null;if(!j.features.length)return {pct:0,sf:0,attrs:[]};
- const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const fr=j.features.map(f=>(f.geometry.rings||[]).map(x=>x.map(P)));let inL=0,inB=0;const st=3;
- for(let x=Math.min(...xs);x<=Math.max(...xs);x+=st)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=st){if(!inPoly([x,y],lr))continue;inL++;if(fr.some(b=>inPoly([x,y],b)))inB++}
+ const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const fr=j.features.map(f=>{const r=(f.geometry.rings||[]).map(x=>x.map(P)),q=r.flat();return {r,bb:[Math.min(...q.map(p=>p[0])),Math.min(...q.map(p=>p[1])),Math.max(...q.map(p=>p[0])),Math.max(...q.map(p=>p[1]))]}});let inL=0,inB=0;
+ // Dec 14, 2026: a 3 ft grid froze the page on big acreage tracts (millions of points), so the grid widens to keep about 40,000 points; small lots keep 3 ft
+ const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),st=Math.max(3,Math.sqrt((x1-x0)*(y1-y0)/40000));
+ for(let x=x0;x<=x1;x+=st)for(let y=y0;y<=y1;y+=st){if(!inPoly([x,y],lr))continue;inL++;if(fr.some(b=>x>=b.bb[0]&&x<=b.bb[2]&&y>=b.bb[1]&&y<=b.bb[3]&&inPoly([x,y],b.r)))inB++}
  return {pct:inL?Math.round(100*inB/inL):0,sf:inB*st*st,attrs:j.features.map(f=>f.attributes)}}
 // house-size building mostly on the lot, or 1,000+ sq ft of building on it (a neighbor's shed corner doesn't count)
 async function building(url,g){const j=await getJSON(url,polyBody(g,{outFields:'objectid',returnGeometry:'true',outSR:'4326'}));if(!j)return null;const lr=g.map(x=>x.map(P));let tot=0,house=0;const st=2;
  j.features.forEach(fe=>{const br=fe.geometry.rings.map(x=>x.map(P));const xs=br.flat().map(p=>p[0]),ys=br.flat().map(p=>p[1]);let a=0,inn=0;
   for(let x=Math.min(...xs);x<=Math.max(...xs);x+=st)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=st){if(!inPoly([x,y],br))continue;a++;if(inPoly([x,y],lr))inn++}
   const A=a*st*st,I=inn*st*st;tot+=I;if(A>=400&&I/A>=0.5)house=Math.max(house,A)});return {tot:Math.round(tot),house:Math.round(house)}}
-async function slope(g){const body=new URLSearchParams({geometry:JSON.stringify({rings:g,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',renderingRule:JSON.stringify({rasterFunction:'Slope Degrees'}),pixelSize:JSON.stringify({x:1,y:1,spatialReference:{wkid:3857}}),f:'json'});
+// Dec 14, 2026: 1 m pixels stay for lots; big acreage tracts use bigger pixels (about 250,000 per tract) so the elevation server answers fast
+async function slope(g){const fl=g.flat(),m2=(Math.max(...fl.map(q=>q[0]))-Math.min(...fl.map(q=>q[0])))*111320*Math.cos(fl[0][1]*Math.PI/180)*(Math.max(...fl.map(q=>q[1]))-Math.min(...fl.map(q=>q[1])))*110540,px=Math.max(1,Math.ceil(Math.sqrt(m2/250000)));
+ const body=new URLSearchParams({geometry:JSON.stringify({rings:g,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',renderingRule:JSON.stringify({rasterFunction:'Slope Degrees'}),pixelSize:JSON.stringify({x:px,y:px,spatialReference:{wkid:3857}}),f:'json'});
  const j=await getJSON(DEP,body);if(!j||!j.histograms||!j.histograms[0])return null;const h=j.histograms[0];const w=(h.max-h.min)/h.size;let tot=0,b={flat:0,gentle:0,moderate:0,steep:0,extreme:0},sum=0,mx=0;
  h.counts.forEach((c,i)=>{if(!c)return;const g2=Math.tan((h.min+(i+0.5)*w)*Math.PI/180)*100;tot+=c;sum+=c*g2;mx=Math.max(mx,g2);b[g2<2?'flat':g2<5?'gentle':g2<10?'moderate':g2<15?'steep':'extreme']+=c});
  for(const k in b)b[k]=Math.round(100*b[k]/tot);return {buckets:b,avg:+(sum/tot).toFixed(1),max:+mx.toFixed(1)}}
