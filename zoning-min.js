@@ -78,5 +78,7 @@ const zdim=r=>{const z=zbase(r);if(ZDIM[z]&&(r.county==='Mecklenburg'||!/\(/.tes
   if(/NORWOOD/.test(T)&&zz==='R-20')return D(sew?15000:20000,sew?80:100);
   // Lincolnton Code Sec. 153.091 (no lot width given, so width = Damien's 50 ft frontage rule; R-25 gives no lot size, left out).
   if(/LINCOLNTON/.test(T)){const U={'R-15':15000,'R-10':10000,'R-8':6000};if(U[zz])return D(U[zz],50)}
+  // City of York SC Schedule of Dimensional Requirements (single-family detached): R-15 15,000 & 80 ft, R-12 12,000 & 80 ft, R-7 10,000 & 70 ft.
+  if(T==='YORK'||/CITY OF YORK/.test(T)){const U={'R-15':[15000,80],'R-12':[12000,80],'R-7':[10000,70]};if(U[zz])return D(...U[zz])}
   if(/^ROCK HILL/.test(T)){const U={'SF-2':20000,'SF-3':14000,'SF-4':9600,'SF-5':7800};if(U[zz])return D(U[zz],50)}
   return null};
