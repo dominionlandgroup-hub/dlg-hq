@@ -369,6 +369,9 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  else{if(wl)skip.push('Wetland on the lot');if(cr)skip.push('Creek runs through the lot');if(pdn)skip.push('Pond or lake on the lot');else if(wf)skip.push('Waterfront (lake or pond within 100 ft)');}if(/WATERFRONT|LAKE|RIVER/.test(r.use_desc||'')&&!skip.length)skip.push('Waterfront (county use code)');
  if(skip.length)return {skip,u};
  const z=CTX.zmap?(CTX.zmap[r.parno]?{code:CTX.zmap[r.parno].split(' (')[0],label:CTX.zmap[r.parno]}:null):await zoneOf(r);if(z){u.zoning=z.label;const base=z.code.split(/[(\s]/)[0];if(CFG.zoneOK?!CFG.zoneOK(z.code):z.city?!CFG.cityZoneOK.test(z.code):!CFG.townZoneOK.test(base))return {skip:[(z.city?'Zoning not N1 or N2':'Not residential zoning')+' ('+z.code+')'],u}}
+ // Dec 14, 2026: Cabarrus, Rowan, Lincoln, Cleveland, Catawba, Stanly and York have no county building layer, and the satellite check
+ // found mobile homes and houses on "vacant" lots there. Those counties use the national USA Structures footprints (FEMA/ORNL) instead.
+ if(!CFG.buildings)CFG.buildings='https://services2.arcgis.com/FiaPA4ga0iQKduv3/ArcGIS/rest/services/USA_Structures_View/FeatureServer/0/query';
  if(CFG.buildings){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
  if(CFG.utility){const c=await coverage(CFG.utility,g);if(c&&c.pct>=UTIL_PCT)return {skip:['Utility / power line easement covers '+c.pct+'% of the lot ('+(c.attrs[0]?.utility_name||'utility')+')'],u};if(c&&c.pct>0)info.push('Utility easement touches '+c.pct+'% of the lot')}
  if(CFG.buffers){const c=await coverage(CFG.buffers,g);if(c&&c.pct>0)info.push('Stream buffer covers '+c.pct+'% of the lot (may be exempt if platted before the buffer rules)')}
