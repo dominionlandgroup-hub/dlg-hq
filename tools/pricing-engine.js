@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-14';
+  const RULES_VERSION = '2026-12-14b';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -131,6 +131,9 @@
           let L = L0.filter(x => x.d <= 0.5 && ok(x)); if (!L.length) L = L0.filter(x => x.d <= 1.5 && ok(x));
           // Dec 12, 2026 (Damien): no lot sale in the exact size range -> a lot sale one size range up or down (same ZIP, 1.5 mi) before new builds
           if (!L.length) L = LAND.filter(p => p.zip && p.zip === zip && br != null && Math.abs(bracket(p.ac) - br) === 1 && closeSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5 && ok(x));
+          // Dec 14, 2026 (Damien, 000 Archie Ln): a closed lot sale one size range up or down within 1/2 mile counts even past the 1/2-2x size
+          // window, before any new-build price (a $55k 1.54 ac lot next door beat an $87k new-build estimate). Same ZIP, closed only.
+          if (!L.length) L = LAND.filter(p => !p.uc && p.zip && p.zip === zip && br != null && Math.abs(bracket(p.ac) - br) <= 1).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 0.5 && ok(x));
           const closed = L.filter(x => !x.p.uc), use = (closed.length ? closed : L).sort((a, b) => a.d - b.d).slice(0, 2);
           if (use.length) {
             const c = use.slice().sort((a, b) => a.p.pl - b.p.pl)[0]; const f = mk(r.county, c.p.date);
