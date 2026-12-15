@@ -273,7 +273,7 @@ const whyKey=h=>/days/.test(h.reason)?'mailed recently':/Due Diligence/i.test(h.
 // Pricing Rules page. If any lot fails, the campaign is not built and the failing lots are listed. Nothing skips this check.
 const GATE_UNIT=a=>/#\s*\d|\bunit\b|\bapt\b|\bste\b|\blot\s*#?\d/i.test(String(a||''));
 function gate(r){const f=[];const y=TR.lots[r.id];
-  if(r.verdict!=='mail')f.push('Not a Mail lot');if(held(r))f.push('Held for a price check');const v=lotValue(r);if(!v)f.push('No comp value');
+  if(r.verdict!=='mail')f.push('Not a Mail lot');if(held(r))f.push('Held for a price check');const v=lotValue(r);if(!v)f.push('No comp value');else if(!(y&&+y.comp)&&!SGX.lots[r.id])f.push('Priced only from a new house nearby (no closed lot sale)');
   if(r.years_owned!=null?r.years_owned<2:!(r.flags||[]).some(x=>/^Owned 2\+ years/.test(x)))f.push(r.years_owned==null?'No sale date (can\'t confirm owned 2+ years)':'Owned under 2 years');
   if(!(r.acres>=0.2&&r.acres<=10.05))f.push('Acres outside 0.2 to 10');if(!(r.frontage_ft>=50))f.push('Under 50 ft frontage');
   if((r.flood_pct||0)>0)f.push('In a flood zone');if(r.mls_status&&/act|under|pend|contract|coming/i.test(r.mls_status))f.push('Listed or under contract on MLS');
