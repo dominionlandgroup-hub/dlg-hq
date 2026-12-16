@@ -334,8 +334,10 @@ async function loadContext(){log('\nLoading DLG HQ checks (suppression, deals, t
  // locate MLS land listings that say sewer or septic, for the sewer vote
  const ids=Object.entries(M.land||{}).filter(([p,v])=>v.w).map(([p])=>p.slice(0,8));const pts=[];
  for(let i=0;i<ids.length;i+=150){const j=await getJSON(ONEMAP,new URLSearchParams({where:`cntyname='${CFG.onemap}' AND parno IN ('${ids.slice(i,i+150).join("','")}')`,outFields:'parno',returnGeometry:'true',outSR:'4326',geometryPrecision:'5',f:'json'}));(j?.features||[]).forEach(fe=>{if(!fe.geometry)return;const p=fe.geometry.rings[0];pts.push([p.reduce((s,q)=>s+q[1],0)/p.length,p.reduce((s,q)=>s+q[0],0)/p.length,M.land[fe.attributes.parno]?.w])})}
+ // Dec 16, 2026: lots the satellite check cleared (USA Structures said a building, the aerial shows none) skip only the building check
+ const {data:bok}=await sb.from('hub_targets').select('data').eq('key','aerial_bld_ok_1216').maybeSingle();const bldOk=new Set(bok?.data?.ids||[]);
  let zmap=null;if(CFG.zoneMapKey){const {data:zm}=await sb.from('hub_targets').select('data').eq('key',CFG.zoneMapKey).maybeSingle();zmap=zm?.data?.z||null}
- CTX={zmap,sup:new Map(sup.map(s=>[norm(s.apn),s.reason])),byApn,dealProps,mailed,buyers,mls:M,mlsPts:pts};
+ CTX={zmap,bldOk,sup:new Map(sup.map(s=>[norm(s.apn),s.reason])),byApn,dealProps,mailed,buyers,mls:M,mlsPts:pts};
  log(`  ${sup.length.toLocaleString()} suppressed, ${dealProps.size.toLocaleString()} deal parcels, ${mailed.size.toLocaleString()} sent a blind offer in ${MAIL_HOLD_DAYS} days, ${buyers.size} buyer/builder owners, ${Object.keys(M.land||{}).length} MLS land listings (${M.made||'no date'}), ${pts.length} placed for sewer`)}
 function sewerVote(lat,lng){const near=CTX.mlsPts.map(p=>[Math.hypot((p[0]-lat)*69,(p[1]-lng)*56.6),p[2]]).filter(x=>x[0]<=0.25).sort((a,b)=>a[0]-b[0]).slice(0,5);if(!near.length)return null;const s=near.filter(x=>x[1]=='S').length,t=near.length-s;return {s,t,lab:s>t?'likely sewer':t>s?'likely septic':(near[0][1]=='S'?'likely sewer':'likely septic')}}
 async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Refresh owners and sale dates from the county (the state map runs months behind)');const recs={};
@@ -390,7 +392,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  // Dec 14, 2026: Cabarrus, Rowan, Lincoln, Cleveland, Catawba, Stanly and York have no county building layer, and the satellite check
  // found mobile homes and houses on "vacant" lots there. Those counties use the national USA Structures footprints (FEMA/ORNL) instead.
  if(!CFG.buildings)CFG.buildings='https://services2.arcgis.com/FiaPA4ga0iQKduv3/ArcGIS/rest/services/USA_Structures_View/FeatureServer/0/query';
- if(CFG.buildings){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
+ if(CFG.buildings&&!CTX.bldOk?.has(r.id)){const b=await building(CFG.buildings,g);if(b&&(b.house>0||b.tot>=1000))return {skip:['Building on the lot ('+Math.max(b.house,b.tot).toLocaleString()+' sq ft)'],u}}
  if(CFG.utility){const c=await coverage(CFG.utility,g);if(c&&c.pct>=UTIL_PCT)return {skip:['Utility / power line easement covers '+c.pct+'% of the lot ('+(c.attrs[0]?.utility_name||'utility')+')'],u};if(c&&c.pct>0)info.push('Utility easement touches '+c.pct+'% of the lot')}
  if(CFG.buffers){const c=await coverage(CFG.buffers,g);if(c&&c.pct>0)info.push('Stream buffer covers '+c.pct+'% of the lot (may be exempt if platted before the buffer rules)')}
  const sv=sewerVote(r.lat,r.lng);const pages=CTX.mls.septic_pages?.[r.parno.slice(0,5)]||0;const noMls=!Object.keys(CTX.mls.land||{}).length;let sewer=sv?sv.lab:noMls?'unknown':(pages>=2||(pages==1&&(r.site_city||'')!='CHARLOTTE')?'likely septic':pages==0?'likely sewer':'unknown');u.sewer=sewer;
