@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-14b';
+  const RULES_VERSION = '2026-12-15-land';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -28,7 +28,7 @@
     const S = window.__PX = { step: 'start', version: RULES_VERSION };
     try {
       S.step = 'load MLS data';
-      const [LC, L25, GEO, NB5, NB3, UC, NBX, TR] = await Promise.all(['lot_comps_v1', 'mls_land_2025_raw_v1', 'mls_geo_v1', 'mls_newbuild_raw_v1', 'mls_newbuild_gum_raw_v1', 'mls_newbuild_uc_raw_v1', 'land_newbuild_v1', 'land_train_v1'].map(get));
+      const [LC, L25, GEO, NB5, NB3, UC, NBX, TR, SM] = await Promise.all(['lot_comps_v1', 'mls_land_2025_raw_v1', 'mls_geo_v1', 'mls_newbuild_raw_v1', 'mls_newbuild_gum_raw_v1', 'mls_newbuild_uc_raw_v1', 'land_newbuild_v1', 'land_train_v1', 'lot_sales_small_v1'].map(get));
       const G = GEO.g || GEO, PCT = NBX.pcts || {};
       // ZIP polygons (rule 2: same town and ZIP)
       S.step = 'zip polygons';
@@ -55,6 +55,13 @@
       // or amenity community, e.g. golf/lake subdivisions).
       const subCount = (rows, h) => { const ix = n => h.indexOf(n), c = {}; if (ix('Subdivision') < 0) return c; for (const r of rows) { const k = String(r[ix('Subdivision')] || '').trim().toUpperCase(); if (k && !/^(NONE|N\/?A|NOT IN|NO SUB|UNKNOWN|OTHER)/.test(k)) c[k] = (c[k] || 0) + 1; } return c; };
       const subdivLot = (r, h, c) => { const ix = n => h.indexOf(n); if (/Installed/i.test(String(ix('Water') >= 0 ? r[ix('Water')] : '') + ' ' + String(ix('Sewer') >= 0 ? r[ix('Sewer')] : ''))) return true; const k = ix('Subdivision') >= 0 ? String(r[ix('Subdivision')] || '').trim().toUpperCase() : ''; return !!(k && (c[k] || 0) >= 3); };
+      // Dec 15, 2026 (Damien): land comps only. Lot sales up to 2 ac pulled again from Canopy (closed since 12/01/2025 + under contract),
+      // every row kept and placed by Canopy's own map pin, so sales with no parcel number or house number are no longer dropped.
+      for (const [co, d] of Object.entries(SM?.counties || {})) { const h = d.hdr, ix = n => h.indexOf(n), SC = subCount(d.rows, h); for (const r of d.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, h, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; }
+        const g = d.pins?.[mls]; if (!g) continue; const st = String(r[ix('St')] || ''); const uc = /^U/.test(st); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue;
+        const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; const ac = num(r[ix('Acres')]) || null;
+        LAND.push({ mls, co: co.replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, pin: 1 }); seen.add(mls); } }
+      S.smallPinned = LAND.length;
       for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { const np = lotsIn(addr); seen.add(String(mls)); if (np >= 3) continue; LAND.push({ mls: String(mls), co, lat, lng, pl: Math.round(price / np), ac: +ac ? +ac / np : null, np, date, addr, uc: false }); } }
       { const C = L25.cols, ix = n => C.indexOf(n), SC = subCount(L25.rows, C); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, C, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
       // Dec 12, 2026: counties pulled with tools/canopy-pull.js (hub_targets mls_<county>_raw_v1: land + nb rows in the "my:Parcel Check"
@@ -96,7 +103,7 @@
       S.step = 'lots';
       const info = s => /^Sewer|^Water|^Stream buffer|^Utility easement touches|^Builders active|^Distress|^Damien:|^Meets /.test(s);
       let lots = [], last = 0;
-      for (;;) { const { data, error } = await sb.from('land_parcels').select('id,county,parno,owner,site_addr,site_city,lat,lng,acres,sqft,frontage_ft,zoning,sewer,verdict,flags').gt('id', last).order('id').limit(1000).in('verdict', ['mail', 'skip']); if (error) throw error; if (!data.length) break; last = data[data.length - 1].id; for (const r of data) { if (r.verdict === 'mail') lots.push(r); else { const f = r.flags || []; if (f.some(s => /^No comp/i.test(s)) && f.filter(s => !info(s) && !/^No comp/i.test(s)).length === 0) lots.push(r); } } }
+      for (;;) { const { data, error } = await sb.from('land_parcels').select('id,county,parno,owner,site_addr,site_city,lat,lng,acres,sqft,frontage_ft,zoning,sewer,verdict,flags').gt('id', last).order('id').limit(1000).in('verdict', ['mail', 'skip']).lte('acres', 1); /* Dec 15: infill only, up to 1 acre */ if (error) throw error; if (!data.length) break; last = data[data.length - 1].id; for (const r of data) { if (r.verdict === 'mail') lots.push(r); else { const f = r.flags || []; if (f.some(s => /^No comp/i.test(s)) && f.filter(s => !info(s) && !/^No comp/i.test(s)).length === 0) lots.push(r); } } }
       S.lots = lots.length;
 
       // Client areas (rule 10 applies only outside them)
@@ -127,7 +134,7 @@
           const L0 = LAND.filter(p => p.zip && p.zip === zip && sameSize(perLotAc, p.ac) && closeSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) }));
           // Outliers out: over 2x or under 1/2 the median of 3+ same-size sales within 1/2 mile; or over half the nearby new-build median
           const half = L0.filter(x => x.d <= 0.5), m3 = half.length >= 3 ? med(half.map(x => x.p.pl)) : null;
-          const ok = x => (!m3 || (x.p.pl <= 2 * m3 && x.p.pl >= m3 / 2)) && (!nbMed || x.p.pl <= nbMed / 2);
+          const ok = x => (!m3 || (x.p.pl <= 2 * m3 && x.p.pl >= m3 / 2)); /* Dec 15: land only, no new-build test */
           let L = L0.filter(x => x.d <= 0.5 && ok(x)); if (!L.length) L = L0.filter(x => x.d <= 1.5 && ok(x));
           // Dec 12, 2026 (Damien): no lot sale in the exact size range -> a lot sale one size range up or down (same ZIP, 1.5 mi) before new builds
           if (!L.length) L = LAND.filter(p => p.zip && p.zip === zip && br != null && Math.abs(bracket(p.ac) - br) === 1 && closeSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5 && ok(x));
@@ -138,28 +145,10 @@
           if (use.length) {
             const c = use.slice().sort((a, b) => a.p.pl - b.p.pl)[0]; const f = mk(r.county, c.p.date);
             res = { kind: 'land', pl: Math.round(c.p.pl * f / 50) * 50, raw: c.p.pl, mkt: f, c };
-          } else {
-            // No land comp: lowest of the 3 closest new builds within 1.5 miles (Dec 11, was 1) x county %; new builds under 1/2 the nearby median are out
-            const N0 = NBP.filter(p => p.zip && p.zip === zip).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5 && (!nbMed || x.p.price >= nbMed / 2));
-            // Dec 10b: 2025-2026 new builds (or under contract) first; 2024 sales only when there is nothing newer
-            const N1 = N0.filter(x => x.p.uc || x.p.date >= '2025-01-01');
-            const N = (N1.length ? N1 : N0).sort((a, b) => a.d - b.d).slice(0, 3);
-            const pct = PCT[r.county];
-            // Dec 10c: need at least 2 new builds within 1.5 miles (Dec 11) (one big custom home can't set the price alone)
-            if (N.length >= 2 && pct) {
-              const lo = N.slice().sort((a, b) => a.p.price - b.p.price)[0]; const f = mk(r.county, lo.p.date);
-              let pl = Math.round(lo.p.price * pct * f / 50) * 50, cap = null;
-              // NEW Dec 10 rule (cap): compare with real lot sales of any size within 1 mile (closed, 2025+). If the lower of the
-              // 2 closest is lower, use it.
-              // Dec 10b: only real lot sales in the SAME size bracket within 1/2 mile can cap (a cheap odd lot of another size no longer drags a good lot down)
-              const any = LAND.filter(p => !p.uc && p.date >= '2025-01-01' && sameSize(perLotAc, p.ac) && closeSize(perLotAc, p.ac)).map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 0.5).sort((a, b) => a.d - b.d).slice(0, 2);
-              if (any.length) { const lo2 = any.slice().sort((a, b) => a.p.pl - b.p.pl)[0]; const v2 = Math.round(lo2.p.pl * mk(r.county, lo2.p.date) / 50) * 50; if (v2 < pl) { cap = { from: pl, addr: lo2.p.addr, mls: lo2.p.mls, date: lo2.p.date, d: +lo2.d.toFixed(2) }; pl = v2; } }
-              res = { kind: 'newbuild', pl, lo, pct, mkt: f, n: N.length, cap };
-            }
-          }
+          } // Dec 15, 2026 (Damien): no lot sale = no price. New-build estimates are no longer used.
         } else {
           // Rule 10 (not a client area): 3+ sales within 1/2 mile (2025-2026), any mix; value = the lowest
-          const sales = [...LAND.filter(p => !p.uc && p.date >= '2025-01-01' && closeSize(perLotAc, p.ac)).map(p => ({ p, pl: p.pl * mk(r.county, p.date), kind: 'lot' })), ...NBP.filter(p => !p.uc && p.date >= '2025-01-01' && PCT[r.county]).map(p => ({ p, pl: p.price * PCT[r.county] * mk(r.county, p.date), kind: 'new build' }))]
+          const sales = [...LAND.filter(p => !p.uc && p.date >= '2025-01-01' && closeSize(perLotAc, p.ac)).map(p => ({ p, pl: p.pl * mk(r.county, p.date), kind: 'lot' }))] /* Dec 15: lot sales only */
             .map(x => ({ ...x, d: mi(r.lat, r.lng, x.p.lat, x.p.lng) })).filter(x => x.d <= 0.5);
           if (sales.length >= 3) { const lo = sales.slice().sort((a, b) => a.pl - b.pl)[0]; res = { kind: 'rule10', pl: Math.round(lo.pl / 50) * 50, c: lo, n: sales.length }; }
         }
