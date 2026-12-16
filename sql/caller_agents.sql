@@ -25,7 +25,7 @@ create policy "owner all" on agent_calls for all to authenticated using (true) w
 create or replace function public.caller_agent_list() returns table (k text, name text, phone text, email text, office text, counties text, cities text, deals int, last_close text, examples json)
 language sql stable security definer set search_path = public as $$
   select coalesce(a->>'mls_id', a->>'name'), a->>'name', a->>'phone', a->>'email', a->>'office', a->>'counties', a->>'cities',
-         coalesce(nullif(a->>'deals','')::int, 0), a->>'last_close', coalesce(a->'examples', '[]'::json)::json
+         coalesce(nullif(a->>'deals','')::int, 0), a->>'last_close', coalesce(a->'examples', '[]'::jsonb)::json
     from hub_targets h, jsonb_array_elements(h.data::jsonb->'agents') a
    where h.key = 'canopy_buyer_agents_v1' and length(regexp_replace(coalesce(a->>'phone',''), '\D', '', 'g')) >= 10
 $$;
@@ -36,8 +36,8 @@ $$;
 create or replace function public.caller_agent_queue_core() returns json language sql stable security definer set search_path = public as $$
   with l as (select distinct on (agent_key) agent_key, outcome, follow_up_at from agent_calls order by agent_key, created_at desc),
   t as (select agent_key, count(*) n from agent_calls group by agent_key),
-  dl as (select substr(key, 2) k from hub_targets h, jsonb_object_keys(coalesce(h.data::jsonb, '{}'::jsonb)) key
-          where h.key = 'damien_dialer_log_v1' and key like 'a%'),
+  dl as (select substr(j.kk, 2) k from hub_targets h, jsonb_object_keys(coalesce(h.data::jsonb, '{}'::jsonb)) j(kk)
+          where h.key = 'damien_dialer_log_v1' and j.kk like 'a%'),
   q as (select a.k, a.name, a.counties, a.office, a.deals, l.outcome, coalesce(t.n, 0) tries,
                (l.follow_up_at is not null and l.follow_up_at <= now()) due
           from caller_agent_list() a left join l on l.agent_key = a.k left join t on t.agent_key = a.k
