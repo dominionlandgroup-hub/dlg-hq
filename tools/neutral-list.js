@@ -14,12 +14,13 @@
   // usually the county map sitting off the photo, odd shapes are decided by frontage + zoning, small LLC owners
   // get the neutral letter. Still out: house or mobile home ON the lot, dirt/gravel road, no road frontage,
   // driveway across it, cemetery/park/ball field, railroad/power/substation, commercial/parking/junk, site work.
-  const HARD = /house inside|houses inside|mobile|dirt|gravel|no road frontage|no paved|frontage visible|cemetery|ball field|park|church|school|railroad|power|substation|commercial|junk|salvage|storage|site work|cleared|parking|driveway crosses|crosses the lot|road crosses|tracks cross|pond|water|apartments|townhomes|new houses|vehicles|cars|farm field|mobile home/i;
+  const HARD = /house inside|houses inside|dirt|gravel|no road frontage|no paved|frontage visible|cemetery|ball field|park|church|school|railroad|power|substation|commercial|junk|salvage|storage|site work|cleared|parking|driveway crosses|crosses the lot|road crosses|tracks cross|pond|water|apartments|townhomes|new houses|vehicles|cars|farm field|home park/i;
+  const MOBILE = /mobile|manufactured|trailer/i; // Dec 16: mobile homes can be teardowns - neutral letter yes, blind offer no
   const SHAPE = /narrow|sliver|odd|strip|triangle|wedge|notched|shape|v shape|l-shape/i;
   const aerialText = s => s.replace(/^Aerial: /, '').replace(/\s*\(Dec 16 satellite review\).*$/, '');
   const isAerial = s => /^Aerial: /.test(s);
   const aerialOK = (s, r) => isAerial(s) && !HARD.test(aerialText(s)) && (!SHAPE.test(aerialText(s)) || (r && (r.frontage_ft || 0) >= 50));
-  const softAerial = s => isAerial(s) && !HARD.test(aerialText(s)) && !SHAPE.test(aerialText(s));   // fine for a blind offer
+  const softAerial = s => isAerial(s) && !HARD.test(aerialText(s)) && !SHAPE.test(aerialText(s)) && !MOBILE.test(aerialText(s));   // fine for a blind offer
   const cloudy = s => /clouds|hazy|dark|too dark/i.test(s);
   // Owners: builders, banks, government, HOAs, utilities, churches and schools never get mail. Other LLCs get the neutral letter.
   const NEVER = /\b(HOMES?|BUILDERS?|BUILDING|CONSTRUCTION|CONTRACTING|COMMUNITIES|DEVELOPMENT|DEVELOPERS?|RESIDENTIAL|BANK|MORTGAGE|LENDING|CREDIT UNION|FEDERAL|CITY OF|COUNTY|STATE OF|TOWN OF|VILLAGE OF|AUTHORITY|DEPARTMENT|DEPT|UNITED STATES|HOUSING|COMMISSION|ASSOC(IATION)?|HOA|OWNERS|COMMUNITY|ENERGY|POWER|ELECTRIC|UTILIT|WATER|GAS|TELEPHONE|RAILROAD|RAILWAY|PIPELINE|CHURCH|MINISTR|SCHOOL|BOARD OF|UNIVERSITY|COLLEGE|HOSPITAL|CEMETERY)\b/i;
@@ -91,5 +92,5 @@
     return { ...res, ids: undefined };
   }
 
-  window.DLGNeutral = { restore, reopen, build, softAerial, aerialOK, neverOwner, isCompany };
+  window.DLGNeutral = { MOBILE, restore, reopen, build, softAerial, aerialOK, neverOwner, isCompany };
 })();
