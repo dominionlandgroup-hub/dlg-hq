@@ -32,7 +32,8 @@ table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-b
  <div class="card">
   <div class="row">
    <label>County<select id="county"></select></label>
-   <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option><option value="llc">LLC-owned lots only (Dec 16: run the lot checks they skipped)</option></select></label>
+   <label>Which lots<select id="scope"><option value="new">Only lots not checked yet</option><option value="mail">Recheck current Mail lots + unchecked lots</option><option value="all">Every lot in the county (slow)</option><option value="llc">LLC-owned lots only (Dec 16: run the lot checks they skipped)</option></select></label>
+   <label title="Off by default (Dec 16): checking never pulls from the state map unless this is ticked"><input type="checkbox" id="dopull"> Pull new parcels from the state map first</label>
    <label>Size<select id="range"><option value="infill">Infill: 0.2 to 10 acres</option><option value="acre10">Acreage bucket: 10+ acres</option></select></label>
    <button class="p" id="runAll">Run all steps</button>
    <button id="stop" disabled>Stop</button>
@@ -402,7 +403,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];if($('range').value==='acre10'){CFG={...CFG,minAc:10.05,maxAc:5000,acreage:true};$('scope').value='new';log('Acreage bucket run: 10+ acre parcels only. Lots that pass every rule go to Acreage, not Mail.')}const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
-  if($('scope').value!=='llc')await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
+  if($('dopull')&&$('dopull').checked&&$('scope').value!=='llc')await stepPull(); // Dec 16: pulling is opt-in onlyif(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
   const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);if(CFG.acreage)q=q.gte('acres',CFG.minAc);return scope=='all'?q:scope=='llc'?q.eq('verdict','skip'):scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
   if(scope=='llc'){const keep=rows.filter(r=>(r.flags||[]).some(s=>/^Owner is a company|^Owned by a company/.test(s)));rows.length=0;rows.push(...keep)}
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
