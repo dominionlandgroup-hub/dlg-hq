@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-15-land';
+  const RULES_VERSION = '2026-12-15b-land';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -49,6 +49,8 @@
       const LAND = [], seen = new Set();
       // Dec 10 fix: some MLS sales list 2+ lots in the address ("2442 & 2444 Arty Ave", "Lot 8, 9 Brown Lane"). Split the price
       // and acres by the number of lots, same as multi-parcel sales below; 3+ lots is a package and is left out.
+      // Dec 15, 2026 (Damien): package rule also counts parcels listed together in the Parcel Number field (White Store Rd: 3 parcels in one sale)
+      const nParcels = (r, ix) => (String(r[ix('Parcel Number')] || '').split(/[,;&/]|\band\b/i).filter(x => x.trim()).length || 1) + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length;
       const lotsIn = a => { a = String(a || ''); const r = a.match(/^\s*(?:lots?\s*|L(?=\d))#?(\d+)\s*-\s*(\d+)(?=\s)/i); if (r && +r[2] > +r[1]) return +r[2] - +r[1] + 1; const m = a.match(/^\s*(?:lots?\s*|L(?=\d))?#?\d+[A-Z]?(?:\s*(?:,|&|and)\s*#?\d+[A-Z]?)+(?=\s)/i); return m ? (m[0].match(/\d+/g) || []).length : 1; };
       // Dec 13, 2026 (Damien): no comps from new/planned subdivisions. A lot sale is left out when the MLS says a well or septic is
       // already installed (a build-ready lot, not raw land), or when its subdivision has 3+ lot sales in the same data (a developer
@@ -59,11 +61,11 @@
       // every row kept and placed by Canopy's own map pin, so sales with no parcel number or house number are no longer dropped.
       for (const [co, d] of Object.entries(SM?.counties || {})) { const h = d.hdr, ix = n => h.indexOf(n), SC = subCount(d.rows, h); for (const r of d.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, h, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; }
         const g = d.pins?.[mls]; if (!g) continue; const st = String(r[ix('St')] || ''); const uc = /^U/.test(st); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue;
-        const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; const ac = num(r[ix('Acres')]) || null;
+        const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } const ac = num(r[ix('Acres')]) || null;
         LAND.push({ mls, co: co.replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, pin: 1 }); seen.add(mls); } }
       S.smallPinned = LAND.length;
       for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { const np = lotsIn(addr); seen.add(String(mls)); if (np >= 3) continue; LAND.push({ mls: String(mls), co, lat, lng, pl: Math.round(price / np), ac: +ac ? +ac / np : null, np, date, addr, uc: false }); } }
-      { const C = L25.cols, ix = n => C.indexOf(n), SC = subCount(L25.rows, C); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, C, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
+      { const C = L25.cols, ix = n => C.indexOf(n), SC = subCount(L25.rows, C); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, C, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
       // Dec 12, 2026: counties pulled with tools/canopy-pull.js (hub_targets mls_<county>_raw_v1: land + nb rows in the "my:Parcel Check"
       // columns, located by parcel (pt) or address point (ptm)). Same rules as above: closed 2025+ or under contract; packages of 3+ out.
       const CP = [];
@@ -71,7 +73,7 @@
       for (const d of CP) { const loc = (row, h) => d.pt?.[String(row[h.indexOf('Parcel Number')] || '').replace(/\D/g, '')] || d.ptm?.[row[h.indexOf('ML #')]];
         { const h = d.land.hdr, ix = n => h.indexOf(n), SC = subCount(d.land.rows.filter(r => !/^(ACT|CS)/.test(String(r[ix('St')] || ''))), h); for (const r of d.land.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, h, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const st = String(r[ix('St')] || ''); if (/^(ACT|CS)/.test(st)) continue;
           const g = loc(r, h); if (!g) continue; const uc = /^U/.test(st); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue;
-          const np = Math.max(1 + String(r[ix('Additional Parcels')] || '').split(/[,;/]/).filter(x => x.trim()).length, lotsIn(r[ix('Address')])); if (np >= 3) continue; const ac = num(r[ix('Acres')]) || null;
+          const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } const ac = num(r[ix('Acres')]) || null;
           LAND.push({ mls, co: d.county, lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } } }
       const NBP = [];
       for (const d of CP) { const h = d.nb.hdr, ix = n => h.indexOf(n); for (const r of d.nb.rows) { const st = String(r[ix('St')] || ''); if (/^(ACT|CS)/.test(st)) continue;
@@ -115,9 +117,9 @@
 
       // Price every lot
       S.step = 'price';
-      const SG = {}, NB = {}, HI = {}, st = { train: 0, land: 0, newbuild: 0, rule10: 0, none: 0, review500k: 0, capped: 0, marketLowered: 0, company: 0 };
+      const SG = {}, NB = {}, HI = {}, HOLD = {}, NONE = [], st = { held: 0, train: 0, land: 0, newbuild: 0, rule10: 0, none: 0, review500k: 0, capped: 0, marketLowered: 0, company: 0 };
       for (const r of lots) {
-        if (!r.lat) { st.none++; continue; }
+        if (!r.lat) { st.none++; NONE.push(r.id); continue; }
         const t = TR?.lots?.[r.id];
         if (t?.comp) { st.train++; continue; }                                   // Damien's own comp always wins (page reads land_train_v1)
         const o = String(r.owner || '').toUpperCase();
@@ -152,8 +154,12 @@
             .map(x => ({ ...x, d: mi(r.lat, r.lng, x.p.lat, x.p.lng) })).filter(x => x.d <= 0.5);
           if (sales.length >= 3) { const lo = sales.slice().sort((a, b) => a.pl - b.pl)[0]; res = { kind: 'rule10', pl: Math.round(lo.pl / 50) * 50, c: lo, n: sales.length }; }
         }
-        if (!res) { st.none++; continue; }
-        if (res.pl > 500000) { st.review500k++; continue; }                     // over $500K a lot goes to review, not mailed
+        if (!res) { st.none++; NONE.push(r.id); continue; }
+        const cc = res.c ? { mls: res.c.p.mls, addr: res.c.p.addr, d: +res.c.d.toFixed(2), date: res.c.p.date } : {};
+        if (res.pl > 500000) { st.review500k++; HOLD[r.id] = { why: 'over $500K a lot', pl: res.pl, ...cc }; continue; }   // over $500K a lot goes to review, not mailed
+        // Dec 15, 2026 (Damien): a lot priced at more than half the median nearby house sale (same ZIP, 1.5 mi) is HELD in Check, not priced.
+        // Nearby houses are only a warning here, never a price. Catches main-road / downtown sales pricing a neighborhood lot.
+        if (nbMed && res.pl > nbMed / 2) { st.held++; HOLD[r.id] = { why: 'comp looks too high for the area', pl: res.pl, houses: Math.round(nbMed), ...cc }; continue; }
         if ((res.mkt || 1) < 1) st.marketLowered++; if (res.cap) st.capped++;
         if (res.kind === 'land' || res.kind === 'rule10') {
           const c = res.c; st[res.kind]++;
@@ -169,7 +175,7 @@
             .map(p => ({ p, d: mi(r.lat, r.lng, p.lat, p.lng) })).filter(x => x.d <= 1.5).sort((a, b) => a.d - b.d);
           if (near.length >= 2) { const m = med(near.map(x => x.p.pl)); if (res.pl > 2 * m) HI[r.id] = { k, m: res.kind === 'newbuild' ? 'new build' : 'lot sale', n: near.length, pl: res.pl, med: Math.round(m), ex: near.slice(0, 3).map(x => [x.p.addr, x.p.mls, x.p.pl, x.p.date, +x.d.toFixed(2)]) }; } }
       }
-      S.stats = st; S.SG = SG; S.NB = NB; S.HI = HI; S.pcts = PCT; S.step = 'fin (dry run, nothing written)';
+      S.stats = st; S.SG = SG; S.NB = NB; S.HI = HI; S.HOLD = HOLD; S.NONE = NONE; S.pcts = PCT; S.step = 'fin (dry run, nothing written)';
       return S;
     } catch (e) { S.step = 'ERR ' + e.message; S.stack = e.stack; return S; }
   }
@@ -178,7 +184,7 @@
     const S = window.__PX; if (!S || !S.SG) throw new Error('Run DLGPricing.run() first');
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12);
     for (const k of ['land_suggest_v1', 'land_newbuild_v1']) { const d = await get(k); if (d) await sb.from('hub_targets').upsert({ key: k + '_bak_' + stamp, data: d }); }
-    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS only. Same town and ZIP. Same size bracket per buildable lot. 1/2 mile then 1.5 miles. Closed before under contract; lower of the 2 closest. Outliers out. Lots by right capped at 4. Over $500K a lot to review. Market: comps before the last 90 days lowered by the county drop in new-build prices. New-build values capped at real lot sales of the same size within 1/2 mile. New builds: 2025-2026 first, 2024 only if nothing newer; at least 2 new builds within 1 mile.';
+    const method = 'Rules ' + RULES_VERSION + ' (see pricing-rules.html): Canopy MLS lot sales only, no new-build estimates. Infill up to 1 acre. Same town and ZIP. Same size bracket per buildable lot (one range up or down within 1/2 mile). 1/2 mile then 1.5 miles. Closed before under contract; lower of the 2 closest. Packages of 3+ parcels out. Outliers out. Lots by right capped at 4. Over $500K a lot, or over half the nearby house median, held in Check. Market: comps before the last 90 days lowered by the county drop in new-house prices.';
     await sb.from('hub_targets').upsert({ key: 'land_suggest_v1', data: { at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, lots: S.SG } });
     const old = await get('land_newbuild_v1') || {};
     await sb.from('hub_targets').upsert({ key: 'land_newbuild_v1', data: { ...old, at: new Date().toISOString(), made: new Date().toISOString(), method, version: RULES_VERSION, market: S.market, lots: S.NB } });
@@ -186,5 +192,25 @@
     await sb.from('hub_targets').upsert({ key: 'spotcheck_high_v1', data: { at: new Date().toISOString(), rules: RULES_VERSION, test: 'Mail lot priced at more than 2x the median of real closed 2025-26 MLS lot sales of a similar size (one size range up or down) in the same ZIP within 1.5 miles, not counting its own comp. Needs 2+ such sales. Held out of the mail list until checked.', lots: S.HI || {} } });
     return 'written (backups *_bak_' + stamp + ')';
   }
-  window.DLGPricing = { run, write, RULES_VERSION };
+  // Dec 15, 2026 (Damien: "only clean stuff goes in Mail"). After run() + write(): moves lots to match the prices.
+  // Priced from a lot sale and not held -> Mail (a "No comp" skip comes back). Held -> Check with the reason. No lot sale -> Skip "No comp".
+  // Every changed parcel's old verdict and flags are saved first in hub_targets land_verdicts_bak_<stamp>.
+  async function writeVerdicts() {
+    const S = window.__PX; if (!S || !S.SG || !S.HOLD) throw new Error('Run DLGPricing.run() first');
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 12), noComp = f => /^No comp/i.test(f), held = f => /^Held Dec 15/.test(f);
+    const ids = [...new Set([...Object.keys(S.SG), ...Object.keys(S.HOLD), ...S.NONE].map(Number))], cur = {};
+    for (let i = 0; i < ids.length; i += 500) { const { data, error } = await sb.from('land_parcels').select('id,verdict,flags').in('id', ids.slice(i, i + 500)); if (error) throw error; for (const r of data) cur[r.id] = r; }
+    const plan = [];
+    for (const id of ids) { const r = cur[id]; if (!r) continue; const f = (r.flags || []).filter(x => !held(x)); let v = r.verdict, nf = f;
+      if (S.HOLD[id]) { const h = S.HOLD[id]; v = 'check'; nf = [...f.filter(x => !noComp(x)), 'Held Dec 15: ' + h.why + ' ($' + h.pl.toLocaleString() + (h.mls ? ' from MLS ' + h.mls + ', ' + h.addr + ', ' + h.d + ' mi' : '') + (h.houses ? '; nearby houses sell around $' + h.houses.toLocaleString() : '') + '). Not priced, not mailed until checked.']; }
+      else if (S.SG[id]) { nf = f.filter(x => !noComp(x)); if (r.verdict === 'skip' && (r.flags || []).some(noComp)) v = 'mail'; }
+      else if (S.NONE.includes(id) && r.verdict === 'mail') { v = 'skip'; nf = [...f, 'No comp: no closed lot sale nearby (Dec 15 land-only pricing). Not mailed.']; }
+      if (v !== r.verdict || JSON.stringify(nf) !== JSON.stringify(r.flags || [])) plan.push({ id, v, nf, old: { v: r.verdict, f: r.flags || [] } }); }
+    const bak = Object.fromEntries(plan.map(x => [x.id, x.old]));
+    const b = await sb.from('hub_targets').upsert({ key: 'land_verdicts_bak_' + stamp, data: { made: new Date().toISOString(), note: 'verdict + flags before writeVerdicts ' + RULES_VERSION, lots: bak } }); if (b.error) throw b.error;
+    const n = { mail: 0, check: 0, skip: 0 };
+    for (const x of plan) { const { error } = await sb.from('land_parcels').update({ verdict: x.v, flags: x.nf }).eq('id', x.id); if (error) throw error; n[x.v] = (n[x.v] || 0) + 1; }
+    return { changed: plan.length, to: n, backup: 'land_verdicts_bak_' + stamp };
+  }
+  window.DLGPricing = { run, write, writeVerdicts, RULES_VERSION };
 })();
