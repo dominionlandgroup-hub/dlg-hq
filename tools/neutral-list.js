@@ -30,6 +30,7 @@
   const isCompany = r => (r.flags || []).some(s => /^Owner is a company/.test(s)) || (r.owner_type && /company|business/i.test(r.owner_type)) || COMPANY.test(r.owner + ' ' + (r.owner2 || ''));
   const badOwner = r => neverOwner(r) || isCompany(r);   // blind offers: people only
   const allowedFor = r => s => info(s) || /^No comp/i.test(s) || /^Held Dec 15/.test(s) || s === RESTORED || aerialOK(s, r) || /sale date/i.test(s) || (/^Owner is a company/.test(s) && !neverOwner(r));
+  const COUNTIES = new Set(['Mecklenburg','Union','Cabarrus','Gaston','York','Iredell','Lincoln','Rowan','Catawba','Cleveland','Stanly']); // set up with Canopy sales + satellite check
   const hh = r => ((r.owner || '') + '|' + (r.mail_addr || '')).toUpperCase().replace(/\s+/g, ' ').trim();
 
   async function restore() {
@@ -78,7 +79,7 @@
     const blindHH = new Set(all.filter(r => r.verdict === 'mail').map(hh));
     const why = {}, pick = [], seen = new Set();
     for (const r of all) {
-      if (r.verdict === 'mail' || neverOwner(r)) continue;
+      if (r.verdict === 'mail' || neverOwner(r) || !COUNTIES.has(r.county)) continue;
       const f = r.flags || [];
       if (!f.every(allowedFor(r))) continue;
       if (!f.some(s => !info(s))) continue; // nothing held it: belongs to the pricing run, not here
