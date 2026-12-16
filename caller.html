@@ -625,6 +625,21 @@ async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<d
      <p class="small" style="margin:10px 0 0"><b>Yes, they have builders:</b> "Great. Can I text you our buy box link to send them? It takes 2 minutes and we only send lots that fit." Get the builder's name and area if they'll share it. Tell them: "If your builder buys a lot we bring, Damien pays a 2.5% buyer's agent commission to your brokerage at closing." Pick <b>Has builders looking</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>Not right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>Sent buy box link</b> or <b>No builders right now</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Mary')} with Dominion Land Group. We source off-market lots for builders. If you have builder clients looking for lots, I'll text you our buy box link." Then copy the text below and send it in Quo.</p>
+     <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="abAsk">📝 Ask the 6 buy box questions</button></div>
+     <div id="abq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
+       <p class="small muted" style="margin:0 0 8px">Ask about what their builder clients are buying. Read each question out loud, then tap or type what they say. It saves as a buy box for this agent in DLG HQ, so Damien can send them lots for their builders.</p>
+       <p class="small" style="margin:0"><b>1.</b> "What areas are your builders buying lots in right now?"</p>
+       <input id="aqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Monroe, Indian Trail, all of Union)" style="width:100%;margin:4px 0 10px">
+       <p class="small" style="margin:0"><b>2.</b> "What size lots do they like?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="lot_size" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>3.</b> "What do they usually pay for a lot?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="price" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>4.</b> "Are they okay with septic, or public water and sewer only?"</p><div class="aqo" data-n="utilities" data-m="1"></div>
+       <p class="small" style="margin:8px 0 0"><b>5.</b> "Vacant lots only, or teardowns too?"</p><div class="aqo" data-n="lot_type"></div>
+       <p class="small" style="margin:8px 0 0"><b>6.</b> "What's the best email to send you the deals?" <span class="muted">(read it back to them)</span></p>
+       <input id="aqEmail" type="email" placeholder="their email" style="width:100%;margin:4px 0 4px"><input id="aqPhone" placeholder="their cell" style="width:100%;margin:0 0 8px">
+       <input id="aqBuilders" placeholder="Builder names they work with (if they share them)" style="width:100%;margin:0 0 8px">
+       <input id="aqNote" placeholder="Optional: anything their builders won't buy" style="width:100%;margin:0 0 8px">
+       <button type="button" class="btn" id="aqSave">Save their buy box</button> <span class="small" id="aqMsg"></span>
+       <p class="small muted" style="margin:8px 0 0">Then pick <b>Has builders looking</b> below.</p></div>
      <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b><button type="button" class="btn ghost" id="aCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
        <p class="small" id="aTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
    <div class="cols"><div>
@@ -645,6 +660,28 @@ async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<d
   const first=()=>{const t=String(A.name||'').trim().split(/\s+/)[0]||'';return /^[A-Z][a-z]/.test(t)?t:''};
   $('aLine').textContent=aLine(A,first());$('aTx').textContent=aText(A,first());
   $('aCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('aTx').textContent);toast('Copied - paste it in Quo')}catch(e){toast('Select the text and copy it')}};
+  // Dec 16, 2026 (Damien): same 6 buy box questions as Builders mode, asked about the agent's builder clients.
+  // Saves through the public buy box form (submit_buybox) as an agent buyer record in DLG HQ.
+  {const QO={lot_size:['Under 1/4 acre','1/4 to 1/2 acre','1/2 to 1 acre','1 to 5 acres','5+ acres'],price:['Under $50k','$50k to $100k','$100k to $200k','$200k to $400k','$400k+'],
+     utilities:['Public water and sewer only','Septic is OK','Well is OK'],lot_type:['Vacant lots','Teardowns','Both']};
+   document.querySelectorAll('.aqo').forEach(d=>{const n=d.dataset.n,m=!!d.dataset.m;d.innerHTML=QO[n].map(v=>`<button type="button" class="btn ghost aqb" data-v="${esc(v)}" style="padding:6px 10px;margin:4px 4px 0 0">${esc(v)}</button>`).join('');
+     d.querySelectorAll('.aqb').forEach(b=>b.onclick=()=>{if(!m)d.querySelectorAll('.aqb').forEach(x=>{if(x!==b){x.classList.add('ghost');x.dataset.on=''}});const on=!b.dataset.on;b.dataset.on=on?'1':'';b.classList.toggle('ghost',!on)})});
+   const picked=n=>[...document.querySelectorAll(`.aqo[data-n="${n}"] .aqb`)].filter(b=>b.dataset.on).map(b=>b.dataset.v);
+   $('abAsk').onclick=()=>{$('abq').hidden=!$('abq').hidden;if(!$('aqEmail').value)$('aqEmail').value=A.email||'';if(!$('aqPhone').value)$('aqPhone').value=A.phone||'';if(!$('aqArea').value&&A.county)$('aqArea').placeholder='e.g. '+A.county};
+   $('aqSave').onclick=async()=>{const msg=t=>$('aqMsg').innerHTML=t;const area=$('aqArea').value.trim(),em=$('aqEmail').value.trim();
+     const miss=[[!area,'the areas (1)'],[!picked('lot_size').length,'lot size (2)'],[!picked('price').length,'price (3)'],[!picked('utilities').length,'septic or sewer (4)'],[!picked('lot_type').length,'vacant or teardowns (5)'],[!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em),'a valid email (6)']].filter(x=>x[0]).map(x=>x[1]);
+     if(miss.length)return msg(`<b style="color:#b42318">Still need: ${miss.join(', ')}.</b>`);
+     if(PREVIEW)return msg('Preview only - nothing was saved');
+     const bl=$('aqBuilders').value.trim();
+     const d={t:'',name:A.name||em,company:A.office||'',phone:$('aqPhone').value.trim(),email:em,send_by:['Email'],role:"Agent (buyer's agent)",
+       represents:(bl?'Builder clients: '+bl+'. ':'')+'Buy box taken on a call by '+(window.CALLNAME||'the caller')+' (Agents dialer).',cities:area,zips:area,counties:area,
+       price:picked('price'),lot_size:picked('lot_size'),lot_type:picked('lot_type')[0]||'',utilities:picked('utilities'),recent_lot:'',deal_breakers:$('aqNote').value.trim(),per_year:'',website:''};
+     $('aqSave').disabled=true;msg('Saving…');
+     try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
+       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||'Something went wrong')}
+       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Has builders looking</b>.');toast('Buy box saved');
+       const n=$('aNote');if(n&&!/Buy box saved/.test(n.value))n.value=(n.value?n.value+'\n':'')+'Buy box saved on the call'+(bl?' (builders: '+bl+')':'')+'.'}
+     catch(e){$('aqSave').disabled=false;msg(`<b style="color:#b42318">Not saved: ${esc(e.message)}</b> Try again.`)}}}
   document.querySelectorAll('#aForm .out').forEach(b=>b.onclick=()=>{AOUT=b.dataset.o;document.querySelectorAll('#aForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('aWhenWrap').classList.toggle('hidden',AOUT!=='follow_up')});
   markCalled();$('aForm').onsubmit=saveALog}
 async function saveALog(e){e.preventDefault();$('aErr').textContent='';
