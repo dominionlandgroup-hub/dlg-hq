@@ -176,7 +176,11 @@ const COUNTIES={
  'Guilford':{onemap:'Guilford', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('GUILFORD')},
  'Onslow':{onemap:'Onslow', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('ONSLOW')},
  'Franklin':{onemap:'Franklin', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FRANKLIN')},
- 'New Hanover':{onemap:'New Hanover', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('NEW HANOVER')}
+ 'New Hanover':{onemap:'New Hanover', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('NEW HANOVER')},
+ // Dec 16, 2026 (Damien): new buy-box counties. Vicente Rivera (VR Builders Triad) and JT Homes listed the whole county.
+ // Pulled fresh from the state parcel map, 0.2 to 5 acres only (nothing over 5 acres). No zoning layers or saved MLS listings yet.
+ 'Davidson':{onemap:'Davidson', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:5.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('DAVIDSON')},
+ 'Randolph':{onemap:'Randolph', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:5.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('RANDOLPH')}
 };
 // ---------- shared sources (any NC county) ----------
 const ONEMAP='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
