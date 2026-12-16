@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-15c-land';
+  const RULES_VERSION = '2026-12-16-land';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -19,6 +19,10 @@
   // Dec 14, 2026 (Damien: "fix everything"): a unit or lot number in the address (#121, Unit 4, Lot 15) is a subdivision lot or an
   // attached townhome/condo, so it is never a comp. Multi-lot sales written as "Lot 8, 9 Brown Ln" are still split by lotsIn first.
   const unitAddr = a => /#\s*\d|\bunit\b|\bapt\b|\bste\b|\blot\s*#?\d/i.test(String(a || ''));
+  // Dec 16, 2026: "#2" or "Lot 4" on a rural road is often just a tract number. Apartments/units are always out; a #/Lot sale is out
+  // only when it sits in a named subdivision (or the subdivision is not known). MLS says "None"/blank = not a subdivision lot -> it counts.
+  const noSub = s => s != null && (!s || /^(NONE|N\/?A|NOT IN|NO SUB)/i.test(s));
+  const unitOut = p => /\bunit\b|\bapt\b|\bste\b/i.test(String(p.addr || '')) || (unitAddr(p.addr) && !noSub(p.sub));
   // Dec 14, 2026: a land comp must be within half to double the size of one buildable lot (a 0.18 ac sale can't price a 0.56 ac lot)
   const closeSize = (subj, comp) => subj == null || comp == null ? false : comp >= subj / 2 && comp <= subj * 2;
   const COMPANY = /\b(LLC|L L C|INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LP|LLP|PLLC|PARTNERS|PARTNERSHIP|HOLDINGS|PROPERTIES|INVESTMENTS|GROUP|ENTERPRISES|DEVELOPMENT|HOMES|BUILDERS|CONSTRUCTION|REALTY)\b/;
@@ -62,10 +66,10 @@
       for (const [co, d] of Object.entries(SM?.counties || {})) { const h = d.hdr, ix = n => h.indexOf(n), SC = subCount(d.rows, h); for (const r of d.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, h, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; }
         const g = d.pins?.[mls]; if (!g) continue; const st = String(r[ix('St')] || ''); const uc = /^U/.test(st); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue;
         const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } const ac = num(r[ix('Acres')]) || null;
-        LAND.push({ mls, co: co.replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, pin: 1 }); seen.add(mls); } }
+        LAND.push({ mls, co: co.replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, pin: 1, sub: ix('Subdivision') >= 0 ? String(r[ix('Subdivision')] || '').trim() : null }); seen.add(mls); } }
       S.smallPinned = LAND.length;
       for (const r of LC.p) { const [mls, co, lat, lng, price, ac, date, addr] = r; if (lat && price > 0 && date >= '2025-01-01') { const np = lotsIn(addr); seen.add(String(mls)); if (np >= 3) continue; LAND.push({ mls: String(mls), co, lat, lng, pl: Math.round(price / np), ac: +ac ? +ac / np : null, np, date, addr, uc: false }); } }
-      { const C = L25.cols, ix = n => C.indexOf(n), SC = subCount(L25.rows, C); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, C, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } }
+      { const C = L25.cols, ix = n => C.indexOf(n), SC = subCount(L25.rows, C); for (const r of L25.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, C, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const g = G['L' + mls]; if (!g) continue; const uc = /^U/.test(r[ix('St')] || ''); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue; const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } /* Dec 11 fix: "Lot 7-9 Lane St" is a 3-lot package even with 1 extra parcel listed */ const ac = num(r[ix('Acres')]) || null; LAND.push({ mls, co: String(r[ix('County')]).replace('UnionNC', 'Union'), lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, sub: ix('Subdivision') >= 0 ? String(r[ix('Subdivision')] || '').trim() : null }); seen.add(mls); } }
       // Dec 12, 2026: counties pulled with tools/canopy-pull.js (hub_targets mls_<county>_raw_v1: land + nb rows in the "my:Parcel Check"
       // columns, located by parcel (pt) or address point (ptm)). Same rules as above: closed 2025+ or under contract; packages of 3+ out.
       const CP = [];
@@ -74,7 +78,7 @@
         { const h = d.land.hdr, ix = n => h.indexOf(n), SC = subCount(d.land.rows.filter(r => !/^(ACT|CS)/.test(String(r[ix('St')] || ''))), h); for (const r of d.land.rows) { const mls = String(r[ix('ML #')]); if (seen.has(mls)) continue; if (subdivLot(r, h, SC)) { S.subdivOut = (S.subdivOut || 0) + 1; continue; } const st = String(r[ix('St')] || ''); if (/^(ACT|CS)/.test(st)) continue;
           const g = loc(r, h); if (!g) continue; const uc = /^U/.test(st); const price = num(uc ? r[ix('List Price')] : r[ix('Close Price')]); if (!price) continue; const date = uc ? 'under contract' : iso(r[ix('Close Date')]); if (!uc && (!date || date < '2025-01-01')) continue;
           const np = Math.max(nParcels(r, ix), lotsIn(r[ix('Address')])); if (np >= 3) { seen.add(mls); S.pkgOut = (S.pkgOut || 0) + 1; continue; } const ac = num(r[ix('Acres')]) || null;
-          LAND.push({ mls, co: d.county, lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc }); seen.add(mls); } } }
+          LAND.push({ mls, co: d.county, lat: g[0], lng: g[1], pl: Math.round(price / np), ac: ac ? ac / np : null, np, date, addr: r[ix('Address')] + ', ' + r[ix('City')], uc, sub: ix('Subdivision') >= 0 ? String(r[ix('Subdivision')] || '').trim() : null }); seen.add(mls); } } }
       const NBP = [];
       for (const d of CP) { const h = d.nb.hdr, ix = n => h.indexOf(n); for (const r of d.nb.rows) { const st = String(r[ix('St')] || ''); if (/^(ACT|CS)/.test(st)) continue;
         const g = d.pt?.[String(r[ix('Parcel Number')] || '').replace(/\D/g, '')] || d.ptm?.[r[ix('ML #')]]; if (!g) continue; const uc = /^U/.test(st);
@@ -83,7 +87,7 @@
       for (const [co, rows] of Object.entries(NB5.counties || {})) for (const r of rows) { const g = G['N' + r[0]]; const price = num(r[1]), date = iso(r[2]); if (g && price && date) NBP.push({ co, lat: g[0], lng: g[1], price, date, addr: r[6] + ', ' + r[7], mls: r[0] }); }
       { const c3 = NB3.cols, j = n => c3.indexOf(n); for (const [co, rows] of Object.entries(NB3.counties || {})) for (const r of rows) { const g = G['N' + r[j('ML #')]]; const price = num(r[j('Close Price')]), date = iso(r[j('Close Date')]); if (g && price && date) NBP.push({ co, lat: g[0], lng: g[1], price, date, addr: r[j('Address')] + ', ' + r[j('City')], mls: r[j('ML #')] }); } }
       for (const [co, rows] of Object.entries(UC.counties || {})) for (const r of rows) { const g = G['U' + r[0]]; const price = num(r[2]); if (g && price) NBP.push({ co, lat: g[0], lng: g[1], price, date: 'under contract', uc: true, addr: r[5] + ', ' + r[6], mls: r[0] }); }
-      { const a = LAND.length, b = NBP.length; for (let i = LAND.length - 1; i >= 0; i--) if (unitAddr(LAND[i].addr) && !(LAND[i].np > 1)) LAND.splice(i, 1);
+      { const a = LAND.length, b = NBP.length; for (let i = LAND.length - 1; i >= 0; i--) if (unitOut(LAND[i]) && !(LAND[i].np > 1)) LAND.splice(i, 1);
         for (let i = NBP.length - 1; i >= 0; i--) if (unitAddr(NBP[i].addr)) NBP.splice(i, 1); S.unitOut = { land: a - LAND.length, newbuild: b - NBP.length }; }
       // Dec 15, 2026: a lot sale under $5,000 is not a market sale (gift, family or HOA transfer, e.g. 8000 Hedrick Cir at $500) and is never a comp
       { const a = LAND.length; for (let i = LAND.length - 1; i >= 0; i--) if (!(LAND[i].pl >= 5000)) LAND.splice(i, 1); S.junkOut = a - LAND.length; }
