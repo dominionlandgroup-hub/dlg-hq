@@ -32,7 +32,8 @@ table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-b
  <div class="card">
   <div class="row">
    <label>County<select id="county"></select></label>
-   <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option><option value="llc">LLC-owned lots only (Dec 16: run the lot checks they skipped)</option></select></label>
+   <label>Which lots<select id="scope"><option value="new">Only lots not checked yet</option><option value="mail">Recheck current Mail lots + unchecked lots</option><option value="all">Every lot in the county (slow)</option><option value="llc">LLC-owned lots only (Dec 16: run the lot checks they skipped)</option></select></label>
+   <label title="Off by default (Dec 16): checking never pulls from the state map unless this is ticked"><input type="checkbox" id="dopull"> Pull new parcels from the state map first</label>
    <label>Size<select id="range"><option value="infill">Infill: 0.2 to 10 acres</option><option value="acre10">Acreage bucket: 10+ acres</option></select></label>
    <button class="p" id="runAll">Run all steps</button>
    <button id="stop" disabled>Stop</button>
@@ -169,7 +170,7 @@ const COUNTIES={
  // Dec 16, 2026 (Damien): counties where buyers asked for the whole county. Lots were pulled Dec 9 near 3+ MLS lot sales
  // within 1/2 mile, so no new county pull (noPull). No zoning layers or saved MLS listings yet: lots under 10,000 sq ft skip
  // (zoning minimum not confirmed) and the 'listed on MLS' check can't run. Craven left out: no buyers there.
- 'Brunswick':{onemap:'Brunswick', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('BRUNSWICK')},
+ 'Brunswick':{onemap:'Brunswick', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>/^(SFR|SFR GOLF|SFR NATURE|SFR WAT VW|SFR ESTATE|SFR 2NDROW|SFR 3RDROW|SFR OC VW|SFR GC EST|RES RU ACR|PATIO HOME|PH GOLF|MH SUBDIV)$/.test(String(r.use_desc||'').trim()), // Dec 16: Brunswick uses short codes (SFR = residential lot); NO PERK = failed perc, skipped roads:NG911('BRUNSWICK')},
  'Moore':{onemap:'Moore', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('MOORE')},
  'Forsyth':{onemap:'Forsyth', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FORSYTH')},
  'Guilford':{onemap:'Guilford', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('GUILFORD')},
@@ -339,11 +340,11 @@ async function refreshOwners(rows){const O=CFG.owners;if(!O)return;log('\n2. Ref
   if(a[O.sale]){const sd=new Date(a[O.sale]);r.sale_date=sd.toISOString().slice(0,10);r.years_owned=+((Date.now()-sd)/3.15576e10).toFixed(1);r._price=a[O.price]}r._fresh=true});
  log(`  ${rows.length-gone} refreshed, ${gone} parcel numbers no longer exist at the county`)}
 // zoning = the zone covering most of the lot (lots on a zoning line used to get the wrong one from their center point)
-async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of CFG.zoning){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
+async function zoneOf(r){const g=ringsOf(r);if(g){for(const z of (CFG.zoning||[])){const j=await getJSON(z.url,polyBody(g,{outFields:'*',returnGeometry:'true',outSR:'4326'}));if(!j||!j.features.length)continue;
   const lr=g.map(x=>x.map(P));const xs=lr.flat().map(p=>p[0]),ys=lr.flat().map(p=>p[1]);const zs=j.features.map(fe=>({a:fe.attributes,r:(fe.geometry.rings||[]).map(x=>x.map(P))}));const cnt=new Map();
   for(let x=Math.min(...xs);x<=Math.max(...xs);x+=3)for(let y=Math.min(...ys);y<=Math.max(...ys);y+=3){if(!inPoly([x,y],lr))continue;const h=zs.find(q=>inPoly([x,y],q.r));if(h)cnt.set(h.a,(cnt.get(h.a)||0)+1)}
   const top=[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0];if(top){const a=top[0];return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}}}
- for(const z of CFG.zoning){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&(z.get?z.get(a):a[z.field]))return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
+ for(const z of (CFG.zoning||[])){const j=await getJSON(z.url+'?geometry='+r.lng+','+r.lat+'&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json');const a=j?.features?.[0]?.attributes;if(a&&(z.get?z.get(a):a[z.field]))return {code:(z.get?z.get(a):a[z.field]),label:z.city?(z.get?z.get(a):a[z.field]):(z.get?z.get(a):a[z.field])+' ('+(z.muni&&!(z.muni in a)?z.muni:(a[z.muni]||'')).replace('HUNTERSVILL','HUNTERSVILLE')+')',city:!!z.city}}return null}
 // Dec 13, 2026 (Damien): dirt roads are a no-go. NC only: NCDOT unpaved state roads = skip; a lot with no 50 ft on a state road
 // (NCDOT) or a town street (NC 911 centerlines inside a town) is on a private road, which may be dirt, so it goes to Check.
 const NCDOT='https://gis11.services.ncdot.gov/arcgis/rest/services/';
@@ -402,7 +403,7 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];if($('range').value==='acre10'){CFG={...CFG,minAc:10.05,maxAc:5000,acreage:true};$('scope').value='new';log('Acreage bucket run: 10+ acre parcels only. Lots that pass every rule go to Acreage, not Mail.')}const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
-  if($('scope').value!=='llc')await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
+  if($('dopull')&&$('dopull').checked&&$('scope').value!=='llc')await stepPull(); // Dec 16: pulling is opt-in onlyif(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
   const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);if(CFG.acreage)q=q.gte('acres',CFG.minAc);return scope=='all'?q:scope=='llc'?q.eq('verdict','skip'):scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
   if(scope=='llc'){const keep=rows.filter(r=>(r.flags||[]).some(s=>/^Owner is a company|^Owned by a company/.test(s)));rows.length=0;rows.push(...keep)}
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
