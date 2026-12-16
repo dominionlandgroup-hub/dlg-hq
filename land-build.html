@@ -32,7 +32,7 @@ table{border-collapse:collapse;margin-top:8px}td{padding:3px 10px 3px 0;border-b
  <div class="card">
   <div class="row">
    <label>County<select id="county"></select></label>
-   <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option></select></label>
+   <label>Which lots<select id="scope"><option value="new">Only new pulls (not checked yet)</option><option value="mail">Recheck current Mail lots + new pulls</option><option value="all">Every lot in the county (slow)</option><option value="llc">LLC-owned lots only (Dec 16: run the lot checks they skipped)</option></select></label>
    <label>Size<select id="range"><option value="infill">Infill: 0.2 to 10 acres</option><option value="acre10">Acreage bucket: 10+ acres</option></select></label>
    <button class="p" id="runAll">Run all steps</button>
    <button id="stop" disabled>Stop</button>
@@ -165,7 +165,17 @@ const COUNTIES={
   zoning:[{url:UB+'180/query',field:'NEW_ZONING',muni:'Monroe'},{url:UB+'174/query',field:'NEW_ZONIN',muni:'Indian Trail'},{url:UB+'181/query',field:'CurrentZon',muni:'Stallings'},{url:UB+'183/query',field:'ZoneDesc',muni:'Waxhaw'},{url:UB+'184/query',field:'ZONE',muni:'Weddington'},{url:UB+'177/query',field:'Marvin_Zon',muni:'Marvin'},{url:UB+'175/query',field:'LP_Zone',muni:'Lake Park'},{url:UB+'176/query',field:'ZoneDesc',muni:'Marshville'},{url:UB+'173/query',field:'ZONE',muni:'Fairview'},{url:UB+'190/query',field:'ZONE',muni:'Union County'}],
   zoneOK:code=>{const c=String(code||'').toUpperCase().replace(/\b(CU|CZ|CD|UNION COUNTY|WAXHAW|MARSHVILLE|WESLEY CHAPEL|MARVIN)\b/g,' ').replace(/^CZ-/,'').trim();return /^(R|RA|RE|RR|RSF|RLD|RMD|SF|SFR)[-\dA-Z ]*$/.test(c)||/SINGLE FAMILY|^R\d|RES\/AGR|RESIDENTIAL \d/.test(c)},
   mlsKey:'land_mls_union_v1'
- }
+ },
+ // Dec 16, 2026 (Damien): counties where buyers asked for the whole county. Lots were pulled Dec 9 near 3+ MLS lot sales
+ // within 1/2 mile, so no new county pull (noPull). No zoning layers or saved MLS listings yet: lots under 10,000 sq ft skip
+ // (zoning minimum not confirmed) and the 'listed on MLS' check can't run. Craven left out: no buyers there.
+ 'Brunswick':{onemap:'Brunswick', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('BRUNSWICK')},
+ 'Moore':{onemap:'Moore', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('MOORE')},
+ 'Forsyth':{onemap:'Forsyth', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FORSYTH')},
+ 'Guilford':{onemap:'Guilford', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('GUILFORD')},
+ 'Onslow':{onemap:'Onslow', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('ONSLOW')},
+ 'Franklin':{onemap:'Franklin', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FRANKLIN')},
+ 'New Hanover':{onemap:'New Hanover', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('NEW HANOVER')}
 };
 // ---------- shared sources (any NC county) ----------
 const ONEMAP='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
@@ -287,7 +297,7 @@ async function buyerArea(county){let B=[];for(let f=0;;f+=1000){const {data,erro
   ok(r){return this.all||this.cities.has(city(r.site_city))||this.zips.has(String(r.site_zip||'').slice(0,5))}}}
 async function areaFilter(rows){if(CFG.acreage){log('  Acreage bucket: every 10+ acre parcel is kept (no buyer-area filter)');return rows}const A=await buyerArea(CFG.onemap);if(A.all){log('  Buyer areas: whole county ('+A.who.slice(0,4).join(', ')+(A.who.length>4?'…':'')+' listed it)');return rows}
  const keep=rows.filter(r=>A.ok(r));log(`  Buyer areas: no buyer listed the whole county, so only their cities/zips: kept ${keep.length.toLocaleString()} of ${rows.length.toLocaleString()} new parcels`);tally('Outside buyer areas (not pulled)',rows.length-keep.length);return keep}
-async function stepPull(){if(CFG.pull)return pullCounty();log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
+async function stepPull(){if(CFG.noPull){log('\n1. No new pull for '+CFG.onemap+' (lots were pulled Dec 9 near MLS lot sales)');return}if(CFG.pull)return pullCounty();log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
  const w=`cntyname='${CFG.onemap}' AND gisacres>=${CFG.minAc} AND gisacres<=${CFG.maxAc} AND (improvval=0 OR improvval IS NULL)`;let feats=[],off=0;
  for(;;){const j=await getJSON(ONEMAP,new URLSearchParams({where:w,outFields:'parno,altparno,ownname,mailadd,mcity,mstate,mzip,siteadd,scity,szip,subdivisio,gisacres,landval,improvval,parval,struct,parusecode,parusedesc,saledate',outSR:'4326',geometryPrecision:'6',orderByFields:'objectid',resultOffset:String(off),resultRecordCount:'1000',f:'json'}));if(!j)throw new Error('state parcel map not reachable');feats=feats.concat(j.features);prog('Pulling parcels',feats.length,0);if(!j.features.length||(!j.exceededTransferLimit&&j.features.length<1000))break;off+=j.features.length}
  const have=new Set((await allRows('id,parno',q=>q.eq('county',CFG.onemap))).map(r=>r.parno));
@@ -354,7 +364,8 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 2 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
  if(NATIONAL.test(o))skip.push('Owner is a national builder (buys lots, not a seller)');else if(!CHURCH.test(o)){const n=NEVER.find(([re])=>re.test(o));if(n)skip.push('Owner never sells: '+n[1])}
- if(COMPANY.test(o)&&!COMPANY_KEEP.test(o)&&!NATIONAL.test(o))skip.push('Owned by a company (LLC, Inc, etc.)');
+ // Dec 16, 2026 (Damien): small LLC owners get the neutral letter, so their lots run every lot check too (flood, topo, frontage...).
+ const isCo=COMPANY.test(o)&&!COMPANY_KEEP.test(o)&&!NATIONAL.test(o);
  if(CTX.buyers.has(r.owner))skip.push('Owner is on your buyers or builders list');
  const k=norm(r.parno);if(CTX.sup.get(k))skip.push('On DLG HQ suppression list ('+CTX.sup.get(k)+')');const hp=CTX.byApn[k];
  if(hp){const tg=(hp.tags||[]).filter(x=>/Due Diligence|New lead|Motivated|Do Not Mail/i.test(x));if(tg.length)skip.push('In DLG HQ ('+tg.join(', ')+')');if(CTX.dealProps.has(hp.id))skip.push('Has a deal in DLG HQ');if(CTX.mailed.get(hp.id))skip.push('Sent a blind offer in the last 60 days ('+CTX.mailed.get(hp.id)+')')}
@@ -386,18 +397,20 @@ async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad
  else{const d=u.zoning?zdim({...r,zoning:u.zoning,sewer}):null; // Dec 13, 2026 (Damien): lots that don't meet their zoning minimum aren't mailed, at any size
   if(d&&((r.sqft||0)<d.a||(u.frontage_ft||0)<d.w))return {skip:['Under its zoning minimum ('+u.zoning+': '+d.a.toLocaleString()+' sq ft and '+d.w+' ft; lot is '+(r.sqft||0).toLocaleString()+' sq ft, '+(u.frontage_ft||0)+' ft)'],u}}
  if(r.slope_avg!=null&&r.slope_avg>MAX_AVG_GRADE)return {skip:['Too steep: average grade '+r.slope_avg+'% (over 10%)'],u};
+ if(isCo)return {skip:['Owner is a company (LLC, Inc, etc.) - lot checks passed (Dec 16): neutral letter only'],info,u}; // Dec 16, 2026
  return {skip:[],info,u,check}}
 const TALLY={};function tally(k,n=1){TALLY[k]=(TALLY[k]||0)+n;$('res').innerHTML=Object.entries(TALLY).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${k.replace(/</g,'&lt;')}</td><td><b>${v.toLocaleString()}</b></td></tr>`).join('')}
 async function run(){STOP=false;$('runAll').disabled=true;$('stop').disabled=false;$('log').textContent='';for(const k in TALLY)delete TALLY[k];$('res').innerHTML='';
  try{CFG=COUNTIES[$('county').value];if($('range').value==='acre10'){CFG={...CFG,minAc:10.05,maxAc:5000,acreage:true};$('scope').value='new';log('Acreage bucket run: 10+ acre parcels only. Lots that pass every rule go to Acreage, not Mail.')}const {data:{session}}=await sb.auth.getSession();if(!session)throw new Error('Sign in to DLG HQ first, then reload this page.');
-  await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
-  const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);if(CFG.acreage)q=q.gte('acres',CFG.minAc);return scope=='all'?q:scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
+  if($('scope').value!=='llc')await stepPull();if(STOP)return;await loadContext();if(STOP)return;await loadRoads(CFG);if(STOP)return;
+  const scope=$('scope').value;const rows=await allRows('id,parno,owner,owner2,flags,verdict,use_desc,sqft,acres,years_owned,sale_date,site_addr,site_city,lat,lng,rings,slope_buckets,slope_avg,zoning,mls_status',q=>{q=q.eq('county',CFG.onemap);if(CFG.acreage)q=q.gte('acres',CFG.minAc);return scope=='all'?q:scope=='llc'?q.eq('verdict','skip'):scope=='new'?q.is('verdict',null):q.or('verdict.eq.mail,verdict.is.null')});
+  if(scope=='llc'){const keep=rows.filter(r=>(r.flags||[]).some(s=>/^Owner is a company|^Owned by a company/.test(s)));rows.length=0;rows.push(...keep)}
   const work=rows.filter(r=>!(r.flags||[]).some(s=>/^Damien threw out/.test(s)));const c0=Object.values(work).filter(r=>r.lat).reduce((a,r)=>[a[0]+r.lat,a[1]+r.lng,a[2]+1],[0,0,0]);if(c0[2]){LAT0=c0[0]/c0[2];LNG0=c0[1]/c0[2];ROADS=null;TOWNS=null;await loadRoads(CFG)}
   log(`\nChecking ${work.length.toLocaleString()} lots (${rows.length-work.length} you threw out by hand are left alone)`);
   await refreshOwners(work);if(STOP)return;log('\n3. Every rule, in order');
   await pool(work,Math.min(30,Math.max(1,+(new URLSearchParams(location.search).get('n'))||20)),async r=>{const res=await judge(r);const keepInfo=(r.flags||[]).filter(s=>/^Damien:/.test(s));const u={...res.u};
    if(r._fresh)fixNames(r);if(r._fresh)Object.assign(u,{owner:r.owner,owner2:r.owner2,owner_first:r.owner_first,owner_last:r.owner_last,mail_addr:r.mail_addr,mail_city:r.mail_city,mail_state:r.mail_state,mail_zip:r.mail_zip,sale_date:r.sale_date,years_owned:r.years_owned});
-   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict=CFG.acreage?'acreage':'mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
+   if(res.skip.length){u.verdict='skip';u.flags=[...res.skip,...(res.info||[]),...keepInfo];tally('Skip: '+res.skip[0].split(' (')[0].split(':')[0])}else if(res.check){u.verdict='check';u.flags=[res.check,...(res.info||[]),...keepInfo];tally('Check: private road')}else{u.verdict=CFG.acreage?'acreage':'mail';u.flags=[...(res.info||[]),...keepInfo];tally('Mail')}
    u.enriched_at=new Date().toISOString();const {error}=await sb.from('land_parcels').update(u).eq('id',r.id);if(error)log('  save error '+r.parno+': '+error.message)},'Checking lots');
   log(STOP?'\nStopped.':'\nDone. Reload Land data to see the new list.')}catch(e){log('\nError: '+e.message)}finally{$('runAll').disabled=false;$('stop').disabled=true;prog(STOP?'Stopped':'Finished',0,0)}}
 // Dec 12, 2026 (Damien): show which buyer counties are already in Land data, so no county is pulled twice
