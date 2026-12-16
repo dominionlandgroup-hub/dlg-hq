@@ -5,7 +5,7 @@
 //   3. await DLGPricing.write()          -> backs up land_suggest_v1 / land_newbuild_v1, then writes the new prices
 // Every result line says which rule set it came from (RULES_VERSION).
 (function () {
-  const RULES_VERSION = '2026-12-15b-land';
+  const RULES_VERSION = '2026-12-15c-land';
   const R = 3958.8, rad = x => x * Math.PI / 180;
   const mi = (a, b, c, d) => { const dl = rad(c - a), dg = rad(d - b); const h = Math.sin(dl / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
   const num = s => +String(s || '').replace(/[^0-9.]/g, '') || 0;
@@ -85,6 +85,8 @@
       for (const [co, rows] of Object.entries(UC.counties || {})) for (const r of rows) { const g = G['U' + r[0]]; const price = num(r[2]); if (g && price) NBP.push({ co, lat: g[0], lng: g[1], price, date: 'under contract', uc: true, addr: r[5] + ', ' + r[6], mls: r[0] }); }
       { const a = LAND.length, b = NBP.length; for (let i = LAND.length - 1; i >= 0; i--) if (unitAddr(LAND[i].addr) && !(LAND[i].np > 1)) LAND.splice(i, 1);
         for (let i = NBP.length - 1; i >= 0; i--) if (unitAddr(NBP[i].addr)) NBP.splice(i, 1); S.unitOut = { land: a - LAND.length, newbuild: b - NBP.length }; }
+      // Dec 15, 2026: a lot sale under $5,000 is not a market sale (gift, family or HOA transfer, e.g. 8000 Hedrick Cir at $500) and is never a comp
+      { const a = LAND.length; for (let i = LAND.length - 1; i >= 0; i--) if (!(LAND[i].pl >= 5000)) LAND.splice(i, 1); S.junkOut = a - LAND.length; }
       for (const p of LAND) p.zip = zipOf(p.lat, p.lng)?.zip;
       for (const p of NBP) p.zip = zipOf(p.lat, p.lng)?.zip;
 
@@ -156,6 +158,8 @@
         }
         if (!res) { st.none++; NONE.push(r.id); continue; }
         const cc = res.c ? { mls: res.c.p.mls, addr: res.c.p.addr, d: +res.c.d.toFixed(2), date: res.c.p.date } : {};
+        // Dec 15, 2026: comp sits on the lot itself (within ~100 ft): the lot just sold or is under contract on the MLS, so it is held, not priced
+        if (res.c && res.c.d < 0.02) { st.held++; HOLD[r.id] = { why: 'the lot itself sold or is under contract on the MLS', pl: res.pl, ...cc }; continue; }
         if (res.pl > 500000) { st.review500k++; HOLD[r.id] = { why: 'over $500K a lot', pl: res.pl, ...cc }; continue; }   // over $500K a lot goes to review, not mailed
         // Dec 15, 2026 (Damien): a lot priced at more than half the median nearby house sale (same ZIP, 1.5 mi) is HELD in Check, not priced.
         // Nearby houses are only a warning here, never a price. Catches main-road / downtown sales pricing a neighborhood lot.
