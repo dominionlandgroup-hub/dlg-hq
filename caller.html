@@ -133,7 +133,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">🏡 Sellers</button><button type="button" data-m="builders" aria-pressed="false">🏗️ Builders</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="🔎 Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">📋 Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">🏡 Sellers</button><button type="button" data-m="builders" aria-pressed="false">🏗️ Builders</button><button type="button" data-m="agents" aria-pressed="false">🤝 Agents</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="🔎 Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">📋 Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -192,7 +192,7 @@ const TEMPLATE="Spoke with: \nRelationship to owner: \nWhat they said: \nPrice i
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 const etFmt=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
 const myFmt=d=>new Date(d).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}],caller_builder_lookups:a=>['owner_preview_builder_lookups',{}]};
+const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}],caller_builder_lookups:a=>['owner_preview_builder_lookups',{}],caller_agent_queue:a=>['owner_preview_agent_queue',{}],caller_agent_lead:a=>['owner_preview_agent_lead',{ak:a.ak}]};
 // activity timeline (sql/caller_events.sql): each card opened is logged with the time; the Guide tells her so
 let LKOPEN=null;function ev(kind,ref){if(PREVIEW||!TOK)return;rpc('caller_event',{tok:TOK,p_kind:kind,p_ref:ref}).catch(()=>{})}
 function leaveLookup(nextId){if(LKOPEN&&LKOPEN!==nextId){ev('left_lookup',LKOPEN);toast('That lookup was not saved. Every lookup ends with Save numbers or Couldn\'t find a number.')}LKOPEN=null}
@@ -364,7 +364,7 @@ document.addEventListener('click',async e=>{if(!e.target||e.target.id!=='bookCop
 
 // ---------- app ----------
 setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
-async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');if(MODE==='builders'){if(BQ[0])openBuilder(BQ[0].id);else $('main').innerHTML='<div class="empty"><h2>No builders to call</h2></div>';return}const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
+async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');if(MODE==='builders'){if(BQ[0])openBuilder(BQ[0].id);else $('main').innerHTML='<div class="empty"><h2>No builders to call</h2></div>';return}if(MODE==='agents'){if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
 // time clock: clock in / break / clock out. Damien sees hours, pay and activity under Callers in DLG HQ.
 let CLK=null,CLKAT=0;
 // idle nudge: 15+ min clocked in and working with no call logged and no dial from her Quo line
@@ -414,7 +414,7 @@ function markCalled(){const today=etDayOf(Date.now());document.querySelectorAll(
   el.textContent='✓ Called '+when+(q.n>1?' · '+q.n+'x':'');el.title='Called '+q.n+' time'+(q.n>1?'s':'')+' in the last 14 days'})}
 // after a Call tap, refresh marks once Quo has logged it
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.callb')){markActive();[20000,60000].forEach(ms=>setTimeout(loadQuo,ms))}});
-async function loadQueue(){if(MODE==='builders')return loadBQueue();return loadSellerQueue()}
+async function loadQueue(){if(MODE==='builders')return loadBQueue();if(MODE==='agents')return loadAQueue();return loadSellerQueue()}
 async function loadSellerQueue(){try{Q=await rpc('caller_queue',{tok:TOK})||[]}catch(e){Q=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
   Q=Q.filter(x=>!x.skip);const calls=Q,skips=[],due=calls.filter(x=>x.due).length;
   $('qHead').textContent=`Your leads (${calls.length})${due?` · ${due} follow-up${due>1?'s':''} due`:''}`;
@@ -436,7 +436,7 @@ async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++
 // ---------- BUILDERS MODE (Dec 5, 2026, Damien): switch the dialer to builder calls ----------
 // Builders = Buyer Prospects in DLG HQ with a phone number and no buy box yet. Goal of each call: is the owner buying
 // lots, and get them to fill out the buy box form. Builders work daytime hours, so call them before 5pm Eastern.
-var MODE=store.get('dlgCallMode')==='builders'?'builders':'sellers';var BQ=[],BCUR=null,BOUT=null;
+var MODE=['builders','agents'].includes(store.get('dlgCallMode'))?store.get('dlgCallMode'):'sellers';var BQ=[],BCUR=null,BOUT=null;
 const BB_URL='https://dominionlandgroup.land/bb/';
 const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out the form together on the call'],sent_link:['Sent buy box link','They are buying lots - you texted/emailed the form link'],hot:['Wants to talk to Damien','Has a lot need right now - Damien gets a task'],
   follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],
@@ -444,10 +444,10 @@ const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out t
   all_bad:['All numbers bad','Off your list - your note is saved for Damien']};
 const BLBL=Object.fromEntries(Object.entries(BOUTCOMES).map(([k,[t]])=>[k,t]));
 function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
-  const qs=document.querySelector('.qsearch');if(qs)qs.style.display=m==='builders'?'none':'';$('sres').innerHTML='';CUR=null;BCUR=null;
-  $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
+  const qs=document.querySelector('.qsearch');if(qs)qs.style.display=m==='sellers'?'':'none';$('sres').innerHTML='';CUR=null;BCUR=null;ACUR=null;
+  $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{if(m==='agents'){if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
 document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==MODE)setMode(b.dataset.m)});
-if(MODE==='builders'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m==='builders')));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display='none'},0)}
+if(MODE!=='sellers'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===MODE)));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display='none'},0)}
 // Damien (Dec 5, 2026): Secretary of State lookups are North Carolina only - SC filings don't show a phone number
 const SC_LK=/^(york|lancaster|chester|chesterfield|greenville|spartanburg|cherokee sc|union sc|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|lexington sc|kershaw|fairfield)\b/i;
 const coName=s=>String(s||'').replace(/,?\s*\b(LLC|L\.L\.C\.?|INC|CORP|CO)\b\.?/gi,'').trim();
@@ -598,6 +598,66 @@ async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
     if(o==='wrong_number'&&BQ.some(x=>x.id===id))return openBuilder(id);
     const i=BQ.findIndex(x=>x.id===id),nx=BQ[i>=0?i+1:0]||BQ[0];if(nx)openBuilder(nx.id);else{BCUR=null;$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No builders to call right now.</p></div>'}}
   catch(err){$('bErr').textContent=err.message}finally{const b=$('bSave');if(b)b.disabled=false}}
+// ---------- AGENTS MODE (Dec 16, 2026, Damien): buyer's agents from Canopy whose clients bought lots ----------
+// Goal of each call: does the agent have builders looking for lots? If yes, text them the buy box link and pick Has builders.
+// Call the agent's own number only, never the brokerage office line.
+var AQ=[],ACUR=null,AOUT=null;
+const AOUTCOMES={has_builders:['Has builders looking','Damien gets a task to follow up'],sent_link:['Sent buy box link','Comes back in 5 days'],hot:['Wants to talk to Damien','Damien gets a task to call them'],
+  follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],
+  not_interested:['No builders right now','Comes back in 6 months'],do_not_call:['Do not call','Asked not to be called again'],wrong_number:['Bad number','Off the list']};
+const ALBL=Object.fromEntries(Object.entries(AOUTCOMES).map(([k,[t]])=>[k,t]));
+function aLine(A,first){const c=String(A.county||'').split(',')[0].trim();return `Hi${first?' '+first:''}, this is ${window.CALLNAME||'Mary'} with Dominion Land Group. I saw you've helped buyers close on lots${c?' in '+c+' County':''}. We source off-market lots for builders. Do you have any builder clients looking for lots right now?`}
+function aText(A,first){return `Hi ${first||'there'}, this is ${window.CALLNAME||'Mary'} with Dominion Land Group. We source off-market lots for builders. If you have builder clients looking for lots, have them fill out our 2-minute buy box and we'll send deals that fit: dominionlandgroup.land/buybox . Damien pays a 2.5% buyer's agent commission to your brokerage at closing. Reply STOP to unsubscribe`}
+async function loadAQueue(){try{AQ=await rpc('caller_agent_queue',{tok:TOK})||[]}catch(e){AQ=[];$('queue').innerHTML=`<p class="small muted" style="padding:14px">${esc(e.message)}</p>`;return}
+  const due=AQ.filter(x=>x.due).length;$('qHead').textContent=`Agents (${AQ.length>=150?'top 150':AQ.length})${due?` · ${due} call-back${due>1?'s':''} due`:''}`;
+  $('queue').innerHTML=AQ.map(x=>`<button type="button" class="q${ACUR&&ACUR.k===x.k?' on':''}" data-k="${esc(x.k)}"><div class="o">${esc(x.name)}${x.due?'<span class="due">CALL BACK DUE</span>':''}</div>
+    <div class="s">${x.deals} lot deal${x.deals==1?'':'s'} · ${esc(x.county||'')}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(ALBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No agents to call right now.</p>';
+  $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));
+  if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}}
+async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+  let A;try{A=await rpc('caller_agent_lead',{tok:TOK,ak:k})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadAQueue();return}
+  ACUR=A;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
+  const d=String(A.phone||'').replace(/\D/g,'').slice(-10),fmt=d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:'';
+  const ex=(Array.isArray(A.examples)?A.examples:[]).slice(0,3).map(e=>[e.addr||e.address||'',e.city||'',e.price?'$'+Number(e.price).toLocaleString():'',e.date||e.close||''].filter(Boolean).join(' · ')).filter(Boolean);
+  $('main').innerHTML=`<div class="rules"><b>Agent calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. Call the agent's own cell only, never the office. The goal is one thing: do they have builder clients looking for lots? Never talk price or offer a lot - Damien does that.</div>
+   <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">read it as written</span></div>
+     <p class="line" id="aLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
+     <p class="small" style="margin:10px 0 0"><b>Yes, they have builders:</b> "Great. Can I text you our buy box link to send them? It takes 2 minutes and we only send lots that fit." Get the builder's name and area if they'll share it. Tell them: "If your builder buys a lot we bring, Damien pays a 2.5% buyer's agent commission to your brokerage at closing." Pick <b>Has builders looking</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>Not right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>Sent buy box link</b> or <b>No builders right now</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Mary')} with Dominion Land Group. We source off-market lots for builders. If you have builder clients looking for lots, I'll text you our buy box link." Then copy the text below and send it in Quo.</p>
+     <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b><button type="button" class="btn ghost" id="aCopy" style="padding:6px 12px;margin-left:auto">Copy text</button></div>
+       <p class="small" id="aTx" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div></div>
+   <div class="cols"><div>
+    <div class="card"><h2>${esc(A.name)}</h2><div class="facts"><div>Brokerage</div><div>${esc(A.office||'—')}</div><div>Counties</div><div>${esc(A.county||'—')}</div>${A.cities?`<div>Towns</div><div class="small">${esc(A.cities)}</div>`:''}<div>Lot deals</div><div>${A.deals||0} (buyer side, Canopy)${A.last_close?` · last ${esc(A.last_close)}`:''}</div>${A.email?`<div>Email</div><div class="small">${esc(A.email)}</div>`:''}</div>
+     ${ex.length?`<p class="small muted" style="margin:10px 0 0">Recent lots they helped buy:<br>${ex.map(esc).join('<br>')}</p>`:''}</div>
+    ${A.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🕘 Earlier calls</h3>${A.calls.map(c=>`<div class="hist"><b>${esc(ALBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}</div>`).join('')}</div>`:''}
+   </div><div>
+    <form class="card" id="aForm"><h3 style="font-size:16px">✅ Log this call</h3>
+     <label>1. Agent's number</label>
+     <div id="phs">${fmt?`<label class="ph" style="font-weight:400;margin:0"><input type="radio" name="ph" value="${esc(fmt)}" checked><span class="num">${esc(fmt)}</span><a class="callb" href="tel:+1${d}" data-d="${d}">📞 Call agent</a> <span class="called" data-cd="${d}"></span></label>`:'<p class="small muted">No number on this agent.</p>'}</div>
+     <label for="aTalk">2. Who did you talk to? <span class="muted">(blank if no answer)</span></label><input id="aTalk" type="text" placeholder="e.g. ${esc(A.name||'')}">
+     <label>3. What happened?</label>
+     <div class="outs">${Object.entries(AOUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='has_builders'||k==='hot'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
+     <div id="aWhenWrap" class="hidden"><label for="aWhen">Call back when?</label><input id="aWhen" type="datetime-local"></div>
+     <label for="aNote">4. Notes <span class="muted">(builder names, areas, anything they said)</span></label><textarea id="aNote" placeholder="e.g. Has 2 builders buying in Monroe and Indian Trail, under $80k. Texted the buy box link."></textarea>
+     <button class="btn wide" type="submit" id="aSave">Save and go to next agent</button><div class="err" id="aErr" role="alert"></div></form>
+   </div></div>`;
+  const first=()=>{const t=String(A.name||'').trim().split(/\s+/)[0]||'';return /^[A-Z][a-z]/.test(t)?t:''};
+  $('aLine').textContent=aLine(A,first());$('aTx').textContent=aText(A,first());
+  $('aCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('aTx').textContent);toast('Copied - paste it in Quo')}catch(e){toast('Select the text and copy it')}};
+  document.querySelectorAll('#aForm .out').forEach(b=>b.onclick=()=>{AOUT=b.dataset.o;document.querySelectorAll('#aForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('aWhenWrap').classList.toggle('hidden',AOUT!=='follow_up')});
+  markCalled();$('aForm').onsubmit=saveALog}
+async function saveALog(e){e.preventDefault();$('aErr').textContent='';
+  const phone=(document.querySelector('#aForm input[name=ph]:checked')||{}).value||'';
+  if(!AOUT)return $('aErr').textContent='Pick what happened (step 3).';
+  let when=null;if(AOUT==='follow_up'){if(!$('aWhen').value)return $('aErr').textContent='Pick the callback date and time.';when=new Date($('aWhen').value).toISOString()}
+  if(PREVIEW)return $('aErr').textContent='Preview only - nothing was saved';
+  $('aSave').disabled=true;
+  try{await rpc('caller_agent_log',{tok:TOK,ak:ACUR.k,p_outcome:AOUT,p_phone:phone,p_talked_to:$('aTalk').value,p_note:$('aNote').value,p_when:when});
+    markActive();toast(AOUT==='has_builders'||AOUT==='hot'?'Saved - Damien gets a task':'Saved');
+    const k=ACUR.k;await loadAQueue();
+    const i=AQ.findIndex(x=>x.k===k),nx=AQ[i>=0?i+1:0]||AQ[0];if(nx)openAgent(nx.k);else{ACUR=null;$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No agents to call right now.</p></div>'}}
+  catch(err){$('aErr').textContent=err.message}finally{const b=$('aSave');if(b)b.disabled=false}}
 function renderEmpty(){$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No leads to call right now. Follow-ups come back here on their date.</p></div>'}
 
 // pull every phone number out of the notes, with the words around it, so she picks the exact number she dialed
