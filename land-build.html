@@ -169,7 +169,7 @@ const COUNTIES={
  // Dec 16, 2026 (Damien): counties where buyers asked for the whole county. Lots were pulled Dec 9 near 3+ MLS lot sales
  // within 1/2 mile, so no new county pull (noPull). No zoning layers or saved MLS listings yet: lots under 10,000 sq ft skip
  // (zoning minimum not confirmed) and the 'listed on MLS' check can't run. Craven left out: no buyers there.
- 'Brunswick':{onemap:'Brunswick', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('BRUNSWICK')},
+ 'Brunswick':{onemap:'Brunswick', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>/^(SFR|SFR GOLF|SFR NATURE|SFR WAT VW|SFR ESTATE|SFR 2NDROW|SFR 3RDROW|SFR OC VW|SFR GC EST|RES RU ACR|PATIO HOME|PH GOLF|MH SUBDIV)$/.test(String(r.use_desc||'').trim()), // Dec 16: Brunswick uses short codes (SFR = residential lot); NO PERK = failed perc, skipped roads:NG911('BRUNSWICK')},
  'Moore':{onemap:'Moore', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('MOORE')},
  'Forsyth':{onemap:'Forsyth', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FORSYTH')},
  'Guilford':{onemap:'Guilford', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('GUILFORD')},
