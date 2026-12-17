@@ -109,6 +109,8 @@ const uts=r=>UT.lots[r.id]?.[0]||'unknown',utw=r=>UT.lots[r.id]?.[1]||'unknown';
 const wsOK=(r,f)=>{if(!f)return true;const s=uts(r),w=utw(r);if(f==='conf')return s==='sewer: same street';if(f==='both')return s==='sewer: same street'&&/public water/.test(w);if(f==='likely')return s==='sewer: same street'||s==='likely sewer';if(f==='septic')return /septic/.test(s);if(f==='unknown')return s==='unknown';return true};
 const utx=r=>{const u=UT.lots[r.id];if(!u)return '';return `<br><b>${esc(u[0])}</b> · ${esc(u[1])}${u[2]?`<br><span class="small">${esc(u[2][0])} · MLS ${esc(u[2][1])} · ${u[2][2]} mi · ${esc(u[2][3])}</span>`:''}`};
 let TR={lots:{}};async function loadTR(){const {data}=await sb.from('hub_targets').select('data').eq('key','land_train_v1').maybeSingle();TR=data?.data||{lots:{}};if(!TR.lots)TR.lots={}}
+// Dec 17, 2026 (Damien): Throw out also takes the lot off the mail lists (neutral + blind), so it can never be mailed.
+async function dropFromLists(id){for(const k of ['neutral_list_v1','blind_test_lots_1216']){const {data}=await sb.from('hub_targets').select('data').eq('key',k).maybeSingle();const d=data?.data;if(!d||!Array.isArray(d.ids)||!d.ids.includes(id))continue;d.ids=d.ids.filter(x=>x!==id);await sb.from('hub_targets').update({data:d}).eq('key',k)}NL.delete(id);BL.delete(id)}
 async function saveTR(id,patch){await loadTR();TR.lots[id]={...(TR.lots[id]||{}),...patch,at:new Date().toISOString()};const {error}=await sb.from('hub_targets').upsert({key:'land_train_v1',data:TR,updated_at:new Date().toISOString()});return error}
 let ALL=[],L=[],PG=0;const PS=200;let map,layer;
 async function load(){
@@ -211,7 +213,7 @@ const onCard=async e=>{const hk=e.target.closest('.thiok');if(hk){const id=+hk.d
     // Dec 12, 2026 (Damien): after a save, redraw so the lot leaves the check / spot-check list and shows your lot count
     msg.textContent='Saved. Your comp is what the offer uses.';apply();return}
   const why=(box.querySelector('.tx').value.trim())||box.querySelector('.to').value;const r=ALL.find(x=>x.id===id);const fl=['Damien threw out: '+why,...((r&&r.flags)||[])];
-  const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out. Close this card when you are done; the map stays put.';draw()};
+  const {error}=await sb.from('land_parcels').update({verdict:'skip',flags:fl}).eq('id',id);if(error){msg.textContent='Not saved: '+error.message;return}await saveTR(id,{out:why});await dropFromLists(id);if(r){r.verdict='skip';r.flags=fl}msg.textContent='Thrown out. Close this card when you are done; the map stays put.';draw()};
 const onCopy=e=>{const b=e.target.closest('.cpy');if(!b)return;const t=b.dataset.apn;const done=()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)};
   if(navigator.clipboard)navigator.clipboard.writeText(t).then(done).catch(()=>{const s=window.getSelection(),r=document.createRange();r.selectNodeContents(b.previousElementSibling);s.removeAllRanges();s.addRange(r)})};
 const wireCard=el=>{if(!el||el._w)return;el._w=1;el.addEventListener('click',e=>{onCopy(e);onCard(e)})};
