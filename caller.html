@@ -126,6 +126,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   <header>
     <h1>📞 DLG Caller</h1><span class="small" id="meName"></span>
     <div class="kpis" id="kpis" aria-label="Today"></div>
+    <button class="hbtn" id="bbBadge" type="button" title="Buy boxes this week" hidden>💰 Buy boxes</button>
     <span class="clock" id="clock" aria-label="Time clock"></span>
     <button class="hbtn" id="guideBtn" type="button">📘 Guide</button>
     <button class="hbtn hot" id="textBtn" type="button">💬 Text Damien</button>
@@ -192,7 +193,7 @@ const TEMPLATE="Spoke with: \nRelationship to owner: \nWhat they said: \nPrice i
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 const etFmt=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET';
 const myFmt=d=>new Date(d).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}],caller_builder_lookups:a=>['owner_preview_builder_lookups',{}],caller_agent_queue:a=>['owner_preview_agent_queue',{}],caller_agent_lead:a=>['owner_preview_agent_lead',{ak:a.ak}]};
+const PV_FN={caller_queue:a=>['owner_preview_queue',{cid:+PREVIEW}],caller_lead:a=>['owner_preview_lead',{did:a.did}],caller_stats:a=>['owner_preview_stats',{cid:+PREVIEW}],caller_clock_status:a=>['owner_preview_clock',{cid:+PREVIEW}],caller_search:a=>['owner_preview_search',{q:a.q}],caller_builder_queue:a=>['owner_preview_builder_queue',{}],caller_builder_lead:a=>['owner_preview_builder_lead',{bid:a.bid}],caller_builder_lookups:a=>['owner_preview_builder_lookups',{}],caller_agent_queue:a=>['owner_preview_agent_queue',{}],caller_agent_lead:a=>['owner_preview_agent_lead',{ak:a.ak}],caller_buybox_week:a=>['owner_preview_buybox_week',{cid:+PREVIEW}]};
 // activity timeline (sql/caller_events.sql): each card opened is logged with the time; the Guide tells her so
 let LKOPEN=null;function ev(kind,ref){if(PREVIEW||!TOK)return;rpc('caller_event',{tok:TOK,p_kind:kind,p_ref:ref}).catch(()=>{})}
 function leaveLookup(nextId){if(LKOPEN&&LKOPEN!==nextId){ev('left_lookup',LKOPEN);toast('That lookup was not saved. Every lookup ends with Save numbers or Couldn\'t find a number.')}LKOPEN=null}
@@ -330,6 +331,27 @@ Problems or questions:</pre>
    <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
    <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>
   <p><b>Every lookup ends with one of the two buttons:</b> Save numbers, or Couldn't find a number. Opening another card without pressing one counts as a lookup left unsaved. The screen logs the time you open each card, the same way it logs your calls, so Damien can see your lookups next to your calls.</p>`],
+ ['agents','Agents',`
+  <p>Switch the top of the screen to <b>Agents</b> to call buyer's agents. These are agents whose buyers closed on lots in the last year, from the MLS. Call from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
+  <h3>The goal</h3><p>One thing: <b>does the agent have builder clients looking for lots?</b> If yes, get their buy box on the call with the 6 questions. Never talk price or offer a lot. Damien does that.</p>
+  <h3>Rules</h3><ul>
+   <li>Call the <b>agent's own cell</b> on the card. Never the office line.</li>
+   <li><b>Never ask who their builder clients are.</b> We work through the agent so the agent earns the commission. If they offer a name, you can write it down.</li>
+   <li>Always say <b>"Dominion Land Group"</b> clearly.</li>
+   <li>Tell them: <b>Damien pays a 2.5% buyer's agent commission to their brokerage at closing</b> when their builder buys a lot we bring.</li></ul>
+  <h3>The call</h3><ol>
+   <li>Read the opening line on the screen as written. Then stop and listen.</li>
+   <li><b>Yes, they have builders looking:</b> "Great. Do you have 2 minutes? I'll ask a few quick questions so we only send lots that fit." Press <b>📝 Ask the 6 buy box questions</b>: areas (towns, zips or counties), lot size, price, septic or sewer, vacant or teardowns, and their email. Read the email back. Press <b>Save buy box</b>, then pick <b>Has builders looking</b>.</li>
+   <li><b>Busy or not sure:</b> "Can I text you our buy box link to send them?" Copy the text on the screen into Quo. Pick <b>Sent buy box link</b>.</li>
+   <li><b>No builders right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>No builders right now</b>.</li>
+   <li><b>Wants to talk to Damien:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</li>
+   <li><b>No answer:</b> leave the short voicemail on the screen. Pick <b>Left voicemail</b>.</li>
+   <li><b>"Don't call again":</b> "I understand, we won't call again." Pick <b>Do not call</b>.</li></ol>
+  <h3>Your $5 buy boxes</h3><p>You earn $5 for every good buy box you save on a call. The screen tells you right after you save whether it counted. Your total is at the top of the screen (💰 Buy boxes). Tap it to see each one.</p>
+  <ul><li><b>Counts:</b> all the answers are there, with real towns, zips or counties.</li>
+   <li><b>Doesn't count:</b> a whole region with no towns or zips (like "Western North Carolina"), an agent who already gave one, or a county that already has 5 buy boxes.</li></ul>
+  <h3>Counties</h3><p>Your list rotates through the counties for you. Each county only needs 5 buy boxes. When a county has 5, its agents drop off your list on your next save. Counties where Damien already has buyers aren't on your list.</p>
+  <p><b>Bonus:</b> if a builder or agent from your buy box buys a lot from us and it closes, you get $250 to $2,000, depending on what the deal pays.</p>`],
  ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held, $5 for every good buy box, and a bonus of $250 to $2,000 for every deal that closes from an appointment you set or a buy box you got. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
    <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr>
@@ -397,7 +419,12 @@ setInterval(drawClock,30000);
 async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e){return}
   window.REVIEWS=s.reviews||[];setTimeout(noteAlert,800);window.MENAME=s.name||'';if(isDamien()&&!window.__agentsOnly){window.__agentsOnly=1;/* Dec 13, 2026 (Damien): his caller login shows only his buyer's-agent dialer; the seller/builder caller and its stats are for Mary */const f=document.createElement('iframe');f.src='dialer.html';f.title='Agents dialer';f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#fff';document.body.appendChild(f);document.body.style.overflow='hidden';[...document.body.children].forEach(c=>{if(c!==f)c.style.visibility='hidden'})}$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
   $('kpis').innerHTML=[['calls','📞 Logged'],['reached','🗣️ Reached'],['appointments','📅 Appts'],['follow_ups','🔁 Follow-ups'],['not_interested','🚫 Not int.'],['bad_numbers','❌ Bad #']]
-    .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo()}
+    .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo();bbBadge()}
+// Dec 17, 2026 (Damien): her buy box count and dollars sit at the top of the screen. Tap it to see which counted and why not.
+async function bbBadge(){try{const w=await rpc('caller_buybox_week',{tok:TOK});const b=$('bbBadge');if(!b)return;window.__BBW=w;b.hidden=false;
+  b.innerHTML=`💰 Buy boxes this week: <b>${w.n||0}</b> counted ($${Number(w.amt||0).toFixed(0)})${w.not_counted?` · ${w.not_counted} didn't count`:''}`;
+  b.onclick=()=>{let d=$('bbList');if(d){d.remove();return}d=document.createElement('div');d.id='bbList';d.style.cssText='position:fixed;right:16px;top:64px;z-index:9998;background:#fff;border:2px solid #d4a017;border-radius:10px;padding:12px 14px;max-width:420px;box-shadow:0 6px 18px rgba(0,0,0,.2)';
+   const it=(window.__BBW.items||[]);d.innerHTML=`<b style="color:#5b2a86">Your buy boxes this week</b><button type="button" class="btn ghost" style="float:right;padding:2px 8px" onclick="this.parentElement.remove()">✕</button>`+(it.length?`<table style="margin-top:8px;font-size:14px">${it.map(x=>`<tr><td>${esc(x.name||'')}</td><td>${esc(x.county||'')}</td><td>${x.counted?'<b style="color:#5b2a86">✅ $5</b>':`<span style="color:#8a5a00">$0 · ${esc(x.reason||'')}</span>`}</td></tr>`).join('')}</table>`:'<p class="small muted" style="margin:8px 0 0">None yet this week.</p>')+'<p class="small muted" style="margin:8px 0 0">Week starts Monday. See the Pay and Agents tabs in the Guide for what counts.</p>';document.body.appendChild(d)}}catch(e){}}
 // Quo: every dial/text from this caller's line (sql/caller_quo.sql) - counts all dials and marks numbers already called
 let QUO={},QUOT={calls:0,texts:0};
 // Dec 13, 2026 (Damien): missed calls on her line from the day before (last 7 days) that she hasn't called or texted back (sql/caller_missed.sql)
@@ -606,7 +633,7 @@ async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
 // Buy box pay (Dec 17, 2026, Damien): $5 for every good buy box. The system checks it (all answers, not a duplicate,
 // county not already full) and tells her right away whether it counts. Damien can change it in DLG HQ > Callers.
 async function bbCredit(email,key,county,msg,next){if(PREVIEW)return;try{const c=await rpc('caller_buybox_credit',{tok:TOK,p_email:email,p_key:key,p_county:String(county||'')});
-  if(!c||!c.ok||c.msg==='Already on file')return;
+  if(!c||!c.ok||c.msg==='Already on file')return;bbBadge();
   msg(c.counted?`<b style="color:#067647">Saved. ✅ This buy box counts: +$5.</b> This week: ${c.week_n} buy box${c.week_n==1?'':'es'}, $${Number(c.week_amt).toFixed(0)}. Now pick <b>${next}</b>.`
     :`<b style="color:#067647">Saved to their buy box.</b> <span style="color:#8a5a00">It doesn't count for pay: ${esc(c.msg||'')}.</span> Now pick <b>${next}</b>.`)}catch(e){}}
 // ---------- AGENTS MODE (Dec 16, 2026, Damien): buyer's agents from Canopy whose clients bought lots ----------
@@ -624,8 +651,7 @@ async function loadAQueue(){try{AQ=await rpc('caller_agent_queue',{tok:TOK})||[]
   $('queue').innerHTML=AQ.map(x=>`<button type="button" class="q${ACUR&&ACUR.k===x.k?' on':''}" data-k="${esc(x.k)}"><div class="o">${esc(x.name)}${x.due?'<span class="due">CALL BACK DUE</span>':''}</div>
     <div class="s">${x.deals} lot deal${x.deals==1?'':'s'} · ${esc(x.county||'')}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(ALBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No agents to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));
-  if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}
-  if(!PREVIEW)try{const w=await rpc('caller_buybox_week',{tok:TOK});$('qHead').textContent+=` · buy boxes this week: ${w.n||0} ($${Number(w.amt||0).toFixed(0)})`}catch(e){}}
+  if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}}
 async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let A;try{A=await rpc('caller_agent_lead',{tok:TOK,ak:k})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadAQueue();return}
   ACUR=A;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
