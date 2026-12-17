@@ -35,6 +35,14 @@ create or replace function public.bb_county_norm(c text) returns text language s
 create or replace function public.bb_county_counts() returns table (county text, n int) language sql stable security definer set search_path = public as $$
   select county, count(*)::int from caller_buybox_credits where counted and county is not null group by county $$;
 
+-- Dec 17, 2026 (Damien): "Western North Carolina, no specific city" doesn't count. An area counts only when it
+-- names a zip or a real place; region words (western, North Carolina, anywhere, open to ...) don't.
+create or replace function public.bb_area_vague(b buyers) returns boolean language sql immutable as $$
+  select (coalesce(array_to_string(b.cities,' '),'') || ' ' || coalesce(array_to_string(b.zips,' '),'') || ' ' || coalesce(array_to_string(b.counties,' '),'')) !~ '\m\d{5}\M'
+     and (btrim(regexp_replace(lower(coalesce(array_to_string(b.cities,' '),'') || ' ' || coalesce(array_to_string(b.counties,' '),'')),
+            '\m(western|eastern|northern|southern|central|west|east|north|south|carolina|carolinas|nc|sc|wnc|state|region|area|areas|mountains|upstate|piedmont|open|to|with|no|specific|city|cities|town|towns|county|counties|any|all|the|and|or|of|in|around|near|anywhere|everywhere)\M|[^a-z]', '', 'g')) = '')
+$$;
+
 -- Called by the caller screen right after a buy box saves on a call.
 create or replace function public.caller_buybox_credit(tok text, p_email text, p_key text, p_county text)
 returns json language plpgsql security definer set search_path = public as $$
@@ -50,6 +58,8 @@ begin
   if coalesce(array_length(b.cities,1),0) + coalesce(array_length(b.zips,1),0) + coalesce(array_length(b.counties,1),0) = 0
      or coalesce(array_length(b.lot_sizes,1),0) = 0 or coalesce(array_length(b.price_ranges,1),0) = 0 then
     ok := false; why := 'Missing answers (areas, lot size or price)';
+  elsif bb_area_vague(b) then
+    ok := false; why := 'Area too vague (needs towns, zips or counties, not a whole region)';
   elsif exists (select 1 from caller_buybox_credits c join buyers o on o.id = c.buyer_id
                  where c.counted and ((p_key is not null and c.agent_key = p_key) or lower(o.email) = lower(b.email)
                    or (length(ph) = 10 and right(regexp_replace(coalesce(o.phone,''), '\D', '', 'g'), 10) = ph))) then
