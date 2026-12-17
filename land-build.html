@@ -188,6 +188,8 @@ const COUNTIES={
  'Guilford':{onemap:'Guilford', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('GUILFORD')},
  'Onslow':{onemap:'Onslow', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('ONSLOW')},
  'Franklin':{onemap:'Franklin', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FRANKLIN')},
+ // Dec 16, 2026 (Damien): Buncombe - Arden only (closed deals at Cedar Ln and N Double Knob Loop; buyer Paul). Lots up to 1 acre.
+ 'Buncombe':{onemap:'Buncombe', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:1.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('BUNCOMBE'), onlyAreaName:'Arden (28704)', onlyArea:r=>/^ARDEN$/i.test(String(r.site_city||'').trim())||/^28704/.test(String(r.site_zip||''))},
  'New Hanover':{onemap:'New Hanover', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('NEW HANOVER')},
  // Dec 16, 2026 (Damien): new buy-box counties. Vicente Rivera (VR Builders Triad) and JT Homes listed the whole county.
  // Pulled fresh from the state parcel map, 0.2 to 5 acres only (nothing over 5 acres). No zoning layers or saved MLS listings yet.
@@ -312,7 +314,7 @@ async function buyerArea(county){let B=[];for(let f=0;;f+=1000){const {data,erro
  const city=s=>String(s||'').toUpperCase().replace(/[^A-Z ]/g,'').replace(/\s+/g,' ').trim();
  return {all:whole.length>0,who:whole.map(b=>b.company),cities:new Set(B.flatMap(b=>(b.cities||[]).filter(c=>!BLANKET.test(c)).map(city))),zips:new Set(B.flatMap(b=>(b.zips||[]).map(z=>String(z).slice(0,5)))),
   ok(r){return this.all||this.cities.has(city(r.site_city))||this.zips.has(String(r.site_zip||'').slice(0,5))}}}
-async function areaFilter(rows){if(CFG.acreage){log('  Acreage bucket: every 10+ acre parcel is kept (no buyer-area filter)');return rows}const A=await buyerArea(CFG.onemap);if(A.all){log('  Buyer areas: whole county ('+A.who.slice(0,4).join(', ')+(A.who.length>4?'…':'')+' listed it)');return rows}
+async function areaFilter(rows){if(CFG.onlyArea&&!CFG.acreage){const keep=rows.filter(r=>CFG.onlyArea(r));log(`  Buyer area: ${CFG.onlyAreaName} only - kept ${keep.length.toLocaleString()} of ${rows.length.toLocaleString()} new parcels`);tally('Outside buyer areas (not pulled)',rows.length-keep.length);return keep}if(CFG.acreage){log('  Acreage bucket: every 10+ acre parcel is kept (no buyer-area filter)');return rows}const A=await buyerArea(CFG.onemap);if(A.all){log('  Buyer areas: whole county ('+A.who.slice(0,4).join(', ')+(A.who.length>4?'…':'')+' listed it)');return rows}
  const keep=rows.filter(r=>A.ok(r));log(`  Buyer areas: no buyer listed the whole county, so only their cities/zips: kept ${keep.length.toLocaleString()} of ${rows.length.toLocaleString()} new parcels`);tally('Outside buyer areas (not pulled)',rows.length-keep.length);return keep}
 async function stepPull(){if(CFG.noPull){log('\n1. No new pull for '+CFG.onemap+' (lots were pulled Dec 9 near MLS lot sales)');return}if(CFG.pull)return pullCounty();log('\n1. Pull new parcels from the state parcel map (no building value, '+CFG.minAc+' to '+CFG.maxAc+' acres)');
  const w=`cntyname='${CFG.onemap}' AND gisacres>=${CFG.minAc} AND gisacres<=${CFG.maxAc} AND (improvval=0 OR improvval IS NULL)`;let feats=[],off=0;
