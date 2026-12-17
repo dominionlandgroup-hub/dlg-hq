@@ -164,7 +164,7 @@ const COUNTIES={
   useOK:r=>String(r.use_code||'')==='1180'||/^VACANT RESIDENTIAL$/.test(String(r.use_desc||'')),
   roads:{url:'https://www.gcgis.org/arcgis3/rest/services/GCGIA/GCGIA_FeatureAccess/FeatureServer/2/query',where:"1=1",fields:'PREFIX,NAME,TYPE,SUFFIX,ROADNUM',nameOf:a=>[a.PREFIX,a.NAME,a.TYPE,a.SUFFIX].filter(x=>String(x||'').trim()).join(' '),isPub:a=>{const n=String(a.ROADNUM||'').trim().toUpperCase();return !!n&&!/-PD-|^PD$|^SD$/.test(n)},isState:a=>/^(S-|SC-|US-|SF-|I-)/.test(String(a.ROADNUM||'').trim().toUpperCase())},
   zoning:[{url:'https://www.gcgis.org/arcgis3/rest/services/GCGIA/GCGIA_FeatureAccess/FeatureServer/13/query',field:'ZONING',muni:'Greenville area'}],
-  zoneOK:code=>{const c=String(code||'').toUpperCase().trim();return /^(R-?\d+(\.\d+)?A?|R-S|R-R\d|R-E|R-LO|R-D|RS-?\d|RN-[ABC]|RR|R-HI|R-MID|R-C|S-1|AG)$/.test(c)}},
+  zoneOK:code=>{const c=String(code||'').toUpperCase().trim();return /^(R-?\d+(\.\d+)?A?|R-S|R-R\d|R-E|R-LO|R-D|RS-?\d|RN-[ABC]|RR|R-HI|R-MID|R-C|S-1|AG|RH-[A-D]|RN-[A-C])$/.test(c)}},
  Union:{
   onemap:'Union', pid:a=>String(a||'').trim().toUpperCase(), minAc:0.2, maxAc:10.05,
   // the state map has no building values for Union; pull straight from the county (no year built = no house)
