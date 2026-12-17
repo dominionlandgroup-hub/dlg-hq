@@ -54,25 +54,18 @@ language sql immutable as $$
   from unnest(coalesce(sizes,'{}')) s
 $$;
 
+-- The trigger only queues the hunt (fast, so the public buy box form never slows down or times out).
+-- The scheduled hunt fixes the counties with bb_resolve_counties() and does the heavy work.
 create or replace function public.buybox_hunt_trg() returns trigger language plpgsql security definer set search_path = public as $$
-declare known text[]; fixed text[]; r record; z text[];
+declare r record; z text[];
 begin
   if new.bb_submitted_at is null or (tg_op = 'UPDATE' and new.bb_submitted_at is not distinct from old.bb_submitted_at) then return new; end if;
-  known := array(select distinct county from land_parcels);
-  z := array(select m[1] from regexp_matches(coalesce(array_to_string(new.cities,' '),'') || ' ' || coalesce(new.buy_box,''), '\m(\d{5})\M', 'g') m);
-  -- keep real counties; anything else in the county box is treated as a town
-  fixed := array(select distinct initcap(trim(regexp_replace(c, '\s+county\.?$|[.,]+$', '', 'i'))) from unnest(coalesce(new.counties,'{}')) c
-                 where initcap(trim(regexp_replace(c, '\s+county\.?$|[.,]+$', '', 'i'))) = any(known));
-  fixed := array(select distinct x from unnest(fixed || bb_resolve_counties(coalesce(new.cities,'{}') || coalesce(new.counties,'{}'), z)) x);
-  if fixed is distinct from coalesce(new.counties,'{}') and array_length(fixed,1) > 0 then
-    new.cities := array(select distinct trim(regexp_replace(x, '[.,]+$', '')) from unnest(coalesce(new.cities,'{}') ||
-                   array(select c from unnest(coalesce(new.counties,'{}')) c where not (initcap(trim(regexp_replace(c, '\s+county\.?$|[.,]+$', '', 'i'))) = any(known)))) x where trim(x) <> '');
-    new.counties := fixed;
-  end if;
+  z := array(select m[1] from regexp_matches(coalesce(array_to_string(new.cities,' '),'') || ' ' || coalesce(array_to_string(new.zips,' '),'') || ' ' || coalesce(new.buy_box,''), '\m(\d{5})\M', 'g') m);
   select * into r from bb_acre_range(new.lot_sizes);
   insert into buybox_hunts (buyer_id, buyer_name, counties, towns, zips, min_acres, max_acres)
   values (new.id, coalesce(nullif(new.name,''), new.company), coalesce(new.counties,'{}'), coalesce(new.cities,'{}'), coalesce(z,'{}'), r.lo, r.hi);
   return new;
+exception when others then return new;  -- never block a buy box submission
 end $$;
 drop trigger if exists buybox_hunt on public.buyers;
-create trigger buybox_hunt before insert or update of bb_submitted_at on public.buyers for each row execute function buybox_hunt_trg();
+create trigger buybox_hunt after insert or update of bb_submitted_at on public.buyers for each row execute function buybox_hunt_trg();
