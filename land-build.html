@@ -368,7 +368,7 @@ async function roadCheck(g){const pts=g.flat();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9
 // every rule, cheapest first; stops at the first reason to skip
 async function judge(r){const skip=[],info=[],u={};const norm=a=>norm8(a,CFG.pad);const o=((r.owner||'')+' '+(r.owner2||'')).toUpperCase().trim(); // Dec 13, 2026: both owner lines (an HOA or company is often on the 2nd line)
  if(r._gone)return {skip:['Parcel no longer exists at the county (split, combined or renumbered)'],u};
- if(CFG.acreage?!(ACRE_OK(r.use_desc)||/^(F|A|AG|R)$/i.test(String(r.use_desc||'').trim())||(CFG.useOK?CFG.useOK(r):USE.has(r.use_desc))):(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc)))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
+ if(!(/HABITAT|LAND TRUST/i.test(String(r.owner||''))&&/^(CHARITABLE|EXEMPT)/i.test(String(r.use_desc||'').trim()))/* Dec 16 (Damien): Habitat and land trust lots sell; their tax-exempt use code isn't a reason to skip */&&(CFG.acreage?!(ACRE_OK(r.use_desc)||/^(F|A|AG|R)$/i.test(String(r.use_desc||'').trim())||(CFG.useOK?CFG.useOK(r):USE.has(r.use_desc))):(CFG.useOK?!CFG.useOK(r):!USE.has(r.use_desc))))skip.push('Not a residential lot ('+(r.use_desc||'no use code')+')');
  if(/SEPTIC\/WELL LOT/i.test(r.use_desc||''))skip.push('Community septic/well lot (county use code SEPTIC/WELL LOT)'); // Dec 9, 2026 (Damien)
  if(r.years_owned!=null&&r.years_owned<MIN_YEARS)skip.push('Owned under 2 years (last sale '+r.sale_date+(r._price?' for $'+(+r._price).toLocaleString():'')+')');
  const m=CTX.mls.land?.[r.parno];if(m&&m.s=='L')skip.push('Listed or under contract on MLS');else if(m&&m.s=='C'&&m.d&&(Date.now()-new Date(m.d))<3*3.156e10)skip.push('Sold on MLS '+m.d);
