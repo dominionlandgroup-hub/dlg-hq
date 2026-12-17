@@ -29,7 +29,7 @@ create or replace function public.bb_county_cap() returns int language sql stabl
   select coalesce((select (data::jsonb->>'cap')::int from hub_targets where key = 'bb_county_cap'), 5) $$;
 
 create or replace function public.bb_county_norm(c text) returns text language sql immutable as $$
-  select nullif(initcap(trim(regexp_replace(split_part(coalesce(c,''), ',', 1), '\s+county\s*$', '', 'i'))), '') $$;
+  select nullif(initcap(trim(regexp_replace(split_part(regexp_replace(coalesce(c,''), '[\[\]"]', '', 'g'), ',', 1), '\s+county\s*$', '', 'i'))), '') $$;
 
 -- Counted buy boxes per county
 create or replace function public.bb_county_counts() returns table (county text, n int) language sql stable security definer set search_path = public as $$
