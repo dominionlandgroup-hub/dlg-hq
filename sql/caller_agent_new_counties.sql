@@ -2,6 +2,7 @@
 -- "Make sure it's not in places where I already have buyers ... it's in places that I don't have action at."
 -- A county counts as covered when a buyer (not one of the caller's own buy boxes) has a buy box listing it,
 -- or a buyer deal sits in that county. Those counties' agents are left off the caller's list.
+-- Counties Damien wants called anyway (e.g. Chester, Dec 17) are kept on her list: hub_targets 'bb_keep_counties'.
 -- Also keeps the round robin across counties and the 5-buy-box county cap (sql/caller_buybox_pay.sql).
 create or replace function public.bb_covered_counties() returns table (county text) language sql stable security definer set search_path = public as $$
   with cs as (select distinct bb_county_norm(counties) c from caller_agent_list() where bb_county_norm(counties) is not null)
@@ -12,7 +13,11 @@ create or replace function public.bb_covered_counties() returns table (county te
                     and array_to_string(coalesce(b.counties,'{}'), ',') ~* ('\m' || cs.c || '\M'))
       or exists (select 1 from deals d join properties p on p.id = d.property_id
                   where d.buyer_id is not null and coalesce(p.county,'') ~* ('\m' || cs.c || '\M'))
+  except select initcap(x) from hub_targets h, jsonb_array_elements_text(coalesce(h.data::jsonb->'counties','[]'::jsonb)) x where h.key = 'bb_keep_counties'
 $$;
+
+insert into hub_targets (key, data) values ('bb_keep_counties', '{"counties":["Chester"]}')
+on conflict (key) do update set data = excluded.data;
 
 create or replace function public.caller_agent_queue_core() returns json language sql stable security definer set search_path = public as $$
   with l as (select distinct on (agent_key) agent_key, outcome, follow_up_at from agent_calls order by agent_key, created_at desc),
