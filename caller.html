@@ -330,11 +330,14 @@ Problems or questions:</pre>
    <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
    <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>
   <p><b>Every lookup ends with one of the two buttons:</b> Save numbers, or Couldn't find a number. Opening another card without pressing one counts as a lookup left unsaved. The screen logs the time you open each card, the same way it logs your calls, so Damien can see your lookups next to your calls.</p>`],
- ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held and a bonus of $250 to $2,000 for every deal that closes from an appointment you set. All pay goes through PayPal.</p>
+ ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held, $5 for every good buy box, and a bonus of $250 to $2,000 for every deal that closes from an appointment you set or a buy box you got. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
-   <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
+   <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr>
+   <tr><td>Good buy box</td><td>$5 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Deal closes from your buy box</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
   <ul><li><b>Appointment held:</b> the seller shows up for the call with Damien, owns the land or is an heir, and is open to selling. A no-show, or someone who says they never wanted to sell, doesn't count.</li>
    <li><b>Closed deal:</b> the deal came from an appointment you set and closes within 6 months of that appointment.</li>
+   <li><b>Good buy box:</b> you got it on a call and saved it with the 6 questions. It counts when all the answers are there, the agent or builder didn't already give one, and their county doesn't already have enough buy boxes (the screen tells you right away). When a county has enough, those agents drop off your list so you can move to the next county.</li>
+   <li><b>Deal closes from your buy box:</b> a builder or agent from a buy box you got buys a lot from Dominion Land Group and it closes.</li>
    <li><b>No bonus</b> for an appointment set by misleading the seller in any way.</li></ul>
   <p>Example month: about 25 hours a week (~$650) + 4 appointments held ($40) + 1 closed deal (at least $250) = ~$940 or more.</p>`],
  ['notes','Notes from Damien',(window.REVIEWS||[]).length?(window.REVIEWS).map(r=>`<div class="rv"><div class="small muted">Week of ${esc(new Date(r.week_of+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}</div>
@@ -538,7 +541,7 @@ async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null
      $('bqSave').disabled=true;msg('Saving…');
      try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
        if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||'Something went wrong')}
-       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Filled out the buy box with them</b>.');toast('Buy box saved')}
+       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Filled out the buy box with them</b>.');toast('Buy box saved');bbCredit(em,'b'+B.id,B.county,msg,'Filled out the buy box with them')}
      catch(e){$('bqSave').disabled=false;msg(`<b style="color:#b42318">Not saved: ${esc(e.message)}</b> Try again.`)}}}
   document.querySelectorAll('#bForm .out').forEach(b=>b.onclick=()=>{BOUT=b.dataset.o;document.querySelectorAll('#bForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('bWhenWrap').classList.toggle('hidden',BOUT!=='follow_up')});
   document.querySelectorAll('#bForm .drip').forEach(b=>b.onclick=async()=>{b.disabled=true;
@@ -600,6 +603,12 @@ async function saveBLog(e){e.preventDefault();$('bErr').textContent='';
     if(o==='wrong_number'&&BQ.some(x=>x.id===id))return openBuilder(id);
     const i=BQ.findIndex(x=>x.id===id),nx=BQ[i>=0?i+1:0]||BQ[0];if(nx)openBuilder(nx.id);else{BCUR=null;$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No builders to call right now.</p></div>'}}
   catch(err){$('bErr').textContent=err.message}finally{const b=$('bSave');if(b)b.disabled=false}}
+// Buy box pay (Dec 17, 2026, Damien): $5 for every good buy box. The system checks it (all answers, not a duplicate,
+// county not already full) and tells her right away whether it counts. Damien can change it in DLG HQ > Callers.
+async function bbCredit(email,key,county,msg,next){if(PREVIEW)return;try{const c=await rpc('caller_buybox_credit',{tok:TOK,p_email:email,p_key:key,p_county:String(county||'')});
+  if(!c||!c.ok||c.msg==='Already on file')return;
+  msg(c.counted?`<b style="color:#067647">Saved. ✅ This buy box counts: +$5.</b> This week: ${c.week_n} buy box${c.week_n==1?'':'es'}, $${Number(c.week_amt).toFixed(0)}. Now pick <b>${next}</b>.`
+    :`<b style="color:#067647">Saved to their buy box.</b> <span style="color:#8a5a00">It doesn't count for pay: ${esc(c.msg||'')}.</span> Now pick <b>${next}</b>.`)}catch(e){}}
 // ---------- AGENTS MODE (Dec 16, 2026, Damien): buyer's agents from Canopy whose clients bought lots ----------
 // Goal of each call: does the agent have builders looking for lots? If yes, text them the buy box link and pick Has builders.
 // Call the agent's own number only, never the brokerage office line.
@@ -615,7 +624,8 @@ async function loadAQueue(){try{AQ=await rpc('caller_agent_queue',{tok:TOK})||[]
   $('queue').innerHTML=AQ.map(x=>`<button type="button" class="q${ACUR&&ACUR.k===x.k?' on':''}" data-k="${esc(x.k)}"><div class="o">${esc(x.name)}${x.due?'<span class="due">CALL BACK DUE</span>':''}</div>
     <div class="s">${x.deals} lot deal${x.deals==1?'':'s'} · ${esc(x.county||'')}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(ALBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No agents to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));
-  if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}}
+  if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}
+  if(!PREVIEW)try{const w=await rpc('caller_buybox_week',{tok:TOK});$('qHead').textContent+=` · buy boxes this week: ${w.n||0} ($${Number(w.amt||0).toFixed(0)})`}catch(e){}}
 async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let A;try{A=await rpc('caller_agent_lead',{tok:TOK,ak:k})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadAQueue();return}
   ACUR=A;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
@@ -681,7 +691,7 @@ async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<d
      $('aqSave').disabled=true;msg('Saving…');
      try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
        if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.message||'Something went wrong')}
-       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Has builders looking</b>.');toast('Buy box saved');
+       msg('<b style="color:#067647">Saved to their buy box.</b> Now pick <b>Has builders looking</b>.');toast('Buy box saved');bbCredit(em,A.k,A.county,msg,'Has builders looking');
        const n=$('aNote');if(n&&!/Buy box saved/.test(n.value))n.value=(n.value?n.value+'\n':'')+'Buy box saved on the call'+(bl?' (builders: '+bl+')':'')+'.'}
      catch(e){$('aqSave').disabled=false;msg(`<b style="color:#b42318">Not saved: ${esc(e.message)}</b> Try again.`)}}}
   document.querySelectorAll('#aForm .out').forEach(b=>b.onclick=()=>{AOUT=b.dataset.o;document.querySelectorAll('#aForm .out').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));$('aWhenWrap').classList.toggle('hidden',AOUT!=='follow_up')});
