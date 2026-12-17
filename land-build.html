@@ -190,6 +190,12 @@ const COUNTIES={
  'Franklin':{onemap:'Franklin', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('FRANKLIN')},
  // Dec 16, 2026 (Damien): Buncombe - Arden only (closed deals at Cedar Ln and N Double Knob Loop; buyer Paul). Lots up to 1 acre.
  'Buncombe':{onemap:'Buncombe', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:1.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('BUNCOMBE'), onlyAreaName:'Arden (28704)', onlyArea:r=>/^ARDEN$/i.test(String(r.site_city||'').trim())||/^28704/.test(String(r.site_zip||''))},
+ // Dec 16, 2026 (Damien): Burke - closed deals on Piney Rd, Riverhills Dr, Bouchelle St, Alfred Hartley Rd. Only the towns where he closed deals; lots up to 1 acre.
+ 'Burke':{onemap:'Burke', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:1.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('BURKE'), onlyAreaName:'Morganton (28655)', onlyArea:r=>/^(MORGANTON)$/i.test(String(r.site_city||'').trim())||/^(28655)/.test(String(r.site_zip||''))},
+ // Dec 16, 2026 (Damien): Pender - closed deals at Westbrook Dr (Rocky Point) and Moores Landing Ct (Hampstead). Only the towns where he closed deals; lots up to 1 acre.
+ 'Pender':{onemap:'Pender', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:1.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('PENDER'), onlyAreaName:'Hampstead (28443) and Rocky Point (28457)', onlyArea:r=>/^(HAMPSTEAD|ROCKY POINT)$/i.test(String(r.site_city||'').trim())||/^(28443|28457)/.test(String(r.site_zip||''))},
+ // Dec 16, 2026 (Damien): Caldwell - closed deal at 320 N Fairview Dr. Only the towns where he closed deals; lots up to 1 acre.
+ 'Caldwell':{onemap:'Caldwell', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:1.05, useOK:r=>RES_OK(r.use_desc), roads:NG911('CALDWELL'), onlyAreaName:'Lenoir (28645)', onlyArea:r=>/^(LENOIR)$/i.test(String(r.site_city||'').trim())||/^(28645)/.test(String(r.site_zip||''))},
  'New Hanover':{onemap:'New Hanover', pid:a=>String(a||'').trim(), minAc:0.2, maxAc:10.05, noPull:true, useOK:r=>RES_OK(r.use_desc), roads:NG911('NEW HANOVER')},
  // Dec 16, 2026 (Damien): new buy-box counties. Vicente Rivera (VR Builders Triad) and JT Homes listed the whole county.
  // Pulled fresh from the state parcel map, 0.2 to 5 acres only (nothing over 5 acres). No zoning layers or saved MLS listings yet.
