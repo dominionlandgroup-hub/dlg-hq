@@ -850,7 +850,7 @@ async function openDealForm(d){
    <div class="card"><h3 class="sec" style="margin-top:0">Contracts &amp; documents</h3>
      <button class="btn" style="margin-bottom:8px" onclick="contractsFor(${d.id},'psa',true)">✍ Send agreement for e-signature</button>${d.rs_folder_id?`<div class="small muted" style="margin:-4px 0 8px">Last sent ${d.rs_sent_at?new Date(d.rs_sent_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}</div>`:''}
      <button class="btn ghost" style="margin-bottom:8px" onclick="contractsFor(${d.id},'asg',true)">✍ Send assignment for e-signature</button>${d.as_folder_id?`<div class="small muted" style="margin:-4px 0 8px">Assignment last sent ${d.as_sent_at?new Date(d.as_sent_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}</div>`:''}
-     <div class="docbtns">${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['resale','Resale Purchase Agreement'],['cancel','Cancellation'],['notice','Notice of Termination']].map(([k,t])=>`<button class="btn ghost" onclick="contractsFor(${d.id},'${k}')">+ ${t}</button>`).join('')}</div>
+     <div class="docbtns">${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['resale','Resale Purchase Agreement'],['cancel','Cancellation'],['notice','Notice of Termination'],['consult','Consulting Agreement']].map(([k,t])=>`<button class="btn ghost" onclick="contractsFor(${d.id},'${k}')">+ ${t}</button>`).join('')}</div>
      ${d.rs_folder_id?`<div class="small" style="margin-top:10px;padding:8px;border:1px solid var(--line);border-radius:8px">✍ <b>RabbitSign:</b> ${esc(rsStatusText(d))} <a href="#" onclick="rsRefresh(${d.id});return false">Refresh</a>${d.rs_status!=='signed'?` · <a href="#" onclick="rsRefresh(${d.id},true);return false">Send reminder</a>`:''}</div>`:''}
      ${d.as_folder_id?`<div class="small" style="margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px">✍ <b>${d.as_meta?.resale?'Resale agreement':'Assignment'} (RabbitSign):</b> ${esc(rsStatusText({rs_status:d.as_status,rs_signers:d.as_signers,rs_sent_at:d.as_sent_at,rs_signed_at:d.as_signed_at},'asg'))} <a href="#" onclick="rsRefresh(${d.id},false,'asg');return false">Refresh</a>${d.as_status!=='signed'?` · <a href="#" onclick="rsRefresh(${d.id},true,'asg');return false">Send reminder</a>`:''}</div>`:''}
      <div id="d_files" class="small" style="margin-top:10px">Loading…</div>
@@ -1111,6 +1111,27 @@ function buildDocs(deal,which){const {Document,Packer,Paragraph,TextRun,Alignmen
       ...sig('BUYER: Dominion Land Group'),
       p('Copy sent to closing agent on _______________ by ☐ Email  ☐ Mail  ☐ Hand delivery',{after:0})];
     out.push(['Notice of Termination',doc('Notice of Termination of Purchase Agreement',nc)])}
+  // Dec 16, 2026 (Damien): Consulting Agreement, wording verbatim from the signed 2463 Holly Rd / Setzer Construction agreement (Nov 20, 2026).
+  // Used when a builder goes direct with the seller and pays DLG a flat consulting fee at closing.
+  if(which.consult){S=20;LINE=264;const c=deal.consult||{};const bl=t=>p('\u2022  '+t,{indent:{left:720,hanging:240},after:40});const h=t=>p([b(t)],{after:60});
+    const cc=[
+      p(['This Consulting Agreement (\u201cAgreement\u201d) is made effective as of ',u(deal.contract_date,15),', by and between ',u(c.client,36),' (\u201cClient\u201d) and Dominion Land Group (\u201cConsultant\u201d).'],{after:160}),
+      h('1. SERVICES'),p('Consultant agrees to provide the following lead generation services:',{after:40}),
+      bl('Identifying and sourcing potential real estate investment opportunities based on Client\u2019s criteria.'),bl('Providing contact information and relevant deal insights for investment leads.'),bl('General consulting on market trends and property analysis.'),p('',{after:80}),
+      h('2. COMPENSATION'),
+    ];
+    cc.push(p([b('Fixed Fee: '),'The Client shall pay the Consultant a flat fee of ',um(c.fee,10),' for lead generation services for the current project: ',u(c.project,50),'.'],{indent:{left:360},after:40}),
+      p(['Consultant shall receive full payment upon successful completion of lead generation services within ',u(c.days,3),' days of closing on the current project property listed above.'],{indent:{left:360},after:40}),
+      p('Payment is contingent on Client closing on the property.',{indent:{left:360},after:120}),
+      h('3. TERM'),p('This Agreement shall commence on the effective date listed above and shall remain in effect until the services are completed, unless terminated earlier by either party in writing.',{after:120}),
+      h('4. CONTRACT APPLICABILITY & BINDING NATURE'),p('This agreement shall apply to each individual lead generation engagement between Consultant and Client. A separate contract must be executed for each additional lead or insight, ensuring payment obligations remain distinct for each service period.',{after:120}),
+      h('5. CONFIDENTIALITY'),p('Both parties agree to keep confidential any proprietary or sensitive information disclosed during the course of this engagement, unless disclosure is required by law.',{after:120}),
+      h('6. LIABILITY & COMPLIANCE'),p('Consultant is not a licensed real estate broker and does not provide brokerage services.',{after:120}),
+      ...extraLines(deal.additional_terms).map((t,i)=>p((i?'':'Additional Terms: ')+t,{after:60})),
+      p([b('SIGNATURES')],{after:120}),
+      p([b('CLIENT: '),u(c.client,36)],{after:40}),p(['Name: ',u(c.signer,36)],{after:40}),p('Signature: '+L+'    Date: _______________',{after:160}),
+      p([b('CONSULTANT: Dominion Land Group')],{after:40}),p('Name: Damien Dupee',{after:40}),p('Signature: '+L+'    Date: _______________',{after:0}));
+    out.push(['Consulting Agreement',doc('CONSULTING AGREEMENT',cc)])}
   return out}
 async function contractsFor(id,only,send){const {data:d}=await sb.from('deals').select('*, leads(full_name,mail_address,mail_city,mail_state,mail_zip), properties(apn,address,city,state,zip,county,legal), buyers(name,company,email,represents)').eq('id',id).single();
   const today=new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
@@ -1120,12 +1141,12 @@ async function contractsFor(id,only,send){const {data:d}=await sb.from('deals').
   const addr=addr1+(xp.length?', together with '+xp.map(x=>(x.address&&/^\d/.test(x.address)?x.address+' ':'')+'Parcel '+(x.apn||'')).join(' and ')+(d.properties?.county?', '+d.properties.county+' County':''):'');
   if(xp.length&&d.properties)d.properties.apn=[d.properties.apn,...xp.map(x=>x.apn)].filter(Boolean).join(' and ');
   const f=(id2,label,val,type='text',ph='')=>`<div><label class="f">${label}</label><input id="k_${id2}" type="${type}" value="${esc(val??'')}" placeholder="${esc(ph)}"></div>`;
-  const DOCN={psa:'Land Purchase Agreement',house:'House Purchase Agreement',asg:'Assignment of Contract',resale:'Resale Purchase Agreement',cancel:'Cancellation',notice:'Notice of Termination'};
+  const DOCN={psa:'Land Purchase Agreement',house:'House Purchase Agreement',asg:'Assignment of Contract',resale:'Resale Purchase Agreement',cancel:'Cancellation',notice:'Notice of Termination',consult:'Consulting Agreement'};
   // SC: double close instead of assigning, so with a buyer linked the resale agreement (DLG -> buyer) is on and the assignment is off by default
   const scDbl=/^(SC|South Carolina)$/i.test(String(d.properties?.state||'').trim())&&!!d.buyer_id;
   const on=k=>only?k===only:(k==='psa'||(k==='asg'&&!scDbl&&!!(d.buyers?.represents||d.buyers?.name))||(k==='resale'&&scDbl));
   window._wideNext=true;openDrawer(`<div class="dhead"><h2 style="margin:0">${only?DOCN[only]:'Contracts'}</h2><div class="row" style="flex:0 0 auto;gap:8px"><button class="btn ghost" onclick="openDeal(${id})">← Back to deal</button><button class="btn ghost" onclick="closeDrawer()">Close</button></div></div><div class="card"><p class="small muted" style="margin-top:0">The contract wording never changes. Fill or fix the blanks, add anything special under Additional Terms, then create. Blank fields print as fill-in lines.</p>
-   <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:6px">${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['resale','Resale Purchase Agreement (DLG → buyer, for double close)'],['cancel','Cancellation'],['notice','Notice of Termination']].map(([k,l])=>`<label class="small" style="display:${only?'none':'flex'};gap:6px;align-items:center"><input type="checkbox" id="w_${k}" ${on(k)?'checked':''} style="width:auto" onchange="$('kx_${k}')&&($('kx_${k}').style.display=this.checked?'':'none')"> ${l}</label>`).join('')}</div>
+   <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:6px">${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['resale','Resale Purchase Agreement (DLG → buyer, for double close)'],['cancel','Cancellation'],['notice','Notice of Termination'],['consult','Consulting Agreement (builder goes direct, pays DLG a fee)']].map(([k,l])=>`<label class="small" style="display:${only?'none':'flex'};gap:6px;align-items:center"><input type="checkbox" id="w_${k}" ${on(k)?'checked':''} style="width:auto" onchange="$('kx_${k}')&&($('kx_${k}').style.display=this.checked?'':'none')"> ${l}</label>`).join('')}</div>
    <h4 style="margin:10px 0 4px">Deal</h4>
    ${f('contract_date','Contract date',today)}${f('sellers','Seller name(s) — separate two sellers with " and "',d.leads?leadName(d.leads):'')}${f('address','Property address',addr)}${f('apn','Parcel ID / APN',d.properties?.apn||'')}<div style="grid-column:1/-1"><button class="btn ghost" style="margin:4px 0 8px" onclick="saveDealPropFields(${id})">Save address & APN to this property</button> <span class="small muted">Only the single property address and parcel number save here. Extra parcels stay on the deal.</span></div>
    ${f('legal','Legal description (saved to the property)',d.properties?.legal||'')}
@@ -1147,6 +1168,10 @@ async function contractsFor(id,only,send){const {data:d}=await sb.from('deals').
     ${f('crel','Record release within (days)','')}<label class="f">Additional Terms (cancellation)</label><textarea id="k_cterms" style="min-height:50px"></textarea></div>
    <div id="kx_notice" style="display:${on('notice')?'':'none'}"><h4 style="margin:14px 0 4px">Notice of Termination</h4>${f('ndate','Date of notice',today)}
     <label class="f">Section</label><select id="k_nreason"><option value="feasibility">Did not pass inspection (Section 11)</option><option value="title">No clear title</option><option value="nostudy">Seller did not allow access for inspection</option></select></div>
+   <div id="kx_consult" style="display:${on('consult')?'':'none'}"><h4 style="margin:14px 0 4px">Consulting Agreement (builder buys direct from the seller, pays DLG a flat fee)</h4><div class="small muted" style="margin-bottom:6px">Same wording as the signed Holly Rd agreement with Setzer Construction. Uses the contract date above as the effective date and Additional Terms above if any.</div>
+    <div class="row" style="flex-wrap:nowrap;gap:8px">${f('cclient','Client (builder company)',d.buyers?.company||d.buyers?.represents||d.buyers?.name||'')}${f('csigner','Client signer name',d.buyers?.name||'')}</div>
+    <div class="row" style="flex-wrap:nowrap;gap:8px">${f('cfee','Consulting fee $',d.assignment_price&&d.purchase_price?d.assignment_price-d.purchase_price:'','number')}${f('cdays','Paid within (days of closing)',3,'number')}</div>
+    ${f('cproject','Project',[addr1,d.properties?.county&&d.properties?.apn?'('+d.properties.county+' County Parcel '+d.properties.apn+')':''].filter(Boolean).join(' '))}</div>
    <br>${!only||only==='psa'||only==='house'||only==='asg'||only==='resale'?`<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost" id="k_go" onclick="makeContracts(${id})" style="flex:1">Save PDF to deal only</button><button class="btn" onclick="rsSendDialog(${id})" style="flex:1">✍ Send for e-signature</button></div><div class="small muted" style="margin-top:6px">Send for e-signature also saves the PDF to the deal. Use "Save PDF only" if you're not sending it yet.</div>`:`<button class="btn" id="k_go" onclick="makeContracts(${id})" style="width:100%">Create ${only?DOCN[only]:'documents'} (PDF)</button>`}<div id="k_msg" class="small" style="margin-top:8px"></div></div>`);if(send)rsSendDialog(id)}
 async function saveDealPropFields(id){const g=k=>($('k_'+k)?.value||'').trim();const addr=g('address'),apn=g('apn'),legal=g('legal');
   if(/^[A-Za-z]{2}$/.test(apn))return toast('That APN is a state code. Enter the parcel number.');
@@ -1161,13 +1186,14 @@ async function saveDdFee(id,deal){if(!id)return;const {data:x}=await sb.from('de
 async function saveEsc(id,deal){if(!id||!deal.escalation)return;const {data:x}=await sb.from('deals').select('as_meta').eq('id',id).single();
   await sb.from('deals').update({purchase_price:deal.purchase_price??null,as_meta:{...(x?.as_meta||{}),esc_step:deal.escalation.step,esc_max:deal.escalation.max}}).eq('id',id)}
 function kDeal(){const g=k=>$('k_'+k)?.value?.trim()||'';const num=k=>g(k)===''?undefined:Number(g(k));
-  const which={psa:$('w_psa').checked,house:$('w_house').checked,asg:$('w_asg').checked,resale:!!$('w_resale')?.checked,cancel:$('w_cancel').checked,notice:$('w_notice').checked};
+  const which={psa:$('w_psa').checked,house:$('w_house').checked,asg:$('w_asg').checked,resale:!!$('w_resale')?.checked,cancel:$('w_cancel').checked,notice:$('w_notice').checked,consult:!!$('w_consult')?.checked};
   const deal={contract_date:g('contract_date'),sellers:g('sellers').split(/\s+and\s+/i).filter(Boolean),property_address:g('address'),apn:g('apn'),legal_description:g('legal'),purchase_price:num('price'),emd:num('emd'),
     feasibility_days:g('feas'),dd_days:g('feas'),dd_fee:num('ddfee'),dd_fee_days:num('ddfeedays'),close_date:g('closedate'),state:g('state'),county:g('county'),seller_lines:[...g('sellers').split(/\s+and\s+/i).filter(Boolean),...(g('sellermail')?[g('sellermail')]:[])],closing_agent:g('agent'),additional_terms:$('k_terms').value,
     resale:{buyer:g('rbuyer'),email:g('remail'),price:num('rprice'),terms:$('k_terms').value},// terms: raw Additional Terms, without the escalation clause (it shows DLG's purchase price)
     assignment:{assignee:g('assignee'),assignment_fee:num('fee'),deposit:num('adep'),deposit_to:g('depto'),deposit_due:g('depdue'),close_by:g('closeby'),exam_ends:g('exam')},
     cancel:{date:g('cdate'),reason:$('k_creason')?.value,other:g('cother'),emd_to:$('k_cemd')?.value,release_days:g('crel'),additional_terms:$('k_cterms')?.value||''},
-    notice:{date:g('ndate'),reason:$('k_nreason')?.value}};
+    notice:{date:g('ndate'),reason:$('k_nreason')?.value},
+    consult:{client:g('cclient'),signer:g('csigner'),fee:num('cfee'),days:g('cdays'),project:g('cproject')}};
   const es=num('escstep'),em=num('escmax');
   if(Number.isFinite(es)&&es>0&&Number.isFinite(em)&&Number.isFinite(deal.purchase_price)&&em>deal.purchase_price){deal.escalation={step:es,max:em};deal.additional_terms=[escClause(deal.purchase_price,es,em),deal.additional_terms].filter(x=>x&&String(x).trim()).join('\n')}
   return {deal,which}}
@@ -1180,7 +1206,7 @@ async function saveDealTerms(id,deal){if(!id)return;const u={};const n=v=>Number
 async function makeContracts(id){const {deal,which}=kDeal();if(!Object.values(which).some(Boolean))return toast('Pick at least one document');saveEsc(id,deal);saveDdFee(id,deal);saveDealTerms(id,deal);
   const btn=$('k_go');btn.dataset.label=btn.textContent;btn.disabled=true;btn.textContent='Creating…';
   try{await docxLib();const docs=buildDocs(deal,which);const slug=(deal.property_address||deal.apn||'deal').replace(/[^\w]+/g,' ').trim().slice(0,40);const {data:dl}=await sb.from('deals').select('property_id').eq('id',id).single();
-    const KIND={'Land Purchase Agreement':'psa','House Purchase and Sale Agreement':'house','Assignment of Contract':'asg','Resale Purchase Agreement':'resale','Cancellation of Contract':'cancel','Notice of Termination':'notice'};
+    const KIND={'Land Purchase Agreement':'psa','House Purchase and Sale Agreement':'house','Assignment of Contract':'asg','Resale Purchase Agreement':'resale','Cancellation of Contract':'cancel','Notice of Termination':'notice','Consulting Agreement':'consult'};
     for(const [name] of docs){const k=KIND[name]||Object.keys(which).find(x=>which[x]);const {bytes}=await contractPdf(deal,k);const blob=new Blob([bytes],{type:'application/pdf'});const fname=`${name} - ${slug}.pdf`;
       const path=`${id}/${Date.now()}-${fname.replace(/[^\w.\- ]+/g,'_')}`;const {error}=await sb.storage.from('deal-files').upload(path,blob,{contentType:'application/pdf'});
       window._lastDocs=(window._lastDocs||[]);window._lastDocs.push([name,blob,error?null:path]);
@@ -2848,14 +2874,14 @@ async function savePlan(id){const r={name:$('pl_name').value||'Untitled plan',st
 async function delPlan(id){if(!confirm('Delete this plan?'))return;await sb.from('followup_plans').delete().eq('id',id);closeDrawer();vFollowup()}
 
 // ---------- templates ----------
-async function blankContract(which,dl){try{await docxLib();const w={psa:false,house:false,asg:false,cancel:false,notice:false};w[which]=true;
-  const [[name,doc]]=buildDocs({sellers:[],assignment:{},cancel:{},notice:{},additional_terms:''},w);const blob=await _docxLib.Packer.toBlob(doc);const url=URL.createObjectURL(blob);
+async function blankContract(which,dl){try{await docxLib();const w={psa:false,house:false,asg:false,cancel:false,notice:false,consult:false};w[which]=true;
+  const [[name,doc]]=buildDocs({sellers:[],assignment:{},cancel:{},notice:{},consult:{},additional_terms:''},w);const blob=await _docxLib.Packer.toBlob(doc);const url=URL.createObjectURL(blob);
   if(dl){const a=document.createElement('a');a.href=url;a.download=name+' (blank).docx';document.body.appendChild(a);a.click();a.remove();return}
   window._dl=null;window._wideNext=true;openDrawer('');showDocx(blob,name+' (blank)',url)}catch(e){toast('Could not open it: '+e.message)}}
 async function vTemplates(){
   const k=store.get('tplKind')||'text';const tabs=`<div class="tabs">${['mail','email','text','contracts'].map(x=>`<button class="${x===k?'on':''}" onclick="store.set('tplKind','${x}');vTemplates()">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div>`;
   if(k==='contracts'){$('actions').innerHTML='';$('view').innerHTML=tabs+`<div class="card"><p class="small muted" style="margin-top:0">Your contract wording, blank. View one, or download it as a Word file to keep. To fill one in for a deal, open the deal and use Contracts &amp; documents.</p>
-     ${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['cancel','Cancellation of Contract'],['notice','Notice of Termination']].map(([d,t])=>`<div class="frow" style="padding:10px 0"><span class="fic">W</span><b style="flex:1">${t}</b><button class="btn ghost sm" onclick="blankContract('${d}')">View</button><button class="btn ghost sm" onclick="blankContract('${d}',1)">Download</button></div>`).join('')}</div>`;return}
+     ${[['psa','Land Purchase Agreement'],['house','House Purchase Agreement'],['asg','Assignment of Contract'],['cancel','Cancellation of Contract'],['notice','Notice of Termination'],['consult','Consulting Agreement']].map(([d,t])=>`<div class="frow" style="padding:10px 0"><span class="fic">W</span><b style="flex:1">${t}</b><button class="btn ghost sm" onclick="blankContract('${d}')">View</button><button class="btn ghost sm" onclick="blankContract('${d}',1)">Download</button></div>`).join('')}</div>`;return}
   $('actions').innerHTML=`<button class="btn" onclick="editTpl(0,'${k}')">+ Add Template</button>`;
   const {data}=await sb.from('templates').select('*').eq('kind',k).order('name');
   $('view').innerHTML=tabs+`
