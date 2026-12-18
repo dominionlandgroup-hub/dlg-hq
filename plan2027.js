@@ -30,9 +30,31 @@
     s5: ['Honour the LORD with thy substance, and with the firstfruits of all thine increase.', 'Proverbs 3:9'],
     s6: ['Be thou diligent to know the state of thy flocks, and look well to thy herds.', 'Proverbs 27:23'],
     s7: ['And let us not be weary in well doing: for in due season we shall reap, if we faint not.', 'Galatians 6:9'],
+    team: ['Without counsel purposes are disappointed: but in the multitude of counsellors they are established.', 'Proverbs 15:22'],
+    t2: ['His lord said unto him, Well done, thou good and faithful servant: thou hast been faithful over a few things, I will make thee ruler over many things.', 'Matthew 25:21'],
   };
   const verse = k => `<div class="p27v">“${esc(VERSE[k][0])}” <b>${esc(VERSE[k][1])} (KJV)</b></div>`;
 
+  // Team plan (Dec 17, 2026, Damien: hire in stages; Mary grows from lead manager to acquisitions + dispositions)
+  const TEAM = [
+    ['January to March', 'Mary as lead manager', [
+      'Answers every call and text from the mail the same day; full notes and the number reached.',
+      'Asks the seller\'s price, confirms every owner will sign, books the call on Damien\'s calendar.',
+      'Damien closes every deal and runs dispositions with Claude.',
+      'Hire a new part-time caller for agents and buy boxes (small base + pay per good buy box, rotate counties).']],
+    ['April to June', 'Mary as acquisitions trainee (only if she hits her numbers)', [
+      'Numbers to move up: same-day response on 95% of leads, clean notes, steady appointments, no disappearing.',
+      'Runs comps in Land Insights and suggests an offer. Damien approves every offer and contract.',
+      'Sends the First Look and full-list buyer emails on signed contracts.']],
+    ['July to December', 'Mary runs acquisitions and dispositions', [
+      'Negotiates inside a range Damien sets. Damien signs off on every contract.',
+      'Add a closer only when deals pass about 4 a month.',
+      'Split acquisitions and dispositions into two people at that point too.']],
+  ];
+  const TEAM_PAY = ['Lead manager: hourly base + bonus per appointment and per closed deal from her leads.',
+    'Acquisitions: higher base once she negotiates + a set amount per closed deal.',
+    'Agent caller: small base + pay per good buy box (no junk or duplicates).',
+    'Before paying anyone a share of deals for negotiating with sellers, ask Nicole if NC and SC require a license.'];
   const SOP = [
     ['s1', 'Stage 1: January setup (weeks 1 to 3)', 'One clean pool of 80,000 owners before the first drop.', [
       'Buy Land Insights unlimited. Confirm exports have no per-record charge.',
@@ -191,6 +213,9 @@
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
       <div class="card"><h3 style="margin-top:0">Areas to pull next</h3><div class="small muted">Counties from buyers' buy boxes that you don't mail yet. Pull these from Land Insights on the first Monday of the month.</div>
         ${Object.keys(areas).length ? `<div class="tw"><table><tr><th>County</th><th>Buyers asking</th></tr>${Object.entries(areas).sort((a, b) => b[1].length - a[1].length).map(([c, bs]) => `<tr><td><b>${esc(c)}</b></td><td class="small">${esc([...new Set(bs)].join(', '))}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">None right now. Every buy box area is already on your list.</div>'}</div>
+      <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
+        ${TEAM.map(([when, who, steps]) => `<details><summary>${esc(when)}: ${esc(who)}</summary><ol style="margin:6px 0 0 18px;padding:0">${steps.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ol></details>`).join('')}
+        <details><summary>Pay</summary><ul style="margin:6px 0 0 18px;padding:0">${TEAM_PAY.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>${verse('t2')}</div>
       <div class="card"><h3 style="margin-top:0">SOP: the 7 stages</h3><div class="small muted">Tap a stage to open it. Full version: <a href="${esc(S.sop)}" target="_blank" rel="noopener">2027 Mail Plan and SOP</a>.</div>
         ${SOP.map(([k, t, lead, steps]) => `<details><summary>${esc(t)}</summary><div style="margin-top:6px"><b>${esc(lead)}</b></div><ol style="margin:6px 0 0 18px;padding:0">${steps.map(s => `<li style="margin:3px 0">${esc(s)}</li>`).join('')}</ol>${verse(k)}</details>`).join('')}</div>
     </div>`;
