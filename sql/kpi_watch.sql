@@ -2,7 +2,7 @@
 -- plus a short Friday summary. Texts go through owner_alerts -> caller-alert function -> Quo,
 -- from the seller line (704) 387-3482 to his cell (202) 321-5846.
 -- Targets live in hub_targets key 'kpi_targets' so they can be changed without code.
--- Offers: a deal counts as an offer when a contract is created: the first time it moves to Prepare OTP or Contract Sent
+-- Offers: a deal counts as an offer only when a contract is created: it moves to Contract Sent
 -- (deals.offer_at, stamped by a trigger), or when a contract is sent for signature (rs_sent_at).
 -- Calls = agent calls only (Dec 17, 2026: the caller calls agents only; sellers and builders removed).
 -- Contracts and closings count on any board: once a seller signs, the deal moves to the Buyer board.
@@ -11,7 +11,7 @@ alter table public.deals add column if not exists offer_at timestamptz;
 
 create or replace function public.deals_stamp_offer() returns trigger language plpgsql as $$
 begin
-  if new.offer_at is null and new.board = 'seller' and new.stage_id in (5, 6)  -- Dec 18: contract created only (Prepare OTP / Contract Sent), not Negotiation
+  if new.offer_at is null and new.board = 'seller' and new.stage_id = 6  -- Dec 18: only when a contract is created (Contract Sent); RabbitSign sends count via rs_sent_at
      and (tg_op = 'INSERT' or old.stage_id is distinct from new.stage_id) then
     new.offer_at := now();
   end if;
