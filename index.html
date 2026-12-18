@@ -2822,7 +2822,7 @@ async function vBuyers(){
   $('actions').innerHTML=`<button class="btn ghost" onclick="navigator.clipboard.writeText(BB_FORM);toast('Form link copied')">Copy buy-box form link</button><button class="btn" onclick="editBuyer(0)">+ Add Buyer</button>`;
   let data=[];for(let f=0;;f+=1000){const r=await sb.from('buyers').select('*').order('name').range(f,f+999);data.push(...(r.data||[]));if(!r.data||r.data.length<1000)break}
   try{const {data:cr}=await sb.from('caller_buybox_credits').select('buyer_id').eq('counted',true).limit(5000);_MARYBB=new Set((cr||[]).map(x=>x.buyer_id))}catch(e){}
-  data=data.filter(b=>b.bb_group!==PROSPECT_GROUP&&b.bb_status!=='merged'); // prospects live on Buyer Prospects; merged duplicates hidden (Dec 18, 2026)
+  data=data.filter(b=>b.bb_group!==PROSPECT_GROUP&&b.bb_status!=='merged'&&b.bb_status!=='removed'); // prospects live on Buyer Prospects; merged duplicates and removed buyers hidden (Dec 18, 2026)
   const {data:sw}=await sb.rpc('buybox_switch',{turn:null});
   const cnt=k=>data.filter(b=>(b.bb_status||'not sent')===k&&(k!=='not sent'||b.bb_group)).length;
   const warmLeft=data.filter(b=>b.bb_group==='Past buyer'&&b.bb_status==='not sent').length;
