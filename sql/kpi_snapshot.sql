@@ -2,7 +2,7 @@
 -- to dial, how many buy boxes, reflect all the goals ... so everything reflects at the same place."
 -- Targets come from hub_targets 'kpi_targets' (same ones the KPI texts use). Shown on Mary's caller screen,
 -- Damien's dialer and the 2027 Plan page.
--- Agent calls = Mary's agent calls (agent_calls) + Damien's own dialer calls (hub_targets 'damien_dialer_log_v1').
+-- Agent calls = the callers' agent calls only (agent_calls). Dec 18, 2026 (Damien): "take me off the KPIs" - his own dialer calls no longer count.
 
 create or replace function public.kpi_core() returns json language plpgsql stable security definer set search_path = public as $$
 declare
@@ -11,17 +11,10 @@ declare
   wk date := today - (extract(isodow from today)::int - 1);
   yr int := coalesce((t->>'year')::int, 2027);
   ys date := make_date(yr, 1, 1);
-  dlog jsonb := coalesce((select data::jsonb from hub_targets where key = 'damien_dialer_log_v1'), '{}'::jsonb);
-  d_today int; d_week int;
 begin
-  select count(*) filter (where (e->>'at')::timestamptz at time zone 'America/New_York' >= today),
-         count(*) filter (where (e->>'at')::timestamptz at time zone 'America/New_York' >= wk)
-    into d_today, d_week
-    from jsonb_each(dlog) kv, jsonb_array_elements(case when jsonb_typeof(kv.value) = 'array' then kv.value else '[]'::jsonb end) e
-   where kv.key like 'a%' and coalesce(e->>'type', 'call') not in ('text', 'email') and e ? 'at';
   return json_build_object(
-    'calls_today', d_today + (select count(*) from agent_calls where (created_at at time zone 'America/New_York')::date = today),
-    'calls_week', d_week + (select count(*) from agent_calls where (created_at at time zone 'America/New_York')::date >= wk),
+    'calls_today', (select count(*) from agent_calls where caller_id is not null and (created_at at time zone 'America/New_York')::date = today),
+    'calls_week', (select count(*) from agent_calls where caller_id is not null and (created_at at time zone 'America/New_York')::date >= wk),
     'calls_target', coalesce((t->>'agent_calls_day')::int, 40),
     'bb_week', (select count(*) from caller_buybox_credits where counted and (created_at at time zone 'America/New_York')::date >= wk),  -- Dec 18: the caller's good buy boxes only
     'bb_target', coalesce((t->>'buyboxes_week')::int, 5),
