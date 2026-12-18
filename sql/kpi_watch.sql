@@ -68,7 +68,7 @@ begin
 
   select count(*) into bbs from caller_buybox_credits where counted and (created_at at time zone 'America/New_York')::date >= wk;  -- Dec 18: the caller's good buy boxes only
   select count(*) into offers from deals where coalesce(offer_at, rs_sent_at) >= wk;
-  select count(*) into contracts from deals where rs_signed_at >= wk;
+  select count(*) into contracts from deals where coalesce(rs_signed_at, signed_at) >= wk;
   select count(*), coalesce(sum(value),0) into closed, fees from deals
     where status = 'won' and coalesce(closing_date, updated_at::date) >= ys;
   exp_deals := coalesce((t->>'deals_year')::numeric, 30) * greatest(0, least(1, (today - ys + 1) / 365.0));

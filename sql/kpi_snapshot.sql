@@ -27,7 +27,7 @@ begin
     'bb_target', coalesce((t->>'buyboxes_week')::int, 5),
     'offers_week', (select count(*) from deals where coalesce(offer_at, rs_sent_at) >= wk),
     'offers_target', coalesce((t->>'offers_week')::int, 5),
-    'contracts_week', (select count(*) from deals where rs_signed_at >= wk),
+    'contracts_week', (select count(*) from deals where coalesce(rs_signed_at, signed_at) >= wk),
     'contracts_target', coalesce((t->>'contracts_week')::int, 1),
     'deals_year', (select count(*) from deals where status = 'won' and coalesce(closing_date, updated_at::date) >= ys),
     'fees_year', (select coalesce(sum(value), 0) from deals where status = 'won' and coalesce(closing_date, updated_at::date) >= ys),
