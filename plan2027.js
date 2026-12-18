@@ -174,7 +174,12 @@
         sizes: b.lot_sizes || [], prices: b.price_ranges || [], type: b.lot_type || '', parts: {} };
       // a buyer who names a county AND cities or zips inside it only wants those places; naming the county alone = whole county
       const T = {}; const mine = (c, st) => T[c + '|' + st] || (T[c + '|' + st] = { c, st, whole: false, cities: new Set(), zips: new Set() });
-      const toks = (arr, field) => (arr || []).flatMap(x => String(x).split(/[\/,;&\n]|\s+and\s+|\s+or\s+/i)).map(x => [x.trim(), field]).filter(x => x[0]);
+      // split answers like "Asheville-Candler-Arden" or "Tri County area: Burke, Caldwell and Catawba counties" into places
+      const known = x => { const t = NM(String(x).replace(/\b(NC|SC)\b/g, '')); return !!(CK[t] || CI[t]); };
+      const clean = x => String(x).replace(/\b(counties|tri[- ]?county area|county area|zip codes?|zips?)\b/ig, ' ').replace(/^\s*(and|or)\s+/i, '').replace(/[.]+$/, '').trim();
+      const toks = (arr, field) => (arr || []).flatMap(x => String(x).split(/[\/,;&\n]|\s+and\s+|\s+or\s+/i))
+        .flatMap(x => { x = clean(x); return known(x) || /\b\d{5}\b/.test(x) ? [x] : x.split(/\s*[-–:]\s*/).map(clean); })
+        .map(x => [x.trim(), field]).filter(x => x[0]);
       for (const [raw, field] of [...toks(b.counties, 'c'), ...toks(b.cities, 'y'), ...toks(b.zips, 'z')]) {
         const zs = raw.match(/\b\d{5}\b/g); if (/\b(GA|TN|FL)\b|georgia|tennessee|florida/i.test(raw)) continue;
         if (zs) { for (const z of zs) { const r = Z.Z[z]; if (!r) { continue; } mine(r[1], r[2]).zips.add(z); } continue; }
