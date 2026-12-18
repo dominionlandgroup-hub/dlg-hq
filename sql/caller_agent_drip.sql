@@ -1,0 +1,15 @@
+-- Agent follow-ups for Mary's calls (Dec 18, 2026, Damien: "automatic follow-up is good").
+-- Applied in Supabase as a patch to caller_agent_log (sql/caller_agents.sql), right after the agent_calls insert:
+--   Sent buy box link / Left voicemail  -> agent joins agent_drip (texts day 3, 7, 14 from (980) 217-8806, 2.5% message,
+--                                          stops when they text back or STOP; edge function agent-drip sends them)
+--   Has builders / Wants Damien / Not interested / Do not call / Wrong number -> their follow-up texts stop.
+--
+--  if p_outcome in ('sent_link','voicemail') then
+--    insert into agent_drip (channel, mls_id, name, first_name, area, phone, step, next_at, status)
+--    select 'text', ak, a.name, split_part(coalesce(a.name,''),' ',1), nullif(split_part(regexp_replace(coalesce(a.counties,''),'[\[\]"]','','g'),',',1),''),
+--           right(regexp_replace(coalesce(nullif(p_phone,''), a.phone),'\D','','g'),10), 0, now() + interval '3 days', 'active'
+--      from caller_agent_list() a where a.k = ak
+--    on conflict (channel, mls_id) do nothing;
+--  elsif p_outcome in ('has_builders','hot','not_interested','do_not_call','wrong_number') then
+--    update agent_drip set status = 'stopped', stop_reason = 'Caller logged: ' || p_outcome where mls_id = ak and status in ('active','waiting');
+--  end if;

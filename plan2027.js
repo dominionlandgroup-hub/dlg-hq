@@ -145,7 +145,7 @@
     const yStart = Y + '-01-01', yEnd = Y + '-12-31';
     const [camps, deals, buyers] = await Promise.all([
       all(() => sb.from('campaigns').select('id,name,county,drop_date,records,cost,mail_status').eq('channel', 'mail').order('id')),
-      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,property_id').order('id')),
+      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,property_id,buyer_id,as_meta').order('id')),
       all(() => sb.from('buyers').select('id,company,name,counties,bb_submitted_at,bb_status').not('bb_submitted_at', 'is', null).order('id')),
     ]);
     const pools = camps.filter(c => !notPool(c) && (c.mail_status || 'not_sent') === 'not_sent');
@@ -201,6 +201,19 @@
       for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; if (PULLED[c] && PULLED[c] >= d) continue;
         const e = NEWBB[c] || (NEWBB[c] = { last: d, who: new Set() }); if (d > e.last) e.last = d; e.who.add(b.company || b.name || 'Buyer'); } }
     const newRows = Object.entries(NEWBB).sort((x, y) => y[1].last.localeCompare(x[1].last));
+    // Top agents (Dec 18, 2026, Damien: agents connect us with the buyers; we pay them 2.5%)
+    const TA = {}; const nk = x => String(x || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z]/g, '');
+    try {
+      const [{ data: ags }, { data: hb }] = await Promise.all([
+        sb.from('buyers').select('id,name,company,bb_submitted_at,counties,bb_status').eq('kind', 'agent').not('bb_submitted_at', 'is', null),
+        sb.from('agent_calls').select('agent_name,outcome,created_at').in('outcome', ['has_builders', 'hot', 'sent_link']).limit(5000)]);
+      const ag = k => TA[k] || (TA[k] = { name: '', office: '', bb: false, warm: 0, deals: 0, comm: 0, owed: 0, last: '' });
+      const byId = {}; (ags || []).filter(a => a.bb_status !== 'merged').forEach(a => { const g = ag(nk(a.name)); g.name = a.name; g.office = a.company || ''; g.bb = true; byId[a.id] = nk(a.name); g.last = String(a.bb_submitted_at).slice(0, 10); });
+      (hb || []).forEach(c => { const g = ag(nk(c.agent_name)); g.name = g.name || c.agent_name; g.warm++; const d = String(c.created_at).slice(0, 10); if (d > g.last) g.last = d; });
+      deals.forEach(d => { const k = (d.as_meta && d.as_meta.agent_name) ? nk(d.as_meta.agent_name) : byId[d.buyer_id]; if (!k || !isWon(d)) return; const g = ag(k); g.name = g.name || d.as_meta?.agent_name || ''; g.deals++;
+        const c = Number(d.as_meta?.comm_amt) || 0; if (d.as_meta?.comm_paid) g.comm += c; else g.owed += c; });
+    } catch (e) {}
+    const topAgents = Object.values(TA).filter(a => a.name).sort((a, b) => (b.deals - a.deals) || (b.bb - a.bb) || (b.warm - a.warm) || b.last.localeCompare(a.last)).slice(0, 15);
 
     const poolWeeks = S.weekly ? Math.floor(poolN / S.weekly) : 0;
     const pre = !started ? `<div class="small muted" style="margin:6px 0">The ${Y} numbers start counting on January 1. Until then, closings by county and source show the last 12 months.</div>` : '';
@@ -237,6 +250,8 @@
       <div class="card"><h3 style="margin-top:0">Areas to pull</h3><div class="small muted">Ranked by where you've made the most money, then the most deals (all closed deals since 2025). Counties with buy boxes but no closings yet come last. Pull from Land Insights in this order.</div>
         <div class="tw"><table><tr><th>#</th><th>County</th><th class="r">Deals</th><th class="r">Fees</th><th class="r">Avg fee</th><th class="r">Biggest</th><th class="r">Buyers</th><th>Priority</th></tr>
         ${ranked.map(([c, v], i) => `<tr><td>${i + 1}</td><td><b>${esc(c)}</b></td><td class="r">${v.n || '—'}</td><td class="r">${v.f ? usd(v.f) : '—'}</td><td class="r">${v.n ? usd(v.f / v.n) : '—'}</td><td class="r">${v.max ? usd(v.max) : '—'}</td><td class="r">${v.buyers.size || '—'}</td><td class="${v.n && i < 5 ? 'p27ok' : 'small muted'}">${tier(v, i)}</td></tr>`).join('')}</table></div></div>
+      <div class="card"><h3 style="margin-top:0">🤝 Top agents</h3><div class="small muted">Agents who sent a buy box, have builders looking, or closed deals with you. Your best agents get first look on every deal.</div>
+        ${topAgents.length ? `<div class="tw"><table><tr><th>Agent</th><th>Buy box</th><th class="r">Calls with builders / links sent</th><th class="r">Deals closed</th><th class="r">Commission paid</th><th class="r">Owed</th><th>Last</th></tr>${topAgents.map(a => `<tr><td><b>${esc(a.name)}</b>${a.office ? ` <span class="small muted">· ${esc(a.office)}</span>` : ''}</td><td>${a.bb ? '✅' : '—'}</td><td class="r">${a.warm || '—'}</td><td class="r">${a.deals || '—'}</td><td class="r">${a.comm ? usd(a.comm) : '—'}</td><td class="r ${a.owed ? 'p27bad' : ''}">${a.owed ? usd(a.owed) : '—'}</td><td class="small">${a.last ? fmtDate(a.last) : ''}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">No agents yet.</div>'}</div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
         ${TEAM.map(([when, who, steps]) => `<details><summary>${esc(when)}: ${esc(who)}</summary><ol style="margin:6px 0 0 18px;padding:0">${steps.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ol></details>`).join('')}
         <details><summary>Pay</summary><ul style="margin:6px 0 0 18px;padding:0">${TEAM_PAY.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>${verse('t2')}</div>
