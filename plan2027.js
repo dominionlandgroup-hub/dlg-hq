@@ -189,7 +189,7 @@
     // 2025 + 2026 and on), then buy-box-only counties with no closings yet.
     const A = {}; const area = c => A[c] || (A[c] = { n: 0, f: 0, max: 0, buyers: new Set() });
     for (const d of wonAll) { const c = pc[d.property_id]; if (!c) continue; const v = Number(d.value) || 0, a = area(c); a.n++; a.f += v; a.max = Math.max(a.max, v); }
-    for (const b of buyers) { if (/bounced|removed|stopped/i.test(b.bb_status || '')) continue;
+    for (const b of buyers) { if (/bounced|removed|stopped|merged/i.test(b.bb_status || '')) continue;
       for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; area(c).buyers.add(b.company || b.name || 'Buyer'); } }
     const ranked = Object.entries(A).sort((x, y) => (y[1].f - x[1].f) || (y[1].n - x[1].n) || (y[1].buyers.size - x[1].buyers.size));
     const tier = (v, i) => v.n ? (i < 5 ? 'Pull first' : 'Pull next') : 'Buy box only';
@@ -197,7 +197,7 @@
     // that hasn't been marked pulled since that buy box came in. "Mark pulled" after the Land Insights pull for that county.
     let PULLED = {}; try { const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle(); PULLED = (pr && pr.data) || {}; } catch (e) {}
     const NEWBB = {}; const cut = addDays(today, -60);
-    for (const b of buyers) { if (/bounced|removed|stopped/i.test(b.bb_status || '')) continue; const d = String(b.bb_submitted_at || '').slice(0, 10); if (d < cut) continue;
+    for (const b of buyers) { if (/bounced|removed|stopped|merged/i.test(b.bb_status || '')) continue; const d = String(b.bb_submitted_at || '').slice(0, 10); if (d < cut) continue;
       for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; if (PULLED[c] && PULLED[c] >= d) continue;
         const e = NEWBB[c] || (NEWBB[c] = { last: d, who: new Set() }); if (d > e.last) e.last = d; e.who.add(b.company || b.name || 'Buyer'); } }
     const newRows = Object.entries(NEWBB).sort((x, y) => y[1].last.localeCompare(x[1].last));

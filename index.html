@@ -24,7 +24,7 @@
 <script src="followups.js?v=5"></script>
 <script src="split.js?v=28"></script>
 <script src="scorecard.js?v=15"></script>
-<script src="plan2027.js?v=8"></script>
+<script src="plan2027.js?v=9"></script>
 <script src="drip.js?v=1"></script>
 <script src="checklist.js?v=1"></script>
 <script src="builderhub.js?v=1"></script>
@@ -2797,7 +2797,7 @@ function bstate(b){const t=[...(b.counties||[]),...(b.cities||[])].join(', ');if
 async function vBuyers(){
   $('actions').innerHTML=`<button class="btn ghost" onclick="navigator.clipboard.writeText(BB_FORM);toast('Form link copied')">Copy buy-box form link</button><button class="btn" onclick="editBuyer(0)">+ Add Buyer</button>`;
   let data=[];for(let f=0;;f+=1000){const r=await sb.from('buyers').select('*').order('name').range(f,f+999);data.push(...(r.data||[]));if(!r.data||r.data.length<1000)break}
-  data=data.filter(b=>b.bb_group!==PROSPECT_GROUP); // prospects (no buy box yet) live on the Buyer Prospects page
+  data=data.filter(b=>b.bb_group!==PROSPECT_GROUP&&b.bb_status!=='merged'); // prospects live on Buyer Prospects; merged duplicates hidden (Dec 18, 2026)
   const {data:sw}=await sb.rpc('buybox_switch',{turn:null});
   const cnt=k=>data.filter(b=>(b.bb_status||'not sent')===k&&(k!=='not sent'||b.bb_group)).length;
   const warmLeft=data.filter(b=>b.bb_group==='Past buyer'&&b.bb_status==='not sent').length;
