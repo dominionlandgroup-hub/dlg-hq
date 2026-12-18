@@ -64,9 +64,7 @@ begin
      and not exists (select 1 from activity a where a.lead_id = d.lead_id and a.created_at > d.created_at);
 
   -- letters this week (campaigns sent to the mail house), as letters = cost / 0.55
-  select coalesce(sum(case when coalesce(cost,0) > 0 then round(cost / 0.55) else coalesce(records,0) end), 0) into letters
-    from campaigns where channel = 'mail' and name !~* '^(POOL|HOLD)' and coalesce(mail_status,'not_sent') <> 'not_sent'
-     and drop_date >= wk and drop_date < wk + 7;
+  select coalesce(sum(m.letters), 0) into letters from mail_letters(wk, wk + 6) m;  -- sql/mail_letters.sql
 
   select count(*) into bbs from buyers where bb_submitted_at >= wk and coalesce(bb_status,'') !~* 'bounced|removed|stopped';
   select count(*) into offers from deals where coalesce(offer_at, rs_sent_at) >= wk;
@@ -76,11 +74,7 @@ begin
   exp_deals := coalesce((t->>'deals_year')::numeric, 30) * greatest(0, least(1, (today - ys + 1) / 365.0));
 
   -- envelopes (2027 Plan settings): order 2 weeks before they run out
-  select greatest(0, coalesce((p.data->>'envelopes')::int, 85000) - coalesce(sum(case when coalesce(c.cost,0) > 0 then round(c.cost / 0.55) else coalesce(c.records,0) end),0))::int
-    into env_left
-    from hub_targets p left join campaigns c on c.channel = 'mail' and c.name !~* '^(POOL|HOLD)'
-      and coalesce(c.mail_status,'not_sent') <> 'not_sent' and c.drop_date >= ys and c.drop_date <= make_date(yr,12,31)
-   where p.key = 'plan_2027' group by p.data;
+  select greatest(0, coalesce((select (data->>'envelopes')::int from hub_targets where key = 'plan_2027'), 85000) - coalesce((select sum(m.letters) from mail_letters(ys, make_date(yr,12,31)) m), 0))::int into env_left;
   env_weeks := coalesce(env_left, 85000) / greatest(1, coalesce((t->>'letters_week')::int, 5000));
 
   if kind = 'daily' then
