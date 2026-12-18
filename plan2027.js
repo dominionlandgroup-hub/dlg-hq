@@ -37,11 +37,11 @@
 
   // Team plan (Dec 17, 2026, Damien: hire in stages; Mary grows from lead manager to acquisitions + dispositions)
   const TEAM = [
-    ['January to March', 'Mary as lead manager', [
-      'Answers every call and text from the mail the same day; full notes and the number reached.',
-      'Asks the seller\'s price, confirms every owner will sign, books the call on Damien\'s calendar.',
+    ['January to March', 'Mary calls agents for buy boxes', [
+      'Mary calls buyer\'s agents only: 40 calls a day, 5 good buy boxes a week.',
+      'Damien answers every seller call and text from the mail the same day.',
       'Damien closes every deal and runs dispositions with Claude.',
-      'Hire a new part-time caller for agents and buy boxes (small base + pay per good buy box, rotate counties).']],
+      'Hire a lead manager for the mail calls when seller calls get to be too many for Damien.']],
     ['April to June', 'Mary as acquisitions trainee (only if she hits her numbers)', [
       'Numbers to move up: same-day response on 95% of leads, clean notes, steady appointments, no disappearing.',
       'Runs comps in Land Insights and suggests an offer. Damien approves every offer and contract.',
@@ -71,7 +71,7 @@
       'Wednesday: approve the sample and postage.',
       'Friday: check this scoreboard.']],
     ['s3', 'Stage 3: Working leads', 'Every seller who calls or texts back is worked the same day.', [
-      'Same day: the caller reaches the seller. Full thread and the number reached go in the notes.',
+      'Same day: Damien calls the seller back. Full thread and the number reached go in the notes.',
       'Not selling or remove me: "Not Selling" in the notes and move to Dead.',
       'Interested: DD and Canopy comps, standard DD note.',
       'Offer inside the range. Follow up day 2, day 7 and day 30.',
