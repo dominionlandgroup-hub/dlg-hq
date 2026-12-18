@@ -127,7 +127,7 @@
     .p27t .n{font-size:24px;font-weight:800;color:#5C2977;margin-top:2px}
     .p27t .s{font-size:12.5px;color:var(--muted,#6e6880)}
     .p27bar{height:8px;background:#eee8f3;border-radius:6px;overflow:hidden;margin-top:6px}.p27bar i{display:block;height:100%;background:#D5A940}
-    .p27ok{color:#5C2977;font-weight:700}.p27bad{color:#b23b3b;font-weight:700}
+    .p27ok{color:#5C2977;font-weight:700}.p27a{border:1px solid #e6dff0;border-radius:10px;padding:8px 10px;margin:6px 0;background:#fff}.p27a>summary{cursor:pointer;list-style:none}.p27a>summary::-webkit-details-marker{display:none}.p27a>summary:before{content:'▸ ';color:#5C2977}.p27a[open]>summary:before{content:'▾ '}.p27bad{color:#b23b3b;font-weight:700}
     .p27 details{border:1px solid var(--line,#e7e3ee);border-radius:12px;padding:10px 12px;margin:8px 0;background:#fff}
     .p27 summary{cursor:pointer;font-weight:700;color:#5C2977}
     .p27 table{width:100%;border-collapse:collapse}.p27 td,.p27 th{padding:6px 8px;border-bottom:1px solid var(--line,#e7e3ee);text-align:left;font-size:14px}
@@ -139,6 +139,97 @@
     $('view').innerHTML = CSS + '<div class="p27"><div class="card">Loading the 2027 plan…</div></div>';
     try { await render(); } catch (e) { $('view').innerHTML = CSS + '<div class="card">The 2027 plan could not load: ' + esc(e.message || e) + '</div>'; }
   };
+
+  // ---- Buy box areas ----
+  let _ZC = null;
+  const zipco = () => _ZC || (_ZC = new Promise((ok, no) => { if (window.ZIPCO) return ok(window.ZIPCO);
+    const t = document.createElement('script'); t.src = 'zipco.js?v=1'; t.onload = () => ok(window.ZIPCO); t.onerror = () => { _ZC = null; no(new Error('zip list did not load')); }; document.head.appendChild(t); }));
+  const NM = x => String(x || '').toLowerCase().replace(/\bcounty\b|\bco\.?$|\.|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim()
+    .replace(/^iredall$/, 'iredell').replace(/^duplib$/, 'duplin').replace(/^mecklenberg$/, 'mecklenburg').replace(/^st /, 'st. ');
+  const CAP = x => String(x || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+  const ST5 = ['NC', 'SC', 'GA', 'TN', 'FL'], STN = { 'north carolina': 'NC', 'south carolina': 'SC', georgia: 'GA', tennessee: 'TN', florida: 'FL' };
+  const WIDE = /\b(area|areas|within|hour|hours|miles?|mi|radius|surrounding|all over|anywhere|everywhere|too many|statewide|whole state|metro|region|triad|triangle|upstate|lowcountry|coast|any)\b/i;
+  async function buyAreas(deals, today) {
+    const Z = await zipco();
+    const CK = {}; for (const k of Z.K) { const [c, st] = k.split('|'); (CK[NM(c)] = CK[NM(c)] || []).push([c, st]); }
+    const CI = {}; for (const k in Z.C) { const [c, st] = k.split('|'); (CI[NM(c)] = CI[NM(c)] || []).push([CAP(c), Z.C[k], st]); }
+    const B = await all(() => sb.from('buyers').select('id,company,name,kind,counties,cities,zips,lot_sizes,price_ranges,lot_type,buy_box,bb_group,bb_status,bb_submitted_at,created_at').order('id'));
+    const ids = [...new Set(deals.filter(d => isWon(d) && closeDay(d) >= '2025-01-01').map(d => d.property_id).filter(Boolean))], P = {};
+    for (let i = 0; i < ids.length; i += 200) { const { data } = await sb.from('properties').select('id,address,city,zip,county,state').in('id', ids.slice(i, i + 200)); (data || []).forEach(p => P[p.id] = p); }
+    let PULLED = {}; try { const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle(); PULLED = (pr && pr.data) || {}; } catch (e) {}
+    const AR = {}, loose = [];
+    const area = (c, st) => { const k = c + '|' + st; return AR[k] || (AR[k] = { key: k, county: c, st, whole: new Map(), cities: new Map(), zips: new Map(), buyers: new Map(), deals: [], n: 0, f: 0, max: 0, lastBB: '' }); };
+    const pick = (opts, st) => opts.find(o => o[o.length - 1] === st) || opts.find(o => o[o.length - 1] === 'NC') || opts[0];
+    const add = (m, k, who) => { (m.get(k) || m.set(k, new Set()).get(k)).add(who); };
+    const pastBuyers = new Set(deals.filter(isWon).map(d => d.buyer_id).filter(Boolean));
+    for (const b of B) {
+      if (/bounced|removed|stopped|merged/i.test(b.bb_status || '') || b.kind === 'lender' || b.bb_group === 'Building buyers list') continue;
+      if (/\bhouses?\b|townhom|condo/i.test(b.buy_box || '') && !/\blots?\b|land|teardown/i.test((b.buy_box || '') + ' ' + (b.lot_type || ''))) continue; // house-only buyers aren't lot buyers
+      const who = b.company || b.name || 'Buyer', all3 = [...(b.counties || []), ...(b.cities || []), ...(b.zips || [])].join(' , ');
+      if (!all3.trim()) continue;
+      let bst = (all3.match(/\b(NC|SC|GA|TN|FL)\b/) || [])[1] || Object.entries(STN).find(([k]) => all3.toLowerCase().includes(k))?.[1];
+      if (!bst) { const zs = (all3.match(/\b\d{5}\b/g) || []).map(z => Z.Z[z]).filter(Boolean); if (zs.length) bst = zs[0][2]; }
+      bst = bst || 'NC';
+      const spec = { id: b.id, who, past: pastBuyers.has(b.id), bb: String(b.bb_submitted_at || b.created_at || '').slice(0, 10), form: !!b.bb_submitted_at,
+        sizes: b.lot_sizes || [], prices: b.price_ranges || [], type: b.lot_type || '', parts: {} };
+      // a buyer who names a county AND cities or zips inside it only wants those places; naming the county alone = whole county
+      const T = {}; const mine = (c, st) => T[c + '|' + st] || (T[c + '|' + st] = { c, st, whole: false, cities: new Set(), zips: new Set() });
+      const toks = (arr, field) => (arr || []).flatMap(x => String(x).split(/[\/,;&\n]|\s+and\s+|\s+or\s+/i)).map(x => [x.trim(), field]).filter(x => x[0]);
+      for (const [raw, field] of [...toks(b.counties, 'c'), ...toks(b.cities, 'y'), ...toks(b.zips, 'z')]) {
+        const zs = raw.match(/\b\d{5}\b/g);
+        if (zs) { for (const z of zs) { const r = Z.Z[z]; if (!r) { loose.push({ who, text: 'zip ' + z + ' (not in NC, SC, GA, TN or FL)' }); continue; } mine(r[1], r[2]).zips.add(z); } continue; }
+        const st = (raw.match(/\b(NC|SC|GA|TN|FL)\b/) || [])[1] || Object.entries(STN).find(([k]) => raw.toLowerCase().includes(k))?.[1] || bst;
+        const t = NM(raw.replace(/\b(NC|SC|GA|TN|FL)\b/g, '').replace(/north carolina|south carolina|georgia|tennessee|florida/ig, ''));
+        if (!t || /^(nc|sc|n\/a|na|none|no|yes|all|-)$/.test(t)) continue;
+        const asCounty = CK[t], asCity = CI[t];
+        const saysCounty = /county|\bco\.?\b/i.test(raw);
+        if (asCounty && (field === 'c' || saysCounty || !asCity)) { const [c, s2] = pick(asCounty, st); mine(c, s2).whole = true; continue; }
+        if (asCity) { const [cn, c, s2] = pick(asCity, st); mine(c, s2).cities.add(cn); continue; }
+        loose.push({ who, text: raw + (WIDE.test(raw) ? '' : ' (not a county, city or zip we know)') });
+      }
+      for (const t of Object.values(T)) { const a = area(t.c, t.st); a.buyers.set(b.id, spec); if (spec.form && spec.bb > a.lastBB) a.lastBB = spec.bb;
+        if (t.cities.size || t.zips.size) { t.cities.forEach(x => add(a.cities, x, who)); t.zips.forEach(x => add(a.zips, x, who)); spec.parts[a.key] = [...t.cities, ...[...t.zips].map(z => 'zip ' + z)]; }
+        else { add(a.whole, 'county', who); spec.parts[a.key] = ['whole county']; } }
+    }
+    // closed deals since 2025 are areas too
+    for (const d of deals) { if (!isWon(d) || closeDay(d) < '2025-01-01') continue;
+      const p = P[d.property_id] || {}, label = p.address ? [p.address, p.city].filter(Boolean).join(', ') : (d.property_label || 'Deal #' + d.id);
+      const z = String(p.zip || (String(d.property_label || '').match(/\b\d{5}\b/) || [])[0] || '').slice(0, 5), zr = Z.Z[z];
+      let c = cty(p.county), st = String(p.state || '').toUpperCase().slice(0, 2);
+      if (zr && (!c || !st)) { c = c || zr[1]; st = st || zr[2]; }
+      if (!c && p.city) { const o = CI[NM(p.city)]; if (o) { const r = pick(o, st || 'NC'); c = r[1]; st = r[2]; } }
+      if (!c) { loose.push({ who: 'Closed deal', text: label + ' (no county, city or zip on the property)' }); continue; }
+      const a = area(c, ST5.includes(st) ? st : 'NC'), v = Number(d.value) || 0;
+      a.n++; a.f += v; a.max = Math.max(a.max, v);
+      a.deals.push({ label, city: p.city || (zr && zr[0]) || '', zip: z, day: closeDay(d), fee: v, id: d.id, buyer: d.buyer_id });
+    }
+    const list = Object.values(AR).map(a => {
+      a.isWhole = a.whole.size > 0;
+      // zips inside a city that's already on the list are dropped so nothing is pulled twice
+      const cityN = new Set([...a.cities.keys()].map(NM));
+      const zips = [...a.zips.keys()].filter(z => !cityN.has(NM((Z.Z[z] || [])[0]))).sort();
+      // closed deals outside what buyers asked for: add the deal's zip so you keep mailing where you closed
+      const dz = a.isWhole ? [] : [...new Set(a.deals.filter(d => d.zip && !zips.includes(d.zip) && !cityN.has(NM(d.city))).map(d => ((d.city ? CAP(d.city) + ' ' : '') + d.zip)))].sort();
+      a.pull = a.isWhole ? 'Whole county' : [a.cities.size ? [...a.cities.keys()].sort().join(', ') : '', zips.length ? 'zip ' + zips.join(', ') : '', dz.length ? dz.join(', ') + ' (where you closed)' : ''].filter(Boolean).join(' · ');
+      a.pullZips = zips; a.dealZips = dz;
+      const pd = PULLED[a.key] || PULLED[a.county] || '';
+      a.pulled = pd; a.isNew = !!a.lastBB && a.lastBB >= addDays(today, -60) && (!pd || pd < a.lastBB);
+      return a; }).sort((x, y) => (y.f - x.f) || (y.n - x.n) || (y.buyers.size - x.buyers.size) || x.county.localeCompare(y.county));
+    const seen = new Set(); return { list, loose: loose.filter(x => { const k = x.who + x.text; if (seen.has(k)) return false; seen.add(k); return true; }) };
+  }
+  function areaRow(a, i) {
+    const bs = [...a.buyers.values()].sort((x, y) => (y.past - x.past) || y.bb.localeCompare(x.bb));
+    const tag = a.n && i < 5 ? '<span class="p27ok">Pull first</span>' : a.n ? 'Pull next' : 'Buy box only';
+    return `<details class="p27a"><summary><b>${esc(a.county)} County, ${esc(a.st)}</b>${a.isNew ? ' <span class="p27bad small">🆕 new buy box</span>' : ''}
+      <div class="small">${a.isWhole ? '<b>Whole county</b>' : esc(a.pull)}</div>
+      <div class="small muted">${bs.length} buyer${bs.length === 1 ? '' : 's'} · ${a.n ? `${a.n} closed · ${usd(a.f)}` : 'no closings yet'} · ${tag}${a.pulled ? ` · pulled ${fmtDate(a.pulled)}` : ''}</div></summary>
+      <div style="margin:6px 0 4px 4px">
+        <div><b>Pull in Land Insights:</b> ${a.isWhole ? `all of ${esc(a.county)} County, ${esc(a.st)}` : esc(a.pull)}</div>
+        ${a.isWhole && (a.cities.size || a.zips.size) ? `<div class="small muted">Some buyers here only want ${esc([...a.cities.keys(), ...[...a.zips.keys()].map(z => 'zip ' + z)].join(', '))}, but another buyer takes the whole county, so pull it once, whole.</div>` : ''}
+        ${bs.length ? `<div style="margin-top:6px"><b>Buyers</b></div>${bs.map(b => `<div class="small" style="margin:3px 0">${b.past ? '⭐ ' : ''}<b>${esc(b.who)}</b>: ${esc([...new Set(b.parts[a.key] || [])].join(', '))}${b.sizes.length ? ' · ' + esc(b.sizes.join(', ')) : ''}${b.prices.length ? ' · ' + esc(b.prices.join(', ')) : ''}${b.type ? ' · ' + esc(b.type) : ''}${b.bb ? ` <span class="muted">· ${b.form ? 'buy box' : 'added'} ${fmtDate(b.bb)}</span>` : ''}</div>`).join('')}` : '<div class="small muted" style="margin-top:6px">No buyer has this area in their buy box yet. It\'s here because you closed deals here.</div>'}
+        ${a.deals.length ? `<div style="margin-top:6px"><b>Closed deals here (since 2025)</b></div>${a.deals.sort((x, y) => y.day.localeCompare(x.day)).map(d => `<div class="small" style="margin:3px 0">${esc(d.label)}${d.zip ? ' ' + esc(d.zip) : ''} · ${fmtDate(d.day)} · ${usd(d.fee)}</div>`).join('')}` : ''}
+        <button class="btn sm" style="margin-top:8px" onclick="p27Pulled('${esc(a.key).replace(/'/g, "\\'")}')">Mark pulled</button></div></details>`;
+  }
 
   async function render() {
     const S = await settings(), Y = String(S.year), today = ymd(Date.now()), wk = monday(today);
@@ -185,22 +276,11 @@
     const byC = {}, byS = {}; for (const d of wonP) { const c = pc[d.property_id] || 'Unknown', s = chan(d);
       (byC[c] = byC[c] || { n: 0, f: 0 }).n++; byC[c].f += Number(d.value) || 0; (byS[s] = byS[s] || { n: 0, f: 0 }).n++; byS[s].f += Number(d.value) || 0; }
 
-    // Areas to pull (Dec 17, 2026, Damien): ranked by where the money and the most deals are (all closed deals,
-    // 2025 + 2026 and on), then buy-box-only counties with no closings yet.
-    const A = {}; const area = c => A[c] || (A[c] = { n: 0, f: 0, max: 0, buyers: new Set() });
-    for (const d of wonAll) { const c = pc[d.property_id]; if (!c) continue; const v = Number(d.value) || 0, a = area(c); a.n++; a.f += v; a.max = Math.max(a.max, v); }
-    for (const b of buyers) { if (/bounced|removed|stopped|merged/i.test(b.bb_status || '')) continue;
-      for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; area(c).buyers.add(b.company || b.name || 'Buyer'); } }
-    const ranked = Object.entries(A).sort((x, y) => (y[1].f - x[1].f) || (y[1].n - x[1].n) || (y[1].buyers.size - x[1].buyers.size));
-    const tier = (v, i) => v.n ? (i < 5 ? 'Pull first' : 'Pull next') : 'Buy box only';
-    // New buy boxes waiting to be pulled (Dec 18, 2026, Damien): every county from a buy box saved in the last 60 days
-    // that hasn't been marked pulled since that buy box came in. "Mark pulled" after the Land Insights pull for that county.
-    let PULLED = {}; try { const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle(); PULLED = (pr && pr.data) || {}; } catch (e) {}
-    const NEWBB = {}; const cut = addDays(today, -60);
-    for (const b of buyers) { if (/bounced|removed|stopped|merged/i.test(b.bb_status || '')) continue; const d = String(b.bb_submitted_at || '').slice(0, 10); if (d < cut) continue;
-      for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; if (PULLED[c] && PULLED[c] >= d) continue;
-        const e = NEWBB[c] || (NEWBB[c] = { last: d, who: new Set() }); if (d > e.last) e.last = d; e.who.add(b.company || b.name || 'Buyer'); } }
-    const newRows = Object.entries(NEWBB).sort((x, y) => y[1].last.localeCompare(x[1].last));
+    // Buy box areas (Dec 18, 2026, Damien): one list of every area to pull, specific to the county, city or zip each buyer
+    // asked for, plus every area where a deal closed since 2025 (with the deals listed as the reference). A county that any
+    // buyer takes whole is pulled whole, so its cities and zips aren't double counted. Ranked by fees, then deals, then buyers.
+    const AR = await buyAreas(deals, today);
+    const ranked = AR.list, newRows = AR.list.filter(a => a.isNew);
     // Top agents (Dec 18, 2026, Damien: agents connect us with the buyers; we pay them 2.5%)
     const TA = {}; const nk = x => String(x || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z]/g, '');
     try {
@@ -245,11 +325,10 @@
         ${Object.entries(byC).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div>
         <h3>Where deals came from</h3><div class="tw"><table><tr><th>Source</th><th class="r">Deals</th><th class="r">Fees</th></tr>
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
-      <div class="card"><h3 style="margin-top:0">🆕 New buy boxes to pull</h3><div class="small muted">Counties from buy boxes that came in over the last 60 days and haven't been pulled yet. Pull the county in Land Insights, upload it with Import List, then press Mark pulled.</div>
-        ${newRows.length ? `<div class="tw"><table><tr><th>County</th><th>Buy box from</th><th>Came in</th><th></th></tr>${newRows.map(([c, v]) => `<tr><td><b>${esc(c)}</b>${A[c] && A[c].n ? ` <span class="small muted">(${A[c].n} closed)</span>` : ''}</td><td class="small">${esc([...v.who].join(', '))}</td><td class="small">${fmtDate(v.last)}</td><td><button class="btn sm" onclick="p27Pulled('${esc(c).replace(/'/g, "\\'")}')">Mark pulled</button></td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">Nothing waiting. Every new buy box area has been pulled.</div>'}</div>
-      <div class="card"><h3 style="margin-top:0">Areas to pull</h3><div class="small muted">Ranked by where you've made the most money, then the most deals (all closed deals since 2025). Counties with buy boxes but no closings yet come last. Pull from Land Insights in this order.</div>
-        <div class="tw"><table><tr><th>#</th><th>County</th><th class="r">Deals</th><th class="r">Fees</th><th class="r">Avg fee</th><th class="r">Biggest</th><th class="r">Buyers</th><th>Priority</th></tr>
-        ${ranked.map(([c, v], i) => `<tr><td>${i + 1}</td><td><b>${esc(c)}</b></td><td class="r">${v.n || '—'}</td><td class="r">${v.f ? usd(v.f) : '—'}</td><td class="r">${v.n ? usd(v.f / v.n) : '—'}</td><td class="r">${v.max ? usd(v.max) : '—'}</td><td class="r">${v.buyers.size || '—'}</td><td class="${v.n && i < 5 ? 'p27ok' : 'small muted'}">${tier(v, i)}</td></tr>`).join('')}</table></div></div>
+      <div class="card"><h3 style="margin-top:0">📍 Buy box areas to pull</h3><div class="small muted">Every lot buyer's area and every area where you closed a deal since 2025, ranked by fees, then deals. Tap an area to see exactly what to pull, who wants it and the deals you closed there. Pull it in Land Insights, upload it with Import List, then press Mark pulled. New buy boxes show up here on their own.</div>
+        ${newRows.length ? `<div class="p27bad small" style="margin-top:8px">🆕 ${newRows.length} area${newRows.length === 1 ? '' : 's'} with a new buy box not pulled yet: ${newRows.map(a => esc(a.county + ' ' + a.st)).join(' · ')}</div>` : ''}
+        <div style="margin-top:8px">${ranked.map((a, i) => areaRow(a, i)).join('') || '<div class="muted">No buy boxes or closed deals yet.</div>'}</div>
+        ${AR.loose.length ? `<details style="margin-top:10px"><summary>Buyers with a wide or unclear area (${AR.loose.length})</summary><div class="small muted" style="margin:4px 0">These answers don't name a county, city or zip, so they aren't on the list above. Ask the buyer to narrow it down, or add their counties on the Buyers page.</div>${AR.loose.map(x => `<div class="small" style="margin:3px 0"><b>${esc(x.who)}</b>: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>
       <div class="card"><h3 style="margin-top:0">🤝 Top agents</h3><div class="small muted">Agents who sent a buy box, have builders looking, or closed deals with you. Your best agents get first look on every deal.</div>
         ${topAgents.length ? `<div class="tw"><table><tr><th>Agent</th><th>Buy box</th><th class="r">Calls with builders / links sent</th><th class="r">Deals closed</th><th class="r">Commission paid</th><th class="r">Owed</th><th>Last</th></tr>${topAgents.map(a => `<tr><td><b>${esc(a.name)}</b>${a.office ? ` <span class="small muted">· ${esc(a.office)}</span>` : ''}</td><td>${a.bb ? '✅' : '—'}</td><td class="r">${a.warm || '—'}</td><td class="r">${a.deals || '—'}</td><td class="r">${a.comm ? usd(a.comm) : '—'}</td><td class="r ${a.owed ? 'p27bad' : ''}">${a.owed ? usd(a.owed) : '—'}</td><td class="small">${a.last ? fmtDate(a.last) : ''}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">No agents yet.</div>'}</div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
@@ -264,7 +343,7 @@
     const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle();
     const d = { ...((pr && pr.data) || {}), [county]: ymd(Date.now()) };
     const { error } = await sb.from('hub_targets').upsert({ key: 'pulled_counties', data: d }, { onConflict: 'key' });
-    if (error) { toast('Could not save: ' + error.message); return; } toast(county + ' marked pulled'); vPlan2027();
+    if (error) { toast('Could not save: ' + error.message); return; } toast(county.replace('|', ', ') + ' marked pulled'); vPlan2027();
   };
   window.p27Edit = async function () {
     const S = await settings();
