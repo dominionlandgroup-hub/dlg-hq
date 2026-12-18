@@ -80,6 +80,20 @@
   ];
 
   async function all(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
+
+  // Envelopes: order 2 weeks before they run out (Dec 17, 2026, Damien: "let me know when to order envelopes 2 weeks out").
+  async function envelopes(S) {
+    S = S || await settings(); const yStart = S.year + '-01-01', yEnd = S.year + '-12-31', today = ymd(Date.now());
+    const camps = await all(() => sb.from('campaigns').select('id,name,drop_date,records,cost,mail_status').eq('channel', 'mail').order('id'));
+    const used = camps.filter(c => notPool(c) && c.mail_status && c.mail_status !== 'not_sent' && c.drop_date >= yStart && c.drop_date <= yEnd)
+      .reduce((a, c) => a + (Number(c.cost) > 0 && S.piece ? Math.round(Number(c.cost) / S.piece) : (c.records || 0)), 0);
+    const left = Math.max(0, S.envelopes - used), weeks = S.weekly ? Math.floor(left / S.weekly) : 0;
+    const base = today > yStart ? today : yStart, runOut = addDays(monday(base), 7 * weeks), orderBy = addDays(runOut, -14);
+    return { left, weeks, runOut, orderBy, due: today >= orderBy };
+  }
+  window.p27Envelopes = envelopes;
+  window.p27EnvNote = async function (elId) { const el = $(elId); if (!el) return; const E = await envelopes();
+    if (!E.due) return; el.innerHTML = `<div class="card" style="border-left:4px solid #D5A940;background:#faf6ec;margin-bottom:10px"><b style="color:#5C2977">📦 Order envelopes now.</b> ${num(E.left)} left, about ${E.weeks} week${E.weeks === 1 ? '' : 's'} of mail. They run out around ${fmtDate(E.runOut)}.</div>`; };
   async function settings() { const { data } = await sb.from('hub_targets').select('data').eq('key', KEY).maybeSingle(); return { ...DEF, ...(data?.data || {}) }; }
 
   const CSS = `<style>
@@ -121,6 +135,7 @@
     const yrLetters = inYear.reduce((a, c) => a + letters(c), 0);
     const thisWk = sent.filter(c => c.drop_date >= wk && c.drop_date < addDays(wk, 7)).reduce((a, c) => a + letters(c), 0);
     const envLeft = Math.max(0, S.envelopes - yrLetters);
+    const E = await envelopes(S);
     const won = deals.filter(d => isWon(d) && closeDay(d) >= yStart && closeDay(d) <= yEnd);
     const fees = won.reduce((a, d) => a + (Number(d.value) || 0), 0);
     const mailCost = inYear.reduce((a, c) => a + (Number(c.cost) || 0), 0);
@@ -158,10 +173,10 @@
         ${verse('top')}<div class="small"><a href="${esc(S.sop)}" target="_blank" rel="noopener">Open the full SOP doc →</a> · <a href="#" onclick="p27Edit();return false">Change goals or envelopes</a></div>${pre}</div>
       <div class="card"><h3 style="margin-top:0">This week</h3><div class="p27g">
         ${tile('Letters this week', num(thisWk), thisWk >= S.weekly ? '<span class="p27ok">On track</span>' : `<span class="p27bad">${num(S.weekly - thisWk)} short of ${num(S.weekly)}</span>`, pct(thisWk, S.weekly))}
-        ${tile('Envelopes left', num(envLeft), `about ${Math.floor(envLeft / S.weekly)} weeks · reorder at 25,000`, pct(envLeft, S.envelopes))}
+        ${tile('Envelopes left', num(envLeft), E.due ? `<span class="p27bad">Order now: they run out around ${fmtDate(E.runOut)}</span>` : `about ${E.weeks} weeks · order by <b>${fmtDate(E.orderBy)}</b>`, pct(envLeft, S.envelopes))}
         ${tile('Owners in the pool', num(poolN), `about ${poolWeeks} week${poolWeeks===1?"":"s"} of mail · goal ${num(S.pool_goal)}`, pct(poolN, S.pool_goal))}
         ${tile('Full 5,000 weeks', `${fullWeeks} of ${weeksGone}`, 'weeks this year with a full drop', pct(fullWeeks, weeksGone || 1))}
-      </div>${poolN < S.pool_min ? `<div class="p27bad small" style="margin-top:8px">The pool is under ${num(S.pool_min)} owners. With the ${S.hold}-day hold, add more data so weekly drops don't run short.</div>` : ''}</div>
+      </div>${E.due ? `<div class="p27bad" style="margin-top:8px">📦 Order envelopes now. ${num(E.left)} left, about ${E.weeks} week${E.weeks === 1 ? '' : 's'} of mail.</div>` : ''}${poolN < S.pool_min ? `<div class="p27bad small" style="margin-top:8px">The pool is under ${num(S.pool_min)} owners. With the ${S.hold}-day hold, add more data so weekly drops don't run short.</div>` : ''}</div>
       <div class="card"><h3 style="margin-top:0">${Y} goals</h3>${verse('goals')}<div class="p27g">
         ${tile('Letters this year', num(yrLetters), `goal ${num(S.weekly * 52)}`, pct(yrLetters, S.weekly * 52))}
         ${tile('Deals closed', num(won.length), `goal ${S.deals}+`, pct(won.length, S.deals))}

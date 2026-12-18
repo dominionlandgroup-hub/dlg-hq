@@ -24,7 +24,7 @@
 <script src="followups.js?v=5"></script>
 <script src="split.js?v=28"></script>
 <script src="scorecard.js?v=15"></script>
-<script src="plan2027.js?v=1"></script>
+<script src="plan2027.js?v=2"></script>
 <script src="drip.js?v=1"></script>
 <script src="checklist.js?v=1"></script>
 <script src="builderhub.js?v=1"></script>
@@ -1861,8 +1861,9 @@ async function startMailing(idOrIds){
   const sentB=C.filter(x=>x.mail_status&&x.mail_status!=='not_sent');
   if(sentB.length&&prompt(`${sentB.map(x=>'"'+x.name+'"').join(', ')} ${sentB.length>1?'were':'was'} already sent to the mail house. Sending again could get it printed twice. Type RESEND to send it again.`)!=='RESEND')return;
   const tplSet=[...new Set(C.map(x=>x.template).filter(Boolean))];if(tplSet.length>1)c.template=null;
-  openDrawer(head(C.length>1?`Send together (${C.length} campaigns, one list)`:'Start Mailing')+`
+  setTimeout(()=>{try{window.p27EnvNote&&p27EnvNote('m_env')}catch(e){}},50);openDrawer(head(C.length>1?`Send together (${C.length} campaigns, one list)`:'Start Mailing')+`
    <div class="card"><p style="margin-top:0"><b>${C.length>1?C.map(x=>esc(x.name)+` <span class="small muted">(${(x.records||0).toLocaleString()})</span>`).join('<br>'):esc(c.name)}</b>${C.length>1?`<br><span class="small">${c.records.toLocaleString()} records total. They go to the mail house as <b>one list, one letter, one email</b>.</span>`:''}</p>
+   <div id="m_env"></div>
    <label class="f">Letter template</label><select id="m_tpl">${(()=>{const L=tpls||[];const nm=(c.name||'').toLowerCase();const pick=L.find(t=>t.file_name===c.template)||L.find(t=>{const n=t.name.toLowerCase();return /letter 2/.test(nm)?/letter 2/.test(n):/teardown/.test(nm)?(/nashville/.test(nm)?/nashville/.test(n):/teardown/.test(n)&&!/nashville/.test(n)):/neutral/.test(nm)?/neutral/.test(n):/church/.test(nm)?/church/.test(n):/attorney/.test(nm)?/attorney/.test(n):/estate pr/.test(nm)?/estate pr/.test(n):/house/.test(nm)?/as-is house/.test(n):/letter 1/.test(n)});return L.map(t=>`<option value="${esc(t.file_name)}" ${pick&&pick.file_name===t.file_name?'selected':''}>${esc(t.name)}</option>`).join('')})()}</select><div class="small" style="margin-top:4px"><a href="#" onclick="window.open(location.origin+'/mail-templates/'+encodeURIComponent($('m_tpl').value),'_blank');return false">Open this letter to check it</a></div>
    <label class="f"><input type="checkbox" id="m_tu" checked style="width:auto"> Keep this send at ${MAIL_MIN.toLocaleString()}–${MAIL_MAX.toLocaleString()} letters: top it up from the next campaign with the same letter, and move extras and held records to a later campaign. Over ${MAIL_FILE_MAX.toLocaleString()} goes to the mail house as two files.</label>
    <label class="f"><input type="checkbox" id="m_sup" checked style="width:auto"> Hold anyone mailed in the last 90 days (same property or same owner). Remove opt-outs, do-not-mail, "not selling" / dead, Due Diligence and negative tags, and anyone with an open deal</label>
