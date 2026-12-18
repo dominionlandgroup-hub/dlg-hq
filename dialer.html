@@ -203,7 +203,7 @@ async function save(){
 const WIN={sellers:['Interested'],builders:['Sent buy box link','Got buy box'],agents:['Has builders','Sent buy box link']};
 // Dec 17, 2026 (Damien): one set of goals everywhere - same numbers on Mary's screen, the 2027 Plan page and the KPI texts
 async function kpis(){try{const {data:k,error}=await sb.rpc('kpi_snapshot');if(error||!k)return;
-  const T=[['📞 Agent calls today',k.calls_today,k.calls_target],['🏗️ Buy boxes this week',k.bb_week,k.bb_target],['🎯 Offers this week',k.offers_week,k.offers_target],
+  const T=[['📞 Agent calls today',k.calls_today,k.calls_target],['🏗️ Mary\'s good buy boxes this week',k.bb_week,k.bb_target],['🎯 Offers this week',k.offers_week,k.offers_target],
     ['✍️ Contracts signed this week',k.contracts_week,k.contracts_target],['🏁 Deals closed '+k.year,k.deals_year,k.deals_target]];
   $('#kpi').innerHTML=T.map(([l,v,g])=>`<div class="goal"><b>${v} <small>/ ${g}</small></b><span>${esc(l)}</span><div class="bar"><i style="width:${Math.min(100,Math.round(100*(v||0)/(g||1)))}%"></i></div></div>`).join('')}catch(e){}}
 function counts(){kpis();$('#nA').textContent=DATA.agents.length}

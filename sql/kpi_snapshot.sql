@@ -23,7 +23,7 @@ begin
     'calls_today', d_today + (select count(*) from agent_calls where (created_at at time zone 'America/New_York')::date = today),
     'calls_week', d_week + (select count(*) from agent_calls where (created_at at time zone 'America/New_York')::date >= wk),
     'calls_target', coalesce((t->>'agent_calls_day')::int, 40),
-    'bb_week', (select count(*) from buyers where bb_submitted_at >= wk and coalesce(bb_status,'') !~* 'bounced|removed|stopped'),
+    'bb_week', (select count(*) from caller_buybox_credits where counted and (created_at at time zone 'America/New_York')::date >= wk),  -- Dec 18: the caller's good buy boxes only
     'bb_target', coalesce((t->>'buyboxes_week')::int, 5),
     'offers_week', (select count(*) from deals where coalesce(offer_at, rs_sent_at) >= wk),
     'offers_target', coalesce((t->>'offers_week')::int, 5),

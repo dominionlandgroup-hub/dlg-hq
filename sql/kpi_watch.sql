@@ -66,7 +66,7 @@ begin
   -- letters this week (campaigns sent to the mail house), as letters = cost / 0.55
   select coalesce(sum(m.letters), 0) into letters from mail_letters(wk, wk + 6) m;  -- sql/mail_letters.sql
 
-  select count(*) into bbs from buyers where bb_submitted_at >= wk and coalesce(bb_status,'') !~* 'bounced|removed|stopped';
+  select count(*) into bbs from caller_buybox_credits where counted and (created_at at time zone 'America/New_York')::date >= wk;  -- Dec 18: the caller's good buy boxes only
   select count(*) into offers from deals where coalesce(offer_at, rs_sent_at) >= wk;
   select count(*) into contracts from deals where rs_signed_at >= wk;
   select count(*), coalesce(sum(value),0) into closed, fees from deals
