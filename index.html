@@ -3038,6 +3038,10 @@ async function vCallers(){
     sb.from('caller_calls').select('*').gte('created_at',since).order('created_at',{ascending:false}).limit(500).then(r=>ccWithDeals(r,'property_label')),
     sb.from('caller_reviews').select('*').eq('week_of',callerWeek()),
     sb.from('board_stages').select('id').eq('board','seller').eq('name','Duet - Needs Skip Trace').maybeSingle()]);
+  // Dec 18, 2026 (Damien): Mary calls agents only - the weekly review uses her agent calls and good buy boxes
+  const [{data:AC7},{data:BB7},{data:KT}]=await Promise.all([sb.from('agent_calls').select('caller_id,outcome,note,created_at').gte('created_at',since).limit(5000),
+    sb.from('caller_buybox_credits').select('caller_id,counted,created_at').gte('created_at',since).limit(2000),sb.from('hub_targets').select('data').eq('key','kpi_targets').maybeSingle()]);
+  const KTG=(KT&&KT.data)||{};
   // which problems turn into appointments (last 30 days of calls, by the PROBLEMS FOUND line on each lead)
   const {data:pc}=await ccWithDeals(await sb.from('caller_calls').select('deal_id,outcome').gte('created_at',new Date(Date.now()-30*86400000).toISOString()).limit(2000),'notes');
   const probKey=t=>/foreclos/i.test(t)?'Tax foreclosure':/back tax/i.test(t)?'Back taxes':/heir|estate|deceased/i.test(t)?'Heirs / estate / deceased':/out of state/i.test(t)?'Out of state':/multiple owner/i.test(t)?'Multiple owners':/code case/i.test(t)?'City code case':/mailing address/i.test(t)?'No good mailing address':'Other';
@@ -3069,16 +3073,16 @@ async function vCallers(){
    ${A.filter(a=>a.active).map(a=>{const mine=CK.filter(c=>c.caller_id===a.id);return krow(esc(a.name)+' · today',kp(mine.filter(c=>day(c)===etDay)),quo(a,true))+krow(esc(a.name)+' · last 7 days',kp(mine),quo(a,false))}).join('')||'<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</table></div>
   ${A.filter(a=>a.active).map(a=>{const mine=CK.filter(c=>c.caller_id===a.id),k=kp(mine),r=(revs||[]).find(x=>x.caller_id===a.id)||{};
     const hit=(ok)=>ok?'<b style="color:var(--green)">on target</b>':'<b style="color:#8a5a00">below</b>';
-    const rp=k.calls?Math.round(100*k.reached/k.calls):0,noted=mine.filter(c=>String(c.note||'').trim().length>=5).length;
+    const ac=(AC7||[]).filter(c=>c.caller_id===a.id),acTalk=ac.filter(c=>!/^(no_answer|voicemail|wrong_number)$/.test(c.outcome||'')).length,acNoted=ac.filter(c=>String(c.note||'').trim().length>=5).length;
+    const bbGood=(BB7||[]).filter(c=>c.caller_id===a.id&&c.counted).length,tgC=+KTG.agent_calls_day||40,tgB=+KTG.buyboxes_week||5;
     return `<div class="card"><b>Weekly review · ${esc(a.call_name||a.name)}</b> <span class="small muted">last 7 days, week of ${callerWeek()}</span>
      <table style="margin-top:8px"><tr><th>KPI</th><th>Her number</th><th>Target</th><th></th></tr>
       <tr><td>Calls made (Quo)</td><td>${quo(a,false).calls}</td><td>15+ per hour worked</td><td class="small muted">check against her hours</td></tr>
-      <tr><td>Calls logged on the dialer</td><td>${k.calls}</td><td>every call</td><td>${quo(a,false).calls?hit(k.calls>=quo(a,false).calls*0.5):''}</td></tr>
-      <tr><td>Reached</td><td>${rp}%</td><td>10%+</td><td>${k.calls?hit(rp>=10):''}</td></tr>
-      <tr><td>Appointments set</td><td>${k.appt}</td><td>2+ per week</td><td>${hit(k.appt>=2)}</td></tr>
-      <tr><td>Notes filled in</td><td>${k.calls?Math.round(100*noted/k.calls):0}%</td><td>100%</td><td>${k.calls?hit(noted===k.calls):''}</td></tr>
-      <tr><td>Texts sent (Quo)</td><td>${quo(a,false).texts}</td><td></td><td></td></tr>
-      <tr><td>Sent to skip trace</td><td>${mine.filter(c=>c.outcome==='skip_trace').length}</td><td></td><td></td></tr></table>
+      <tr><td>Agent calls logged</td><td>${ac.length}</td><td>${tgC}+ a day (${tgC*5} a week)</td><td>${hit(ac.length>=tgC*5)}</td></tr>
+      <tr><td>Talked to the agent</td><td>${acTalk}</td><td></td><td></td></tr>
+      <tr><td>Good buy boxes</td><td>${bbGood}</td><td>${tgB}+ a week</td><td>${hit(bbGood>=tgB)}</td></tr>
+      <tr><td>Notes filled in</td><td>${ac.length?Math.round(100*acNoted/ac.length):0}%</td><td>100%</td><td>${ac.length?hit(acNoted===ac.length):''}</td></tr>
+      <tr><td>Texts sent (Quo)</td><td>${quo(a,false).texts}</td><td></td><td></td></tr></table>
      <p class="small muted" style="margin:10px 0 4px">Your 3 notes to her this week. She sees them under Guide → Notes from Damien.</p>
      <div style="display:grid;gap:6px;max-width:720px"><input id="rv_w_${a.id}" placeholder="Did well" value="${esc(r.did_well||'')}"><input id="rv_f_${a.id}" placeholder="To fix" value="${esc(r.fix||'')}"><input id="rv_o_${a.id}" placeholder="Focus next week" value="${esc(r.focus||'')}"></div>
      <button class="btn sm" style="margin-top:8px" onclick="callerReview(${a.id})">Save notes</button></div>`}).join('')}
@@ -3211,7 +3215,14 @@ async function vImport(){IMP={step:1,counties:[],cols:[],rows:[],map:{}};const {
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="skNi" checked style="width:auto"> People who said no</label>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="skRec" checked style="width:auto"> Mailed in the last <input id="skDays" type="number" value="90" min="1" style="width:70px;padding:4px 6px"> days</label></div>
    <button class="btn" id="impSave" onclick="impSave()">Save</button><div id="impMsg" class="small" style="margin-top:10px"></div></div>
-  <div class="card"><h3 style="margin-top:0">Before you mail 🙏</h3><p class="muted small" style="margin:0">Lord, I give You this list. Lead me to the families You want me to serve, give me wisdom in every offer, and let every deal honor You.</p></div>${recToolCard()}`;
+  <div class="card"><h3 style="margin-top:0">Before you mail 🙏</h3><p class="muted small" style="margin:0">Lord, I give You this list. Lead me to the families You want me to serve, give me wisdom in every offer, and let every deal honor You.</p>
+   <ul class="small" style="margin:10px 0 0;padding-left:18px;color:#5C2977;font-style:italic">
+    <li>"In the morning sow thy seed, and in the evening withhold not thine hand." <b style="font-style:normal">Ecclesiastes 11:6 (KJV)</b></li>
+    <li>"Commit thy works unto the LORD, and thy thoughts shall be established." <b style="font-style:normal">Proverbs 16:3 (KJV)</b></li>
+    <li>"The thoughts of the diligent tend only to plenteousness." <b style="font-style:normal">Proverbs 21:5 (KJV)</b></li>
+    <li>"Except the LORD build the house, they labour in vain that build it." <b style="font-style:normal">Psalm 127:1 (KJV)</b></li>
+    <li>"And let us not be weary in well doing: for in due season we shall reap, if we faint not." <b style="font-style:normal">Galatians 6:9 (KJV)</b></li>
+    <li>"Be thou diligent to know the state of thy flocks, and look well to thy herds." <b style="font-style:normal">Proverbs 27:23 (KJV)</b></li></ul></div>`;
   $('icName').oninput=()=>impStep()}
 function impStep(){const n=!!$('icName').value.trim(),c=IMP.counties.length>0,u=IMP.rows.length>0,m=u&&IMP.map.mail_address&&(IMP.map.full_name||IMP.map.last_name);
   [n,n&&c,n&&c&&u,n&&c&&m,false].forEach((ok,i)=>{const e=$('st'+(i+1));if(e){e.classList.toggle('done',!!ok);e.classList.toggle('on',!ok&&(i===0||[n,n&&c,n&&c&&u,n&&c&&m][i-1]))}})}
