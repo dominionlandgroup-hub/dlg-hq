@@ -2812,7 +2812,8 @@ const BSTYLE={'⭐ Past buyer':'background:#faf1d6;color:#7a5a10;border-color:#D
 function bshort(b){const sh=x=>String(x).replace(/Under \$?50k/i,'<$50k').replace(/\$?(\d+k) to \$?(\d+k)/i,'$$$1–$2').replace(/ to /g,'–').replace(/ acres?/gi,' ac').replace(/1\/4/g,'¼').replace(/1\/2/g,'½');
   const lt={'Vacant lots':'vacant','Both':'vacant + teardowns','Teardowns':'teardowns'}[b.lot_type]||b.lot_type||'';
   const t=[(b.price_ranges||[]).map(sh).join(', '),(b.lot_sizes||[]).map(sh).join(', '),lt].filter(Boolean).join(' · ');return t||String(b.buy_box||'').slice(0,90)}
-function blabel(b){return b.bb_group==='Past buyer'?BLABELS[0]:b.bb_submitted_at?BLABELS[1]:b.kind==='agent'?BLABELS[2]:BLABELS[3]}
+let _MARYBB=new Set(); // buyer ids of Mary's complete (counted) agent buy boxes
+function blabel(b){return b.bb_group==='Past buyer'?BLABELS[0]:_MARYBB.has(b.id)?BLABELS[2]:b.bb_submitted_at?BLABELS[1]:BLABELS[3]} // Agent = Mary's complete agent buy boxes (Dec 18, 2026)
 const B_SC=/\b(york|lancaster|chester|chesterfield|greenville|spartanburg|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|kershaw|fairfield|aiken|florence|sumter|georgetown|laurens|newberry|union sc|cherokee sc|beaufort sc)\b/i,
   B_FL=/\b(lee fl|collier|charlotte fl|sarasota|manatee|hillsborough|pinellas|pasco|polk fl|orange fl|osceola|duval|st\.? johns|volusia|brevard|lake fl)\b/i,
   B_TN=/\b(davidson tn|williamson|rutherford tn|wilson tn|sumner|maury|knox tn|hamilton tn)\b/i;
@@ -2820,6 +2821,7 @@ function bstate(b){const t=[...(b.counties||[]),...(b.cities||[])].join(', ');if
 async function vBuyers(){
   $('actions').innerHTML=`<button class="btn ghost" onclick="navigator.clipboard.writeText(BB_FORM);toast('Form link copied')">Copy buy-box form link</button><button class="btn" onclick="editBuyer(0)">+ Add Buyer</button>`;
   let data=[];for(let f=0;;f+=1000){const r=await sb.from('buyers').select('*').order('name').range(f,f+999);data.push(...(r.data||[]));if(!r.data||r.data.length<1000)break}
+  try{const {data:cr}=await sb.from('caller_buybox_credits').select('buyer_id').eq('counted',true).limit(5000);_MARYBB=new Set((cr||[]).map(x=>x.buyer_id))}catch(e){}
   data=data.filter(b=>b.bb_group!==PROSPECT_GROUP&&b.bb_status!=='merged'); // prospects live on Buyer Prospects; merged duplicates hidden (Dec 18, 2026)
   const {data:sw}=await sb.rpc('buybox_switch',{turn:null});
   const cnt=k=>data.filter(b=>(b.bb_status||'not sent')===k&&(k!=='not sent'||b.bb_group)).length;
