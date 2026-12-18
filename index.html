@@ -2795,7 +2795,7 @@ async function vBuyers(){
   const cnt=k=>data.filter(b=>(b.bb_status||'not sent')===k&&(k!=='not sent'||b.bb_group)).length;
   const warmLeft=data.filter(b=>b.bb_group==='Past buyer'&&b.bb_status==='not sent').length;
   window._buyers=data;
-  $('view').innerHTML=`<div class="card"><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h3 class="sec" style="margin:0">Buy-box emails</h3>
+  $('view').innerHTML=`<!-- Dec 18, 2026 (Damien): buy box emails retired (off, schedule removed); card hidden, history kept --><div class="card" hidden><div class="row" style="align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:240px"><h3 class="sec" style="margin:0">Buy-box emails</h3>
      <div class="small muted">From dominionlandgroup@gmail.com, weekdays at 9:30am. Warm-up: 20 emails a day the first week, 40 the second, then 75 (follow-ups included). Agents first, follow-ups on day 3, 7 and 14, stops when they reply or fill out the form.</div></div>
      <span class="chip" style="flex:0 0 auto;${sw==='on'?'background:#e6f4ec;color:#1a7a48':''}">${sw==='on'?'Sending is ON':'Sending is OFF'}</span>
      <button class="btn ghost" style="flex:0 0 auto" onclick="bbPreview()">Preview emails</button>
