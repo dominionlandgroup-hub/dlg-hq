@@ -145,7 +145,7 @@
     const yStart = Y + '-01-01', yEnd = Y + '-12-31';
     const [camps, deals, buyers] = await Promise.all([
       all(() => sb.from('campaigns').select('id,name,county,drop_date,records,cost,mail_status').eq('channel', 'mail').order('id')),
-      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,property_id,buyer_id,as_meta').order('id')),
+      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,signed_at,property_id,buyer_id,as_meta').order('id')),
       all(() => sb.from('buyers').select('id,company,name,counties,bb_submitted_at,bb_status').not('bb_submitted_at', 'is', null).order('id')),
     ]);
     const pools = camps.filter(c => !notPool(c) && (c.mail_status || 'not_sent') === 'not_sent');
@@ -173,7 +173,7 @@
     const rows = []; for (let i = 7; i >= 0; i--) { const a = addDays(wk, -7 * i), b = addDays(a, 7);
       const L = sent.filter(c => c.drop_date >= a && c.drop_date < b).reduce((x, c) => x + letters(c), 0);
       const leads = deals.filter(d => d.board === 'seller' && String(d.created_at).slice(0, 10) >= a && String(d.created_at).slice(0, 10) < b).length;
-      const cons = deals.filter(d => d.rs_signed_at && String(d.rs_signed_at).slice(0, 10) >= a && String(d.rs_signed_at).slice(0, 10) < b).length;
+      const cons = deals.filter(d => { const x = String(d.rs_signed_at || d.signed_at || '').slice(0, 10); return x && x >= a && x < b; }).length;
       const cl = deals.filter(d => isWon(d) && closeDay(d) >= a && closeDay(d) < b);
       rows.push({ a, L, leads, cons, closed: cl.length, fee: cl.reduce((x, d) => x + (Number(d.value) || 0), 0) }); }
 
