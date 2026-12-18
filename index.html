@@ -3227,7 +3227,8 @@ function impDrawCounties(){$('icCtys').innerHTML=IMP.counties.map((c,i)=>`<span 
 const IMP_LABELS={full_name:'Owner name',first_name:'First name',last_name:'Last name',mail_address:'Mailing address',mail_city:'Mailing city',mail_state:'Mailing state',mail_zip:'Mailing zip',apn:'APN',address:'Property address',city:'Property city',state:'Property state',zip:'Property zip',county:'County',fips:'FIPS',acres:'Acres',phone:'Phone',email:'Email',lat:'Latitude',lng:'Longitude',offer_code:'Offer code (optional)'};
 function impLoad(){const f=$('impFile').files[0];if(!f)return;Papa.parse(f,{header:true,skipEmptyLines:true,complete:r=>{IMP.cols=r.meta.fields||[];IMP.rows=r.data;IMP.map=impMapCols(IMP.cols);impDrawMap();impStep()}})}
 function impDrawMap(){const multi=IMP.counties.length>1;
-  $('impMap').innerHTML=`<b>Match fields</b> <span class="small muted">${IMP.rows.length.toLocaleString()} rows. We matched what we could; fix anything that's wrong.</span>
+  const _need=['mail_address','mail_city','mail_state','mail_zip','apn'].filter(k=>!IMP.map[k]),_n=Object.keys(IMP.map).filter(k=>IMP.map[k]).length;
+  $('impMap').innerHTML=`<b>Match fields</b> <span class="small muted">${IMP.rows.length.toLocaleString()} rows. ${_n} columns matched automatically; check them, and pick any left on (skip).</span>${_need.length?`<div class="small" style="color:var(--red);margin-top:4px">Still needed: ${_need.map(k=>IMP_LABELS[k]).join(', ')}</div>`:''}
    <table style="margin-top:6px">${Object.entries(IMP_LABELS).map(([k,l])=>{const need=['mail_address','mail_city','mail_state','mail_zip','apn'].includes(k)||(k==='fips'&&multi);return `<tr><td>${l}${need?' <span style="color:var(--red)">*</span>':''}</td><td><select onchange="IMP.map['${k}']=this.value||undefined;impStep()"><option value="">(skip)</option>${IMP.cols.map(c=>`<option ${IMP.map[k]===c?'selected':''}>${esc(c)}</option>`).join('')}</select></td><td class="small muted">${esc(IMP.map[k]?String((IMP.rows[0]||{})[IMP.map[k]]??'').slice(0,40):'')}</td></tr>`}).join('')}</table>`}
 async function impSave(){const msg=t=>$('impMsg').innerHTML=t,M=IMP.map,name=$('icName').value.trim();
   if(!name)return toast('Name the campaign');if(!IMP.counties.length)return toast('Pick at least one county');if(!IMP.rows.length)return toast('Upload the list');
@@ -3281,7 +3282,29 @@ const IMP_FIELDS={full_name:['ownername','owner','name','fullname','owner1fullna
   apn:['apn','parcel','parcelid','parcelnumber','propertyassessorsparcelnumberapn'],address:['propertyaddress','situsaddress','siteaddress','address'],city:['propertycity','situscity','city'],state:['propertystate','situsstate','state'],zip:['propertyzip','situszip','zip'],
   county:['county','countyname','propertycounty'],acres:['acres','lotacres','acreage','lotsizeacres'],fips:['fips','fipscode','countyfips','stcntyfips','fipscountycode'],lat:['latitude','lat'],lng:['longitude','lng','long'],offer_price:['offerprice','offer','offeramount'],offer_code:['offercode','code','referencecode']};
 const impKey=k=>k.toLowerCase().replace(/[^a-z0-9]/g,'');
-function impMapCols(cols){const m={};for(const [f,ks] of Object.entries(IMP_FIELDS)){const c=cols.find(x=>ks.includes(impKey(x)));if(c)m[f]=c}return m}
+// Dec 17, 2026 (Damien): automatic mapping for Land Insights (and other) exports. Exact header names first, then it
+// reads the header words (owner / mailing / property / situs, first / last, city / state / zip, APN / parcel, county, acres).
+// Anything it can't place stays on (skip) so he picks it.
+function impMapCols(cols){const m={},used=new Set();
+  for(const [f,ks] of Object.entries(IMP_FIELDS)){const c=cols.find(x=>!used.has(x)&&ks.includes(impKey(x)));if(c){m[f]=c;used.add(c)}}
+  const K=x=>impKey(x),has=(x,...w)=>w.some(v=>K(x).includes(v)),mail=x=>has(x,'mail','owneraddress','ownercity','ownerstate','ownerzip','taxbill');
+  const prop=x=>has(x,'property','situs','site','parcel','location')&&!mail(x);
+  const rules=[
+    ['apn',x=>/^(apn|parcelid|parcelnumber|parcelno|pin|taxid|taxparcel|apnparcelid|parcelidapn)/.test(K(x))||(has(x,'apn')&&!has(x,'formatted2'))],
+    ['fips',x=>has(x,'fips')],
+    ['county',x=>has(x,'county')&&!has(x,'fips','code')],
+    ['first_name',x=>has(x,'firstname','first')&&!has(x,'owner2','second')],
+    ['last_name',x=>has(x,'lastname','last')&&!has(x,'owner2','second','sale','sold','updated')],
+    ['full_name',x=>(has(x,'ownername','owner1','fullname','owners')||K(x)==='owner')&&!has(x,'first','last','mail','address','type','occupied')],
+    ['mail_address',x=>mail(x)&&has(x,'address','addr','street','line1')&&!has(x,'city','state','zip')],
+    ['mail_city',x=>mail(x)&&has(x,'city')],['mail_state',x=>mail(x)&&has(x,'state')],['mail_zip',x=>mail(x)&&has(x,'zip','postal')],
+    ['address',x=>(prop(x)||K(x)==='address')&&has(x,'address','addr','street')&&!has(x,'city','state','zip')],
+    ['city',x=>(prop(x)||K(x)==='city')&&has(x,'city')],['state',x=>(prop(x)||K(x)==='state')&&has(x,'state')],['zip',x=>(prop(x)||/^zip/.test(K(x)))&&has(x,'zip','postal')],
+    ['acres',x=>has(x,'acre','lotsize','lotacres')&&!has(x,'price','per')],['lat',x=>has(x,'latitude')||K(x)==='lat'],['lng',x=>has(x,'longitude')||K(x)==='lng'||K(x)==='lon'],
+    ['phone',x=>has(x,'phone','mobile','cell')],['email',x=>has(x,'email')],['offer_price',x=>has(x,'offerprice','offeramount')],['offer_code',x=>has(x,'offercode','referencecode')]];
+  for(const [f,ok] of rules){if(m[f])continue;const c=cols.find(x=>!used.has(x)&&ok(x));if(c){m[f]=c;used.add(c)}}
+  if(m.full_name&&(m.first_name||m.last_name)&&!IMP_FIELDS.full_name.includes(impKey(m.full_name))){used.delete(m.full_name);delete m.full_name}
+  return m}
 function previewImport(){const f=$('impFile').files[0];if(!f)return;Papa.parse(f,{header:true,preview:3,complete:r=>{const m=impMapCols(r.meta.fields||[]);
   $('impMap').innerHTML='<b>Columns matched:</b> '+Object.entries(m).map(([k,v])=>`${k.replace('_',' ')} ← <i>${esc(v)}</i>`).join(' · ')+(m.offer_code?'':' <br><span class="muted">No offer code column — codes will be assigned automatically.</span>')}})}
 async function runImport(){const f=$('impFile').files[0];if(!f)return toast('Choose a CSV');const msg=t=>$('impMsg').innerHTML=t;
