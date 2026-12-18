@@ -335,10 +335,10 @@
         ${tile('Full 5,000 weeks', `${fullWeeks} of ${weeksGone}`, 'weeks this year with a full drop', pct(fullWeeks, weeksGone || 1))}
       </div>${E.due ? `<div class="p27bad" style="margin-top:8px">📦 Order envelopes now. ${num(E.left)} left, about ${E.weeks} week${E.weeks === 1 ? '' : 's'} of mail.</div>` : ''}${poolN < S.pool_min ? `<div class="p27bad small" style="margin-top:8px">The pool is under ${num(S.pool_min)} owners. With the ${S.hold}-day hold, add more data so weekly drops don't run short.</div>` : ''}</div>
       ${K ? `<div class="card"><h3 style="margin-top:0">Team goals</h3><div class="small muted">Same numbers as Mary's screen, your dialer and the KPI texts.</div><div class="p27g" style="margin-top:8px">
-        ${tile('Agent calls today', `${num(K.calls_today)} / ${num(K.calls_target)}`, `${num(K.calls_week)} this week`, pct(K.calls_today, K.calls_target))}
-        ${tile('Good buy boxes this week (Mary)', `${K.bb_week} / ${K.bb_target}`, '', pct(K.bb_week, K.bb_target))}
-        ${tile('Offers this week', `${K.offers_week} / ${K.offers_target}`, '', pct(K.offers_week, K.offers_target))}
-        ${tile('Contracts signed this week', `${K.contracts_week} / ${K.contracts_target}`, '', pct(K.contracts_week, K.contracts_target))}
+        ${tile('Agent calls today', num(K.calls_today), `goal ${num(K.calls_target)} a day${K.calls_today >= K.calls_target ? ' ✓' : ''} · ${num(K.calls_week)} this week`, pct(K.calls_today, K.calls_target))}
+        ${tile('Good buy boxes this week (Mary)', K.bb_week, `goal ${K.bb_target} a week${K.bb_week >= K.bb_target ? ' ✓' : ''}`, pct(K.bb_week, K.bb_target))}
+        ${tile('Offers this week', K.offers_week, `goal ${K.offers_target} a week`, pct(K.offers_week, K.offers_target))}
+        ${tile('Contracts signed this week', K.contracts_week, `goal ${K.contracts_target} a week`, pct(K.contracts_week, K.contracts_target))}
       </div></div>` : ''}
       <div class="card"><h3 style="margin-top:0">${Y} goals</h3>${verse('goals')}<div class="p27g">
         ${tile('Letters this year', num(yrLetters), `goal ${num(S.weekly * 52)}`, pct(yrLetters, S.weekly * 52))}
