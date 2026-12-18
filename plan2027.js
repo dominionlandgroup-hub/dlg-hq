@@ -148,11 +148,17 @@
     .replace(/^iredall$/, 'iredell').replace(/^duplib$/, 'duplin').replace(/^mecklenberg$/, 'mecklenburg').replace(/^st /, 'st. ');
   const CAP = x => String(x || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   const ST5 = ['NC', 'SC', 'GA', 'TN', 'FL'], STN = { 'north carolina': 'NC', 'south carolina': 'SC', georgia: 'GA', tennessee: 'TN', florida: 'FL' };
-  const WIDE = /\b(area|areas|within|hour|hours|miles?|mi|radius|surrounding|all over|anywhere|everywhere|too many|statewide|whole state|metro|region|triad|triangle|upstate|lowcountry|coast|any)\b/i;
+  const WIDE = /\b(no specific|open to|area|areas|within|hour|hours|miles?|mi|radius|surrounding|all over|anywhere|everywhere|too many|statewide|whole state|metro|region|triad|triangle|upstate|lowcountry|coast|any)\b/i;
   async function buyAreas(deals, today) {
     const Z = await zipco();
     const CK = {}; for (const k of Z.K) { const [c, st] = k.split('|'); (CK[NM(c)] = CK[NM(c)] || []).push([c, st]); }
     const CI = {}; for (const k in Z.C) { const [c, st] = k.split('|'); (CI[NM(c)] = CI[NM(c)] || []).push([CAP(c), Z.C[k], st]); }
+    // towns and areas the zip list doesn't name (Dec 18, 2026)
+    const TOWNS = { 'mint hill': ['Mint Hill', 'Mecklenburg', 'NC'], stallings: ['Stallings', 'Union', 'NC'], 'wesley chapel': ['Wesley Chapel', 'Union', 'NC'], weddington: ['Weddington', 'Union', 'NC'],
+      marvin: ['Marvin', 'Union', 'NC'], 'lake wylie': ['Lake Wylie', 'York', 'SC'], 'tega cay': ['Tega Cay', 'York', 'SC'], 'indian land': ['Indian Land', 'Lancaster', 'SC'], mcadenville: ['McAdenville', 'Gaston', 'NC'],
+      'holden beach': ['Holden Beach', 'Brunswick', 'NC'], 'boiling spring lakes': ['Boiling Spring Lakes', 'Brunswick', 'NC'], 'ocean ridge plantation': ['Ocean Isle Beach', 'Brunswick', 'NC'], 'surf city': ['Surf City', 'Pender', 'NC'],
+      'mt pleasant': ['Mount Pleasant', 'Cabarrus', 'NC'], 'uptown charlotte': ['Charlotte', 'Mecklenburg', 'NC'] };
+    for (const k in TOWNS) (CI[k] = CI[k] || []).unshift(TOWNS[k]);
     const B = await all(() => sb.from('buyers').select('id,company,name,kind,counties,cities,zips,lot_sizes,price_ranges,lot_type,buy_box,bb_group,bb_status,bb_submitted_at,created_at').order('id'));
     const ids = [...new Set(deals.filter(d => isWon(d) && closeDay(d) >= '2025-01-01').map(d => d.property_id).filter(Boolean))], P = {};
     for (let i = 0; i < ids.length; i += 200) { const { data } = await sb.from('properties').select('id,address,city,zip,county,state').in('id', ids.slice(i, i + 200)); (data || []).forEach(p => P[p.id] = p); }
@@ -165,7 +171,7 @@
     for (const b of B) {
       if (/bounced|removed|stopped|merged/i.test(b.bb_status || '') || b.kind === 'lender' || b.bb_group === 'Building buyers list') continue;
       if (/\bhouses?\b|townhom|condo/i.test(b.buy_box || '') && !/\blots?\b|land|teardown/i.test((b.buy_box || '') + ' ' + (b.lot_type || ''))) continue; // house-only buyers aren't lot buyers
-      const who = b.company || b.name || 'Buyer', all3 = [...(b.counties || []), ...(b.cities || []), ...(b.zips || [])].join(' , ');
+      const who = (b.kind === 'agent' && b.name && b.company && b.name !== b.company) ? b.name + ' (' + b.company + ')' : (b.company || b.name || 'Buyer'), all3 = [...(b.counties || []), ...(b.cities || []), ...(b.zips || [])].join(' , ');
       if (!all3.trim()) continue;
       let bst = (all3.match(/\b(NC|SC|GA|TN|FL)\b/) || [])[1] || Object.entries(STN).find(([k]) => all3.toLowerCase().includes(k))?.[1];
       if (!bst) { const zs = (all3.match(/\b\d{5}\b/g) || []).map(z => Z.Z[z]).filter(Boolean); if (zs.length) bst = zs[0][2]; }
@@ -176,7 +182,12 @@
       const T = {}; const mine = (c, st) => T[c + '|' + st] || (T[c + '|' + st] = { c, st, whole: false, cities: new Set(), zips: new Set() });
       // split answers like "Asheville-Candler-Arden" or "Tri County area: Burke, Caldwell and Catawba counties" into places
       const known = x => { const t = NM(String(x).replace(/\b(NC|SC)\b/g, '')); return !!(CK[t] || CI[t]); };
-      const clean = x => String(x).replace(/\b(counties|tri[- ]?county area|county area|zip codes?|zips?)\b/ig, ' ').replace(/^\s*(and|or)\s+/i, '').replace(/[.]+$/, '').trim();
+      const clean = x => String(x).replace(/\b(counties|tri[- ]?county area|county area|zip codes?|zips?)\b/ig, ' ').replace(/^\s*((and )?also|and|or|including|incl\.?)\s+/i, '').replace(/[.()]+/g, ' ').replace(/\s+/g, ' ').trim();
+      // find known counties / towns inside a longer answer ("Bolivia NC SeaWatch", "Pender onslow duplib", "within 1 hr of uptown Charlotte")
+      const SKIPW = /^(north|south|east|west|central|western|eastern|northern|southern|city|lake|beach|county|area|hour|minutes|surrounding|anywhere|plantation|estates|edge|only|these|are|the|of|within|uptown|drive|from|so)$/;
+      const scan = x => { if (/savannah|pooler|rincon|georgia|nashville|tennessee|florida/i.test(x)) return []; const w = NM(x.replace(/\b(NC|SC)\b/g, ' ')).split(' ').filter(Boolean), out = [];
+        for (let i = 0; i < w.length;) { let hit = 0; for (let n = Math.min(4, w.length - i); n >= 1; n--) { const g = NM(w.slice(i, i + n).join(' ')); if ((CK[g] || CI[g]) && g.length > 2 && !SKIPW.test(g)) { out.push(w.slice(i, i + n).join(' ')); hit = n; break; } } i += hit || 1; }
+        return out; };
       const toks = (arr, field) => (arr || []).flatMap(x => String(x).split(/[\/,;&\n]|\s+and\s+|\s+or\s+/i))
         .flatMap(x => { x = clean(x); return known(x) || /\b\d{5}\b/.test(x) ? [x] : x.split(/\s*[-–:]\s*/).map(clean); })
         .map(x => [x.trim(), field]).filter(x => x[0]);
@@ -185,12 +196,14 @@
         if (zs) { for (const z of zs) { const r = Z.Z[z]; if (!r) { continue; } mine(r[1], r[2]).zips.add(z); } continue; }
         const st = (raw.match(/\b(NC|SC|GA|TN|FL)\b/) || [])[1] || Object.entries(STN).find(([k]) => raw.toLowerCase().includes(k))?.[1] || bst;
         const t = NM(raw.replace(/\b(NC|SC|GA|TN|FL)\b/g, '').replace(/north carolina|south carolina|georgia|tennessee|florida/ig, ''));
-        if (!t || /^(nc|sc|n\/a|na|none|no|yes|all|-)$/.test(t)) continue;
+        if (!t || t.length < 3 || /^\d{1,4}$/.test(t) || /^(nc|sc|n\/a|na|none|no|yes|all|-)$/.test(t)) continue;
         const asCounty = CK[t], asCity = CI[t];
         const saysCounty = /county|\bco\.?\b/i.test(raw);
-        if (asCounty && (field === 'c' || saysCounty || !asCity)) { const [c, s2] = pick(asCounty, st); mine(c, s2).whole = true; continue; }
+        const cIn = asCounty && asCounty.some(o => o[1] === st), yIn = asCity && asCity.some(o => o[2] === st);
+        if (asCounty && (cIn || !yIn) && (field === 'c' || saysCounty || !asCity || !yIn)) { const [c, s2] = pick(asCounty, st); mine(c, s2).whole = true; continue; }
         if (asCity) { const [cn, c, s2] = pick(asCity, st); mine(c, s2).cities.add(cn); continue; }
-        loose.push({ who, text: raw + (WIDE.test(raw) ? '' : ' (not a county, city or zip we know)') });
+        const found = scan(raw); if (found.length) { for (const f of found) { const tf = NM(f); if (CK[tf] && (!CI[tf] || field === 'c')) { const [c, s2] = pick(CK[tf], st); mine(c, s2).whole = true; } else { const [cn, c, s2] = pick(CI[tf], st); mine(c, s2).cities.add(cn); } } continue; }
+        if (!WIDE.test(raw) && (bst === 'NC' || bst === 'SC') && !/only developments|south carolina|north carolina|testville|savannah|pooler|rincon|georgia|nashville|tennessee|florida/i.test(raw)) loose.push({ who, text: raw });
       }
       for (const t of Object.values(T)) { const a = area(t.c, t.st); a.buyers.set(b.id, spec); if (spec.form && spec.bb > a.lastBB) a.lastBB = spec.bb;
         if (t.cities.size || t.zips.size) { t.cities.forEach(x => add(a.cities, x, who)); t.zips.forEach(x => add(a.zips, x, who)); spec.parts[a.key] = [...t.cities, ...[...t.zips].map(z => 'zip ' + z)]; }
@@ -343,7 +356,7 @@
         <div class="small" style="margin-top:8px">North and South Carolina only · ${ranked.length} areas · ${notYet} not pulled yet${newRows.length ? '' : ''}</div>
         ${newRows.length ? `<div class="p27bad small" style="margin-top:4px">🆕 New buy boxes with places you haven't pulled: ${newRows.map(a => esc(a.county + ' ' + a.st + ' (' + a.todo.join(', ') + ')')).join(' · ')}</div>` : ''}
         <div style="margin-top:8px">${ranked.map((a, i) => areaRow(a, i)).join('') || '<div class="muted">No buy boxes or closed deals yet.</div>'}</div>
-        ${AR.loose.length ? `<details style="margin-top:10px"><summary>Buyers with a wide or unclear area (${AR.loose.length})</summary><div class="small muted" style="margin:4px 0">These answers don't name a county, city or zip, so they aren't on the list above. Ask the buyer to narrow it down, or add their counties on the Buyers page.</div>${AR.loose.map(x => `<div class="small" style="margin:3px 0"><b>${esc(x.who)}</b>: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>
+        ${AR.loose.length ? `<details style="margin-top:10px"><summary>Places to check by hand (${AR.loose.length})</summary><div class="small muted" style="margin:4px 0">These name a place I couldn't match to a county. Add the county on the Buyers page and it moves up to the list.</div>${AR.loose.map(x => `<div class="small" style="margin:3px 0"><b>${esc(x.who)}</b>: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>
       <div class="card"><h3 style="margin-top:0">🤝 Top agents</h3><div class="small muted">Agents who sent a buy box, have builders looking, or closed deals with you. Your best agents get first look on every deal.</div>
         ${topAgents.length ? `<div class="tw"><table><tr><th>Agent</th><th>Buy box</th><th class="r">Calls with builders / links sent</th><th class="r">Deals closed</th><th class="r">Commission paid</th><th class="r">Owed</th><th>Last</th></tr>${topAgents.map(a => `<tr><td><b>${esc(a.name)}</b>${a.office ? ` <span class="small muted">· ${esc(a.office)}</span>` : ''}</td><td>${a.bb ? '✅' : '—'}</td><td class="r">${a.warm || '—'}</td><td class="r">${a.deals || '—'}</td><td class="r">${a.comm ? usd(a.comm) : '—'}</td><td class="r ${a.owed ? 'p27bad' : ''}">${a.owed ? usd(a.owed) : '—'}</td><td class="small">${a.last ? fmtDate(a.last) : ''}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">No agents yet.</div>'}</div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}

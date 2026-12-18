@@ -24,7 +24,7 @@
 <script src="followups.js?v=5"></script>
 <script src="split.js?v=28"></script>
 <script src="scorecard.js?v=15"></script>
-<script src="plan2027.js?v=13"></script>
+<script src="plan2027.js?v=15"></script>
 <script src="drip.js?v=1"></script>
 <script src="checklist.js?v=1"></script>
 <script src="builderhub.js?v=1"></script>
@@ -2815,7 +2815,7 @@ function bshort(b){const sh=x=>String(x).replace(/Under \$?50k/i,'<$50k').replac
 let _MARYBB=new Set(); // buyer ids of Mary's complete (counted) agent buy boxes
 function blabel(b){return b.bb_group==='Past buyer'?BLABELS[0]:_MARYBB.has(b.id)?BLABELS[2]:b.bb_submitted_at?BLABELS[1]:BLABELS[3]} // Agent = Mary's complete agent buy boxes (Dec 18, 2026)
 const B_SC=/\b(york|lancaster|chester|chesterfield|greenville|spartanburg|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|kershaw|fairfield|aiken|florence|sumter|georgetown|laurens|newberry|union sc|cherokee sc|beaufort sc)\b/i,
-  B_FL=/\b(lee fl|collier|charlotte fl|sarasota|manatee|hillsborough|pinellas|pasco|polk fl|orange fl|osceola|duval|st\.? johns|volusia|brevard|lake fl)\b/i,
+  B_FL=/\b(lee fl|collier|charlotte fl|sarasota|manatee|hillsborough|pinellas|pasco|polk fl|orange fl|osceola|duval|st\.? johns|volusia|brevard fl|lake fl)\b/i,
   B_TN=/\b(davidson tn|williamson|rutherford tn|wilson tn|sumner|maury|knox tn|hamilton tn)\b/i;
 function bstate(b){const t=[...(b.counties||[]),...(b.cities||[])].join(', ');if(!t.trim())return '';const m=t.match(/\b(NC|SC|FL|TN|GA)\b/);if(m)return m[1];if(B_SC.test(t))return 'SC';if(B_FL.test(t))return 'FL';if(B_TN.test(t))return 'TN';return 'NC'}
 async function vBuyers(){
