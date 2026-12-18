@@ -193,6 +193,14 @@
       for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; area(c).buyers.add(b.company || b.name || 'Buyer'); } }
     const ranked = Object.entries(A).sort((x, y) => (y[1].f - x[1].f) || (y[1].n - x[1].n) || (y[1].buyers.size - x[1].buyers.size));
     const tier = (v, i) => v.n ? (i < 5 ? 'Pull first' : 'Pull next') : 'Buy box only';
+    // New buy boxes waiting to be pulled (Dec 18, 2026, Damien): every county from a buy box saved in the last 60 days
+    // that hasn't been marked pulled since that buy box came in. "Mark pulled" after the Land Insights pull for that county.
+    let PULLED = {}; try { const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle(); PULLED = (pr && pr.data) || {}; } catch (e) {}
+    const NEWBB = {}; const cut = addDays(today, -60);
+    for (const b of buyers) { if (/bounced|removed|stopped/i.test(b.bb_status || '')) continue; const d = String(b.bb_submitted_at || '').slice(0, 10); if (d < cut) continue;
+      for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; if (PULLED[c] && PULLED[c] >= d) continue;
+        const e = NEWBB[c] || (NEWBB[c] = { last: d, who: new Set() }); if (d > e.last) e.last = d; e.who.add(b.company || b.name || 'Buyer'); } }
+    const newRows = Object.entries(NEWBB).sort((x, y) => y[1].last.localeCompare(x[1].last));
 
     const poolWeeks = S.weekly ? Math.floor(poolN / S.weekly) : 0;
     const pre = !started ? `<div class="small muted" style="margin:6px 0">The ${Y} numbers start counting on January 1. Until then, closings by county and source show the last 12 months.</div>` : '';
@@ -224,6 +232,8 @@
         ${Object.entries(byC).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div>
         <h3>Where deals came from</h3><div class="tw"><table><tr><th>Source</th><th class="r">Deals</th><th class="r">Fees</th></tr>
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
+      <div class="card"><h3 style="margin-top:0">🆕 New buy boxes to pull</h3><div class="small muted">Counties from buy boxes that came in over the last 60 days and haven't been pulled yet. Pull the county in Land Insights, upload it with Import List, then press Mark pulled.</div>
+        ${newRows.length ? `<div class="tw"><table><tr><th>County</th><th>Buy box from</th><th>Came in</th><th></th></tr>${newRows.map(([c, v]) => `<tr><td><b>${esc(c)}</b>${A[c] && A[c].n ? ` <span class="small muted">(${A[c].n} closed)</span>` : ''}</td><td class="small">${esc([...v.who].join(', '))}</td><td class="small">${fmtDate(v.last)}</td><td><button class="btn sm" onclick="p27Pulled('${esc(c).replace(/'/g, "\\'")}')">Mark pulled</button></td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">Nothing waiting. Every new buy box area has been pulled.</div>'}</div>
       <div class="card"><h3 style="margin-top:0">Areas to pull</h3><div class="small muted">Ranked by where you've made the most money, then the most deals (all closed deals since 2025). Counties with buy boxes but no closings yet come last. Pull from Land Insights in this order.</div>
         <div class="tw"><table><tr><th>#</th><th>County</th><th class="r">Deals</th><th class="r">Fees</th><th class="r">Avg fee</th><th class="r">Biggest</th><th class="r">Buyers</th><th>Priority</th></tr>
         ${ranked.map(([c, v], i) => `<tr><td>${i + 1}</td><td><b>${esc(c)}</b></td><td class="r">${v.n || '—'}</td><td class="r">${v.f ? usd(v.f) : '—'}</td><td class="r">${v.n ? usd(v.f / v.n) : '—'}</td><td class="r">${v.max ? usd(v.max) : '—'}</td><td class="r">${v.buyers.size || '—'}</td><td class="${v.n && i < 5 ? 'p27ok' : 'small muted'}">${tier(v, i)}</td></tr>`).join('')}</table></div></div>
@@ -235,6 +245,12 @@
     </div>`;
   }
 
+  window.p27Pulled = async function (county) {
+    const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle();
+    const d = { ...((pr && pr.data) || {}), [county]: ymd(Date.now()) };
+    const { error } = await sb.from('hub_targets').upsert({ key: 'pulled_counties', data: d }, { onConflict: 'key' });
+    if (error) { toast('Could not save: ' + error.message); return; } toast(county + ' marked pulled'); vPlan2027();
+  };
   window.p27Edit = async function () {
     const S = await settings();
     openDrawer(head('2027 plan settings') + `<div class="card">
