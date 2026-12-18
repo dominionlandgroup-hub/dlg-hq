@@ -176,8 +176,8 @@
       const T = {}; const mine = (c, st) => T[c + '|' + st] || (T[c + '|' + st] = { c, st, whole: false, cities: new Set(), zips: new Set() });
       const toks = (arr, field) => (arr || []).flatMap(x => String(x).split(/[\/,;&\n]|\s+and\s+|\s+or\s+/i)).map(x => [x.trim(), field]).filter(x => x[0]);
       for (const [raw, field] of [...toks(b.counties, 'c'), ...toks(b.cities, 'y'), ...toks(b.zips, 'z')]) {
-        const zs = raw.match(/\b\d{5}\b/g);
-        if (zs) { for (const z of zs) { const r = Z.Z[z]; if (!r) { loose.push({ who, text: 'zip ' + z + ' (not in NC, SC, GA, TN or FL)' }); continue; } mine(r[1], r[2]).zips.add(z); } continue; }
+        const zs = raw.match(/\b\d{5}\b/g); if (/\b(GA|TN|FL)\b|georgia|tennessee|florida/i.test(raw)) continue;
+        if (zs) { for (const z of zs) { const r = Z.Z[z]; if (!r) { continue; } mine(r[1], r[2]).zips.add(z); } continue; }
         const st = (raw.match(/\b(NC|SC|GA|TN|FL)\b/) || [])[1] || Object.entries(STN).find(([k]) => raw.toLowerCase().includes(k))?.[1] || bst;
         const t = NM(raw.replace(/\b(NC|SC|GA|TN|FL)\b/g, '').replace(/north carolina|south carolina|georgia|tennessee|florida/ig, ''));
         if (!t || /^(nc|sc|n\/a|na|none|no|yes|all|-)$/.test(t)) continue;
@@ -212,23 +212,31 @@
       const dz = a.isWhole ? [] : [...new Set(a.deals.filter(d => d.zip && !zips.includes(d.zip) && !cityN.has(NM(d.city))).map(d => ((d.city ? CAP(d.city) + ' ' : '') + d.zip)))].sort();
       a.pull = a.isWhole ? 'Whole county' : [a.cities.size ? [...a.cities.keys()].sort().join(', ') : '', zips.length ? 'zip ' + zips.join(', ') : '', dz.length ? dz.join(', ') + ' (where you closed)' : ''].filter(Boolean).join(' · ');
       a.pullZips = zips; a.dealZips = dz;
-      const pd = PULLED[a.key] || PULLED[a.county] || '';
-      a.pulled = pd; a.isNew = !!a.lastBB && a.lastBB >= addDays(today, -60) && (!pd || pd < a.lastBB);
-      return a; }).sort((x, y) => (y.f - x.f) || (y.n - x.n) || (y.buyers.size - x.buyers.size) || x.county.localeCompare(y.county));
+      // what to pull = everything above, minus what was already pulled from Land Insights (duplicate check)
+      a.places = a.isWhole ? ['whole county'] : [...[...a.cities.keys()].sort(), ...zips.map(z => 'zip ' + z), ...dz.map(x => x + ' (where you closed)')];
+      const pd = PULLED[a.key] && typeof PULLED[a.key] === 'object' ? PULLED[a.key] : null; // only Land Insights pulls (Dec 2026 on) count
+      a.pulled = pd ? pd.d : '';
+      if (!pd) a.todo = a.places;
+      else if (pd.whole) a.todo = [];
+      else if (a.isWhole) a.todo = ['whole county (you only pulled part of it before)'];
+      else { const had = new Set((pd.places || []).map(NM)), hadC = new Set((pd.places || []).filter(x => !/^zip /.test(x)).map(NM));
+        a.todo = a.places.filter(x => { if (had.has(NM(x))) return false; const z = (x.match(/\b\d{5}\b/) || [])[0]; return !(z && Z.Z[z] && hadC.has(NM(Z.Z[z][0]))); }); }
+      a.isNew = !!pd && a.todo.length > 0;
+      return a; }).filter(a => a.st === 'NC' || a.st === 'SC').sort((x, y) => (y.f - x.f) || (y.n - x.n) || (y.buyers.size - x.buyers.size) || x.county.localeCompare(y.county));
     const seen = new Set(); return { list, loose: loose.filter(x => { const k = x.who + x.text; if (seen.has(k)) return false; seen.add(k); return true; }) };
   }
   function areaRow(a, i) {
     const bs = [...a.buyers.values()].sort((x, y) => (y.past - x.past) || y.bb.localeCompare(x.bb));
     const tag = a.n && i < 5 ? '<span class="p27ok">Pull first</span>' : a.n ? 'Pull next' : 'Buy box only';
-    return `<details class="p27a"><summary><b>${esc(a.county)} County, ${esc(a.st)}</b>${a.isNew ? ' <span class="p27bad small">🆕 new buy box</span>' : ''}
+    return `<details class="p27a"><summary><b>${esc(a.county)} County, ${esc(a.st)}</b>${a.isNew ? ' <span class="p27bad small">🆕 new places to pull</span>' : !a.pulled ? ' <span class="small muted">· not pulled yet</span>' : ' <span class="p27ok small">✓ pulled</span>'}
       <div class="small">${a.isWhole ? '<b>Whole county</b>' : esc(a.pull)}</div>
-      <div class="small muted">${bs.length} buyer${bs.length === 1 ? '' : 's'} · ${a.n ? `${a.n} closed · ${usd(a.f)}` : 'no closings yet'} · ${tag}${a.pulled ? ` · pulled ${fmtDate(a.pulled)}` : ''}</div></summary>
+      <div class="small muted">${bs.length} buyer${bs.length === 1 ? '' : 's'} · ${a.n ? `${a.n} closed · ${usd(a.f)}` : 'no closings yet'} · ${tag}${a.pulled ? ` · pulled ${fmtDate(a.pulled)}${a.todo.length ? '' : ', nothing new since'}` : ''}</div></summary>
       <div style="margin:6px 0 4px 4px">
-        <div><b>Pull in Land Insights:</b> ${a.isWhole ? `all of ${esc(a.county)} County, ${esc(a.st)}` : esc(a.pull)}</div>
+        ${a.pulled ? (a.todo.length ? `<div class="p27bad"><b>New since your ${fmtDate(a.pulled)} pull:</b> ${esc(a.todo.join(', '))}</div><div class="small muted">Pull only these. The rest was already pulled, so it would be a duplicate.</div>` : `<div class="p27ok">Already pulled ${fmtDate(a.pulled)}. Every new buy box here is inside what you pulled, so there's nothing new to pull.</div>`) : `<div><b>Pull in Land Insights:</b> ${a.isWhole ? `all of ${esc(a.county)} County, ${esc(a.st)}` : esc(a.pull)}</div>`}
         ${a.isWhole && (a.cities.size || a.zips.size) ? `<div class="small muted">Some buyers here only want ${esc([...a.cities.keys(), ...[...a.zips.keys()].map(z => 'zip ' + z)].join(', '))}, but another buyer takes the whole county, so pull it once, whole.</div>` : ''}
         ${bs.length ? `<div style="margin-top:6px"><b>Buyers</b></div>${bs.map(b => `<div class="small" style="margin:3px 0">${b.past ? '⭐ ' : ''}<b>${esc(b.who)}</b>: ${esc([...new Set(b.parts[a.key] || [])].join(', '))}${b.sizes.length ? ' · ' + esc(b.sizes.join(', ')) : ''}${b.prices.length ? ' · ' + esc(b.prices.join(', ')) : ''}${b.type ? ' · ' + esc(b.type) : ''}${b.bb ? ` <span class="muted">· ${b.form ? 'buy box' : 'added'} ${fmtDate(b.bb)}</span>` : ''}</div>`).join('')}` : '<div class="small muted" style="margin-top:6px">No buyer has this area in their buy box yet. It\'s here because you closed deals here.</div>'}
         ${a.deals.length ? `<div style="margin-top:6px"><b>Closed deals here (since 2025)</b></div>${a.deals.sort((x, y) => y.day.localeCompare(x.day)).map(d => `<div class="small" style="margin:3px 0">${esc(d.label)}${d.zip ? ' ' + esc(d.zip) : ''} · ${fmtDate(d.day)} · ${usd(d.fee)}</div>`).join('')}` : ''}
-        <button class="btn sm" style="margin-top:8px" onclick="p27Pulled('${esc(a.key).replace(/'/g, "\\'")}')">Mark pulled</button></div></details>`;
+        ${a.pulled && !a.todo.length ? '' : `<button class="btn sm" style="margin-top:8px" onclick="p27Pulled('${esc(a.key).replace(/'/g, "\\'")}')">${a.pulled && a.todo.length ? 'Mark new places pulled' : 'Mark pulled'}</button>`}</div></details>`;
   }
 
   async function render() {
@@ -280,7 +288,8 @@
     // asked for, plus every area where a deal closed since 2025 (with the deals listed as the reference). A county that any
     // buyer takes whole is pulled whole, so its cities and zips aren't double counted. Ranked by fees, then deals, then buyers.
     const AR = await buyAreas(deals, today);
-    const ranked = AR.list, newRows = AR.list.filter(a => a.isNew);
+    const ranked = AR.list, newRows = AR.list.filter(a => a.isNew), notYet = AR.list.filter(a => !a.pulled).length;
+    window.__p27A = {}; AR.list.forEach(a => window.__p27A[a.key] = { whole: a.isWhole, places: a.places });
     // Top agents (Dec 18, 2026, Damien: agents connect us with the buyers; we pay them 2.5%)
     const TA = {}; const nk = x => String(x || '').toLowerCase().replace(/\s*\(.*$/, '').replace(/[^a-z]/g, '');
     try {
@@ -325,8 +334,9 @@
         ${Object.entries(byC).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div>
         <h3>Where deals came from</h3><div class="tw"><table><tr><th>Source</th><th class="r">Deals</th><th class="r">Fees</th></tr>
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
-      <div class="card"><h3 style="margin-top:0">📍 Buy box areas to pull</h3><div class="small muted">Every lot buyer's area and every area where you closed a deal since 2025, ranked by fees, then deals. Tap an area to see exactly what to pull, who wants it and the deals you closed there. Pull it in Land Insights, upload it with Import List, then press Mark pulled. New buy boxes show up here on their own.</div>
-        ${newRows.length ? `<div class="p27bad small" style="margin-top:8px">🆕 ${newRows.length} area${newRows.length === 1 ? '' : 's'} with a new buy box not pulled yet: ${newRows.map(a => esc(a.county + ' ' + a.st)).join(' · ')}</div>` : ''}
+      <div class="card"><h3 style="margin-top:0">📍 Buy box areas to pull</h3><div class="small muted">Every lot buyer's area in North and South Carolina and every area where you closed a deal since 2025, ranked by fees, then deals. When a new buy box comes in, it checks what you already pulled from Land Insights and shows only the new places, so you don't pull the same data twice. Tap an area to see exactly what to pull, who wants it and the deals you closed there. Pull it in Land Insights, upload it with Import List, then press Mark pulled. New buy boxes show up here on their own.</div>
+        <div class="small" style="margin-top:8px">North and South Carolina only · ${ranked.length} areas · ${notYet} not pulled yet${newRows.length ? '' : ''}</div>
+        ${newRows.length ? `<div class="p27bad small" style="margin-top:4px">🆕 New buy boxes with places you haven't pulled: ${newRows.map(a => esc(a.county + ' ' + a.st + ' (' + a.todo.join(', ') + ')')).join(' · ')}</div>` : ''}
         <div style="margin-top:8px">${ranked.map((a, i) => areaRow(a, i)).join('') || '<div class="muted">No buy boxes or closed deals yet.</div>'}</div>
         ${AR.loose.length ? `<details style="margin-top:10px"><summary>Buyers with a wide or unclear area (${AR.loose.length})</summary><div class="small muted" style="margin:4px 0">These answers don't name a county, city or zip, so they aren't on the list above. Ask the buyer to narrow it down, or add their counties on the Buyers page.</div>${AR.loose.map(x => `<div class="small" style="margin:3px 0"><b>${esc(x.who)}</b>: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>
       <div class="card"><h3 style="margin-top:0">🤝 Top agents</h3><div class="small muted">Agents who sent a buy box, have builders looking, or closed deals with you. Your best agents get first look on every deal.</div>
@@ -341,7 +351,8 @@
 
   window.p27Pulled = async function (county) {
     const { data: pr } = await sb.from('hub_targets').select('data').eq('key', 'pulled_counties').maybeSingle();
-    const d = { ...((pr && pr.data) || {}), [county]: ymd(Date.now()) };
+    const cur = (window.__p27A || {})[county] || { whole: false, places: [] }, old = (pr && pr.data) || {}, prev = old[county] && typeof old[county] === 'object' ? old[county] : null;
+    const d = { ...old, [county]: { d: ymd(Date.now()), whole: cur.whole || !!(prev && prev.whole), places: [...new Set([...((prev && prev.places) || []), ...cur.places])] } };
     const { error } = await sb.from('hub_targets').upsert({ key: 'pulled_counties', data: d }, { onConflict: 'key' });
     if (error) { toast('Could not save: ' + error.message); return; } toast(county.replace('|', ', ') + ' marked pulled'); vPlan2027();
   };
