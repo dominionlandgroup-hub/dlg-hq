@@ -134,7 +134,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
   </header>
   <div class="pv hidden" id="pvBar" role="status"></div>
   <div class="wrap">
-    <aside><div class="mode" role="group" aria-label="Who are you calling"><button type="button" data-m="sellers" aria-pressed="true">🏡 Sellers</button><button type="button" data-m="builders" aria-pressed="false">🏗️ Builders</button><button type="button" data-m="agents" aria-pressed="false">🤝 Agents</button></div><div class="qsearch"><input id="qSearch" type="search" placeholder="🔎 Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">📋 Your leads</h3><div id="queue"></div></aside>
+    <aside><div class="qsearch"><input id="qSearch" type="search" placeholder="🔎 Search name, phone or address" aria-label="Search leads" autocomplete="off"></div><div id="missed"></div><div id="sres"></div><h3 id="qHead">📋 Your leads</h3><div id="queue"></div></aside>
     <main id="main"><div class="empty">Loading…</div></main>
   </div>
 </div>
@@ -217,122 +217,24 @@ $('outBtn').onclick=()=>signOut(false);
 const SITE_LINKS=()=>SITES.map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener noreferrer">${n}</a>`).join(' · ');
 function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
  ['start','Start here',`
+  <h3>Your job</h3><p>You call buyer's agents and get buy boxes from agents who have builder clients looking for lots. That's the whole job. You never talk price or offer a lot. Damien does that.</p>
   <h3>Your first day</h3><ol>
    <li>Sign in here with your own login. Never use anyone else's.</li>
    <li>Open Quo on your line ${window.LINE||'(704) 275-5457'} and check that it shows your name, ${me}.</li>
-   <li>Use the <b>Quo desktop app</b> (not the website) and make it your default calling app, so the green <b>Call</b> buttons open Quo with the number filled in. Windows: Settings → search "default apps" → "Choose default apps by protocol" → set <b>TEL</b> to Quo, then restart your browser. Mac: open FaceTime → Settings → "Default for calls" → Quo.</li>
-   <li>Read the SOP, Seller FAQ, Builders and Pay tabs.</li>
+   <li>Use the <b>Quo desktop app</b> (not the website) and make it your default calling app, so the green <b>Call</b> buttons open Quo with the number filled in.</li>
+   <li>Read the Agents and Pay tabs.</li>
    <li>Say the opening line out loud 3 times before your first call.</li>
-   <li>Call from the top of your list down. Log every call before you open the next lead.</li>
-   <li>Some owners have more than one lot. Their notes say <b>SAME OWNER - OTHER LOTS</b>. Ask about every lot on the same call: "I see your family also has the lot on ___. Would you look at an offer on that one too?" Log the call once, on the lead you opened.</li>
-   <li>At the end of your shift, send Damien your end-of-day report (template in the SOP tab).</li></ol>
+   <li>Call from the top of your list down. Log every call before you open the next agent.</li></ol>
   <h3>When to text Damien</h3><p>Use the <b>Text Damien</b> button at the top, only for:</p><ul>
-   <li><b>Hot lead you can't hold:</b> the seller has another offer or wants an answer today but can't stay on the line. (Sellers who can hold go through the red Hot seller button instead.)</li>
-   <li><b>Emergency:</b> someone is threatening, mentions a lawyer, or this screen stops working so you can't call.</li></ul>
-  <p>Everything else goes in your call note or your end-of-day report.</p>
-  <h3>Never say</h3><ul>
-   <li>"We're builders." Say: "We source land for builders."</li>
-   <li>A price or an offer. Ask "Do you have a price in mind?" and write it down. Damien makes every offer.</li>
-   <li>A closing date or how fast we can close. Damien covers that on the call.</li>
-   <li>Anything to pressure them. If they say no, thank them and log Not interested.</li></ul>
+   <li><b>Hot:</b> an agent has a builder who needs a lot right now and wants to talk today.</li>
+   <li><b>Emergency:</b> someone is threatening, or this screen stops working so you can't call.</li></ul>
+  <p>Everything else goes in your call note.</p>
   <h3>Keep it private</h3><ul>
-   <li>Never screenshot, copy or save lead names, numbers or notes outside this screen.</li>
-   <li>Never save seller numbers in your personal phone. Call only from Quo.</li>
-   <li>Never use these leads for anyone else, during or after your time with DLG.</li></ul>`],
- ['sop','SOP',`
-  <h3>Your day</h3><p>You call owners and heirs of vacant land in North and South Carolina and book calls for Damien. You never make offers.</p><ol>
-   <li>Make every call from your Quo line ${window.LINE||'(704) 275-5457'}. Every call is recorded.</li>
-   <li>Work your list from the top down. It is already in order: follow-ups due today first, then the leads that owe the most in back taxes.</li>
-   <li>For each lead: read the lead card, dial, say the opening line, then log the call before you open the next lead.</li>
-   <li>No answer: hang up and call right back, up to 3 times in a row. On the 3rd try leave the voicemail. If the number is a mobile, send the text right after. Log it once as Left voicemail and tick "I sent the text".</li>
-   <li>Call during your shift, 11am to 7:30pm Eastern.</li></ol>
-  <h3>Which number to call</h3><p>Call the person under "Call first" on the lead card. If the owner has died, that is an heir, never the owner.</p><ol>
-   <li>Start with the MAIN contact's mobile numbers, then their landlines, top to bottom.</li>
-   <li>If none of the main contact's numbers reach them, move to the next person in the notes.</li>
-   <li>Pick the exact number you dialed on this screen before you save.</li></ol>
-  <p>Never call a number marked DO NOT USE, a number belonging to someone who has died, a number struck through in red, or anyone who asked not to be called again.</p>
-  <p>If the person who answers isn't the person you asked for, ask if they know how to reach them. If not, log <b>Bad number</b> and try the next number. When the last number is marked bad, the lead goes back to research on its own. When new numbers or other heirs are found, it comes back to your list.</p>
-  <h3>Keep hammering</h3><ul><li>Call every heir on the card, not just the first one. Try each person's mobile first, then their other numbers.</li><li>Ask everyone who answers: "How are you related to [owner]?" Write the answer in "Who did you talk to" (e.g. "Gloria Smith - daughter"). If they aren't family, ask who in the family you should talk to and get that number.</li><li>A lead that gets 3 no-answers or voicemails in a row rests for 7 days, then comes back to your list. After 10 tries with no answer it goes back to research.</li></ul>
-  <h3>🗒️ Call script</h3><p>Use Mr. or Ms. and their last name, and name the property. The opening line at the top of each lead is filled in for you.</p>
-  <table><tr><th>They say</th><th>You say</th><th>Log it as</th></tr>
-   <tr><td>Yes or maybe</td><td>"Great. Do you have a price in mind?" Write it down, then: "Damien handles the details and the offer himself. Let's get a quick call on his calendar. What day this week works for you?" Press <b>Book the call with Damien</b> on the lead and book it with them on the line. Then ask about the heirs: how many there are, their names, whether they all agree, whether an estate was opened and who the executor is, and whether everyone is willing and able to sign. Get the other heirs' numbers. Write it all in the heir check.</td><td>Appointment set</td></tr>
-   <tr><td>"How much will you pay?"</td><td>"Do you have a price in mind?" Write it down, then: "Damien goes over numbers himself. He looks at the property first so he can give you a real offer. Let's get you on his calendar."</td><td>Appointment set or Follow up</td></tr>
-   <tr><td>"Not right now"</td><td>"No problem. When would be a better time to check back?"</td><td>Follow up</td></tr>
-   <tr><td>No</td><td>"Understood. Thank you for your time, have a good day."</td><td>Not interested</td></tr>
-   <tr><td>Wrong person</td><td>"Do you know how I can reach [name]?"</td><td>Bad number (if no help)</td></tr>
-   <tr><td>Voicemail (3rd try)</td><td>"Hi Ms. Johnson, this is ${me} with Dominion Land Group. I was inquiring about your vacant lot at 2364 Main Street, Monroe. We wanted to see if you had any interest in selling. If so, give us a call back or send a text to ${window.LINE||'(704) 275-5457'}. Thank you." It's filled in for you on every lead. When there's no street address it names the county instead, like "your 2 vacant lots in Cabarrus County."</td><td>Left voicemail</td></tr></table>
-  <h3>📅 Book the call with Damien</h3><p>Anyone who is open to selling, gave a price, asks for an offer, or wants to talk to Damien (even today) gets a call booked on his calendar. There are no live transfers.</p><ol>
-   <li>Say: "Damien handles the offer himself. Let's get a quick call on his calendar. What day works best for you?"</li>
-   <li>Press the green <b>Book the call with Damien</b> button on the lead. His booking page opens in a new tab: ${BOOK_URL}</li>
-   <li>Pick the day and time with them while they're on the line. Enter <b>their</b> name, phone and email (not yours), and the property in the notes box. Read the day and time back to them.</li>
-   <li>If they'd rather pick a time themselves, press <b>Copy booking link</b> and text it to their mobile from Quo.</li>
-   <li>Ask the heir questions, then log the call as <b>Appointment set</b> with the same day and time, and fill in the heir check.</li></ol>
-  <h3>Texting</h3><ul>
-   <li>Only text a number marked <b>mobile</b> (or Wireless on a search site). Never text a landline, a DO NOT USE number, or a deceased owner's number.</li>
-   <li>Send it right after the voicemail. Pick the mobile number in step 1, check Mr./Ms. and the last name at the top, and click <b>Send text</b>. It goes out from your Quo line and shows in your Quo inbox. (<b>Copy text</b> is there if you ever need to paste it yourself.)</li>
-   <li>The text: "Hi Ms. Johnson, this is ${me} with Dominion Land Group. I just tried calling about your vacant lot at 2364 Main Street, Monroe. Do you have any interest in selling? Reply STOP to unsubscribe." Don't change the opening or the STOP line.</li>
-   <li>Send at most 2 texts per person: one after your first voicemail, one more on your next try if they still haven't answered. Never text after they say no or reply STOP.</li>
-   <li>Replies come into your Quo inbox. Answer them like a call: ask "Do you have a price in mind?" and book the call with Damien. If they reply STOP, log Not interested and write "Replied STOP".</li>
-   <li>Text only during your shift, 11am to 7:30pm Eastern. Never text a landline, VoIP or "type unknown" number.</li></ul>
-  <h3>Outcome boxes</h3><table><tr><th>Box</th><th>Pick it when</th><th>What happens</th></tr>
-   <tr><td>Appointment set</td><td>They booked a call with Damien on his booking page</td><td>Pick the same day and time in your own time zone. Damien gets a text and a task.</td></tr>
-   <tr><td>Follow up</td><td>They want a call back later</td><td>Comes back to your list on the date you pick.</td></tr>
-   <tr><td>Not interested</td><td>They said no</td><td>Leaves your list. Don't call again.</td></tr>
-   <tr><td>No answer</td><td>It rang out, no voicemail</td><td>Comes back in 2 days. After 3 misses in a row it rests 7 days; after 10 tries it goes back to research.</td></tr>
-   <tr><td>Left voicemail</td><td>You called 3 times and left the voicemail (and texted, if mobile)</td><td>Comes back in 2 days.</td></tr>
-   <tr><td>Bad number</td><td>Wrong person, disconnected or not in service</td><td>The number is marked bad. Try the next number on the same lead. When the last number is marked bad, the lead goes back to research on its own.</td></tr>
-   <tr><td>All numbers bad</td><td>Every number is wrong, or there are none</td><td>Goes back to research for new numbers or other heirs, and comes back to you when they're found.</td></tr></table>
-  <h3>Note template</h3><pre>Spoke with: Gloria Johnson - daughter
-Relationship to owner: daughter, owner passed in 2021
-What they said: Open to selling, wants to talk to her brother first
-Price in mind: $40,000
-Other heirs / who must sign: Brother Marcus, lives in Atlanta
-Next step: Call with Damien Thu Dec 3, 2:00pm ET</pre>
-  <h3>End-of-day report</h3><p>Send to Damien when you finish. The counts are at the top of this screen.</p><pre>EOD - [date]
-Hours worked:
-Calls: | Reached: | Appointments: | Follow-ups: | Not interested: | Bad numbers: | Texts sent:
-Appointments booked: [owner - day and time ET]
-Sent back to research (all numbers bad): [how many]
-Problems or questions:</pre>
-  <h3>Your targets</h3><table><tr><th>KPI</th><th>What counts</th><th>Starting target</th></tr>
-   <tr><td>Calls</td><td>Every call you log</td><td>15+ per hour</td></tr>
-   <tr><td>Reached</td><td>Appointment set, Follow up or Not interested</td><td>10%+ of calls</td></tr>
-   <tr><td>Appointments set</td><td>Calls booked with Damien</td><td>2+ per week</td></tr>
-   <tr><td>Appointments held</td><td>Booked calls that actually happen</td><td>70%+ of appointments</td></tr>
-   <tr><td>Notes</td><td>Calls with a filled-in note</td><td>100%</td></tr>
-   <tr><td>Wrong person called</td><td>Calls to a DO NOT USE or deceased owner's number</td><td>0</td></tr></table>
-  <h3>Rules</h3><ul>
-   <li>Always ask "Do you have a price in mind?" and write the answer in the note. Never give a price or make an offer.</li>
-   <li>Be calm and respectful. Many of these families recently lost someone.</li>
-   <li>If someone asks not to be called again, say "I understand, we won't call again," log Not interested, and write "Asked not to be called."</li>
-   <li>Every call gets a note before you move on.</li></ul>`],
- ['faq','Seller FAQ',`<p>Say these the same way every time. If a question isn't here, say "That's a great question for Damien, he'll cover it on your call," and write it in your note. The same answers are under the opening line on every lead.</p>
-  <table><tr><th>They ask</th><th>You say</th></tr>${FAQ.map(([q,a])=>`<tr><td>${esc(q)}</td><td>${esc(a)}</td></tr>`).join('')}</table>`],
-['builders','Builders',`
-  <p>Switch the top of the screen to <b>Builders</b> to call builders instead of sellers. Call builders <b>11am-5pm Eastern</b>, from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
-  <h3>The goal</h3><p>One thing: <b>are they buying lots?</b> If yes, fill out their buy box with them while you have them on the phone. Never talk price or offer a lot. Damien does that.</p>
-  <h3>The call</h3><ol>
-   <li>Read the opening line on the screen as written. It says who you are and why you're calling: "Hi, this is [you] with Dominion Land Group. We specialize in sourcing lots for builders in [county]. Are you buying lots right now?" Then <b>stop and listen</b>.</li>
-   <li><b>Not the right person:</b> "Who handles buying lots for your company? What's the best number for them?" Write it in your note.</li>
-   <li><b>Yes, buying:</b> "Great. Do you have 2 minutes? I'll ask you a few quick questions so we only send you lots that fit." Press the green <b>Fill out the buy box with them now</b> button and fill it out together: ask each question and type their answers. Then pick <b>Filled out the buy box with them</b>.</li>
-   <li><b>Busy:</b> press <b>Start texts</b> on their mobile number (4 texts with their buy box link over 2 weeks; they stop when the builder replies or fills it out). Pick <b>Sent buy box link</b>.</li>
-   <li><b>Not buying lots:</b> flip it: "No problem. Do you have any lots you'd be interested in selling right now?" If yes, write where they are in <b>Lots they want to sell</b> (Damien gets a task). Then ask "Would it be okay if I checked back in a few months?" and pick <b>Not buying now</b> (comes back in 6 months).</li>
-   <li><b>Has a lot need right now or wants to talk:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</li>
-   <li><b>No answer:</b> leave the short voicemail on the screen, press <b>Start texts</b> if it's a mobile, pick <b>Left voicemail</b>.</li>
-   <li><b>"Don't call again":</b> say "I understand, we won't call again" and pick <b>Do not call</b>.</li></ol>
-  <h3>What to pick</h3><table><tr><th>Outcome</th><th>What happens</th></tr>${Object.values(BOUTCOMES).map(([t,d])=>`<tr><td>${esc(t)}</td><td>${esc(d)}</td></tr>`).join('')}</table>
-  <h3>Builders with no number (Needs lookup)</h3><p>In Builders mode, press <b>🔎 Needs lookup</b> at the top of the list. These are North Carolina companies only. Do them when your call list is done or builders aren't picking up. Spend 10 minutes max on each, then move on. Search by hand only, one at a time.</p><ol>
-   <li>Open the <a href="https://www.sosnc.gov/online_services/search/by_title/_Business_Registration" target="_blank" rel="noopener">NC Secretary of State business entity search</a> (the lookup screen has the link and the company name to search).</li>
-   <li>Type the company name and search. Click the company in the results.</li>
-   <li>Make sure it's the right business: the name matches and it's <b>Current-Active</b>. The address or county should fit what the lookup screen shows.</li>
-   <li>Click <b>View Filings</b>.</li>
-   <li>Open the most recent filing at the top. It's usually the <b>Annual Report</b>.</li>
-   <li>On the annual report, find the owner (company official / manager / member) and the <b>phone number</b>.</li>
-   <li>Back in the dialer, type the owner's name and the number, and in Note write "NC SOS annual report [year]". Press <b>Save numbers - move to my call list</b>.</li>
-   <li>No phone on the annual report, or you can't find the company? Write why in Note and press <b>Couldn't find a number</b>. The builder comes off your lookup list and your note is saved on it in Buyer Prospects.</li></ol>
-  <p><b>Every lookup ends with one of the two buttons:</b> Save numbers, or Couldn't find a number. Opening another card without pressing one counts as a lookup left unsaved. The screen logs the time you open each card, the same way it logs your calls, so Damien can see your lookups next to your calls.</p>`],
+   <li>Never screenshot, copy or save names, numbers or notes outside this screen.</li>
+   <li>Never save agent numbers in your personal phone. Call only from Quo.</li>
+   <li>Never use this list for anyone else, during or after your time with DLG.</li></ul>`],
  ['agents','Agents',`
-  <p>Switch the top of the screen to <b>Agents</b> to call buyer's agents. These are agents whose buyers closed on lots in the last year, from the MLS. Call from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
+  <p>You call buyer's agents. These are agents whose buyers closed on lots in the last year, from the MLS. Call from your Quo line ${window.LINE||'(704) 275-5457'}.</p>
   <h3>The goal</h3><p>One thing: <b>does the agent have builder clients looking for lots?</b> If yes, get their buy box on the call with the 6 questions. Never talk price or offer a lot. Damien does that.</p>
   <h3>Rules</h3><ul>
    <li>Call the <b>agent's own cell</b> on the card. Never the office line.</li>
@@ -352,21 +254,17 @@ Problems or questions:</pre>
    <li><b>Doesn't count:</b> a whole region with no towns or zips (like "Western North Carolina"), an agent who already gave one, or a county that already has 5 buy boxes.</li></ul>
   <h3>Counties</h3><p>Your list rotates through the counties for you. Each county only needs 5 buy boxes. When a county has 5, its agents drop off your list on your next save. Counties where Damien already has buyers aren't on your list.</p>
   <p><b>Bonus:</b> if a builder or agent from your buy box buys a lot from us and it closes, you get $250 to $2,000, depending on what the deal pays.</p>`],
- ['pay','Pay',`<p>You earn $6 per hour, plus $10 for every appointment held, $5 for every good buy box, and a bonus of $250 to $2,000 for every deal that closes from an appointment you set or a buy box you got. All pay goes through PayPal.</p>
+ ['pay','Pay',`<p>You earn $6 per hour, plus $5 for every good buy box, and a bonus of $250 to $2,000 when a deal closes from a buy box you got. All pay goes through PayPal.</p>
   <table><tr><th>Pay</th><th>Amount</th><th>When it's paid</th></tr><tr><td>Hourly</td><td>$6 per hour</td><td>Through PayPal, with your regular pay</td></tr>
-   <tr><td>Appointment held</td><td>$10 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Closed deal</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr>
    <tr><td>Good buy box</td><td>$5 each</td><td>Through PayPal, with your regular pay</td></tr><tr><td>Deal closes from your buy box</td><td>$250 minimum, up to $2,000, depending on what the deal pays</td><td>Through PayPal, after the deal closes and the money is received</td></tr></table>
-  <ul><li><b>Appointment held:</b> the seller shows up for the call with Damien, owns the land or is an heir, and is open to selling. A no-show, or someone who says they never wanted to sell, doesn't count.</li>
-   <li><b>Closed deal:</b> the deal came from an appointment you set and closes within 6 months of that appointment.</li>
-   <li><b>Good buy box:</b> you got it on a call and saved it with the 6 questions. It counts when all the answers are there, the agent or builder didn't already give one, and their county doesn't already have enough buy boxes (the screen tells you right away). When a county has enough, those agents drop off your list so you can move to the next county.</li>
+  <ul><li><b>Good buy box:</b> you got it on a call and saved it with the 6 questions. It counts when all the answers are there, the agent or builder didn't already give one, and their county doesn't already have enough buy boxes (the screen tells you right away). When a county has enough, those agents drop off your list so you can move to the next county.</li>
    <li><b>Deal closes from your buy box:</b> a builder or agent from a buy box you got buys a lot from Dominion Land Group and it closes.</li>
-   <li><b>No bonus</b> for an appointment set by misleading the seller in any way.</li></ul>
-  <p>Example month: about 25 hours a week (~$650) + 4 appointments held ($40) + 1 closed deal (at least $250) = ~$940 or more.</p>`],
+   <li><b>No bonus</b> for a buy box made up or saved without the agent on the call.</li></ul>`],
  ['notes','Notes from Damien',(window.REVIEWS||[]).length?(window.REVIEWS).map(r=>`<div class="rv"><div class="small muted">Week of ${esc(new Date(r.week_of+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}</div>
    ${r.did_well?`<p><b>Did well:</b> ${esc(r.did_well)}</p>`:''}${r.fix?`<p><b>To fix:</b> ${esc(r.fix)}</p>`:''}${r.focus?`<p><b>Focus next week:</b> ${esc(r.focus)}</p>`:''}</div>`).join(''):'<p class="muted">Damien\'s weekly notes to you will show here.</p>']]}
 // Dec 17, 2026 (Damien): when Damien saves a new note, the caller sees a banner on her next load until she opens it.
 function noteAlert(){try{if(PREVIEW)return;const r=(window.REVIEWS||[])[0];if(!r)return;const k='dlgNoteSeen';const id=r.week_of+'|'+String((r.did_well||'')+(r.fix||'')+(r.focus||'')).length;if(store.get(k)===id||document.getElementById('noteBar'))return;const b=document.createElement('button');b.id='noteBar';b.type='button';b.textContent='📝 New note from Damien. Tap to read it.';b.style.cssText='position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:9999;background:#5b2a86;color:#fff;border:2px solid #d4a017;border-radius:10px;padding:10px 16px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25)';b.onclick=()=>{store.set(k,id);b.remove();store.set('dlgGuideTab','notes');openGuide('notes')};document.body.appendChild(b)}catch(e){}}
-function openGuide(tab){const T=guideTabs();const cur=tab||store.get('dlgGuideTab')||'start';
+function openGuide(tab){const T=guideTabs();let cur=tab||store.get('dlgGuideTab')||'start';if(!T.some(x=>x[0]===cur))cur='start';
   $('gTabs').innerHTML=T.map(([k,l])=>`<button type="button" class="tab" role="tab" data-g="${k}" aria-selected="${k===cur}">${l}</button>`).join('');
   $('gBody').innerHTML=(T.find(t=>t[0]===cur)||T[0])[2];$('gBody').scrollTop=0;
   $('gTabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{store.set('dlgGuideTab',b.dataset.g);openGuide(b.dataset.g)});
@@ -418,8 +316,8 @@ async function clockDo(k){if(k==='out'&&!confirm('Clock out for the day?'))retur
 setInterval(drawClock,30000);
 async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e){return}
   window.REVIEWS=s.reviews||[];setTimeout(noteAlert,800);window.MENAME=s.name||'';if(isDamien()&&!window.__agentsOnly){window.__agentsOnly=1;/* Dec 13, 2026 (Damien): his caller login shows only his buyer's-agent dialer; the seller/builder caller and its stats are for Mary */const f=document.createElement('iframe');f.src='dialer.html';f.title='Agents dialer';f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#fff';document.body.appendChild(f);document.body.style.overflow='hidden';[...document.body.children].forEach(c=>{if(c!==f)c.style.visibility='hidden'})}$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
-  $('kpis').innerHTML=[['calls','📞 Logged'],['reached','🗣️ Reached'],['appointments','📅 Appts'],['follow_ups','🔁 Follow-ups'],['not_interested','🚫 Not int.'],['bad_numbers','❌ Bad #']]
-    .map(([k,l])=>`<span class="kpi"><b>${s[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>';loadQuo();bbBadge()}
+  try{const ag=PREVIEW?{}:await rpc('caller_agent_stats',{tok:TOK});$('kpis').innerHTML=[['calls','📞 Agent calls'],['builders','🏗️ Have builders'],['links','🔗 Links sent']]
+    .map(([k,l])=>`<span class="kpi"><b>${ag[k]||0}</b>${l}</span>`).join('')+'<span class="kpi">today</span>'}catch(e){}loadQuo();bbBadge()}
 // Dec 17, 2026 (Damien): her buy box count and dollars sit at the top of the screen. Tap it to see which counted and why not.
 async function bbBadge(){try{const w=await rpc('caller_buybox_week',{tok:TOK});const b=$('bbBadge');if(!b)return;window.__BBW=w;b.hidden=false;
   b.innerHTML=`💰 Buy boxes this week: <b>${w.n||0}</b> counted ($${Number(w.amt||0).toFixed(0)})${w.not_counted?` · ${w.not_counted} didn't count`:''}`;
@@ -468,7 +366,7 @@ async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++
 // ---------- BUILDERS MODE (Dec 5, 2026, Damien): switch the dialer to builder calls ----------
 // Builders = Buyer Prospects in DLG HQ with a phone number and no buy box yet. Goal of each call: is the owner buying
 // lots, and get them to fill out the buy box form. Builders work daytime hours, so call them before 5pm Eastern.
-var MODE=['builders','agents'].includes(store.get('dlgCallMode'))?store.get('dlgCallMode'):'sellers';var BQ=[],BCUR=null,BOUT=null;
+var MODE='agents'; /* Dec 17, 2026 (Damien): agents only - sellers and builders removed */var BQ=[],BCUR=null,BOUT=null;
 const BB_URL='https://dominionlandgroup.land/bb/';
 const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out the form together on the call'],sent_link:['Sent buy box link','They are buying lots - you texted/emailed the form link'],hot:['Wants to talk to Damien','Has a lot need right now - Damien gets a task'],
   follow_up:['Call back','They asked you to call on a date'],voicemail:['Left voicemail','Comes back in 2 days'],no_answer:['No answer','Comes back in 2 days'],

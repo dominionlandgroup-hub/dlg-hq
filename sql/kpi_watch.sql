@@ -4,6 +4,7 @@
 -- Targets live in hub_targets key 'kpi_targets' so they can be changed without code.
 -- Offers: a deal counts as an offer the first time it moves to Negotiation, Prepare OTP or Contract Sent
 -- (deals.offer_at, stamped by a trigger), or when a contract is sent for signature (rs_sent_at).
+-- Calls = agent calls only (Dec 17, 2026: the caller calls agents only; sellers and builders removed).
 -- Contracts and closings count on any board: once a seller signs, the deal moves to the Buyer board.
 
 alter table public.deals add column if not exists offer_at timestamptz;
@@ -50,9 +51,9 @@ begin
   if t is null or coalesce((t->>'on')::boolean, true) = false then return 'off'; end if;
 
   -- calls (agent dialer + seller dialer), Eastern days
-  select count(*) into c_today from (select created_at from agent_calls union all select created_at from caller_calls) x
+  select count(*) into c_today from (select created_at from agent_calls) x
     where (x.created_at at time zone 'America/New_York')::date = today;
-  select count(*) into c_prev from (select created_at from agent_calls union all select created_at from caller_calls) x
+  select count(*) into c_prev from (select created_at from agent_calls) x
     where (x.created_at at time zone 'America/New_York')::date = prev;
 
   -- seller leads waiting 24h+ with nothing logged (new, last 7 days)
@@ -85,7 +86,7 @@ begin
   if kind = 'daily' then
     if dow between 1 and 5 then
       if c_today < (t->>'agent_calls_day')::int and c_prev < (t->>'agent_calls_day')::int then
-        lines := lines || format('Calls: %s today, %s last workday (target %s).', c_today, c_prev, t->>'agent_calls_day');
+        lines := lines || format('Agent calls: %s today, %s last workday (target %s).', c_today, c_prev, t->>'agent_calls_day');
       end if;
       if waiting > 0 then
         lines := lines || format('%s new seller lead%s waiting 24+ hours with no call.', waiting, case when waiting = 1 then '' else 's' end);
@@ -100,10 +101,10 @@ begin
     if array_length(lines, 1) is null then return 'all good'; end if;
     msg := 'DLG KPI alert: ' || array_to_string(lines, ' ');
   else
-    msg := format(E'DLG weekly KPIs (week of %s)\nLetters: %s / %s\nCalls this week: %s\nBuy boxes: %s / %s%s\nOffers: %s / %s%s\nContracts signed: %s / %s%s\nClosed %s: %s deals, $%s (goal %s, $%s)%s',
+    msg := format(E'DLG weekly KPIs (week of %s)\nLetters: %s / %s\nAgent calls this week: %s\nBuy boxes: %s / %s%s\nOffers: %s / %s%s\nContracts signed: %s / %s%s\nClosed %s: %s deals, $%s (goal %s, $%s)%s',
       to_char(wk, 'Mon DD'),
       letters, t->>'letters_week',
-      (select count(*) from (select created_at from agent_calls union all select created_at from caller_calls) x
+      (select count(*) from (select created_at from agent_calls) x
         where (x.created_at at time zone 'America/New_York')::date >= wk),
       bbs, t->>'buyboxes_week', case when bbs < (t->>'buyboxes_week')::int then ' (behind)' else '' end,
       offers, t->>'offers_week', case when offers < (t->>'offers_week')::int then ' (behind)' else '' end,

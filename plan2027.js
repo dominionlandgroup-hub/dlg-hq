@@ -158,6 +158,7 @@
     const thisWk = sent.filter(c => c.drop_date >= wk && c.drop_date < addDays(wk, 7)).reduce((a, c) => a + letters(c), 0);
     const envLeft = Math.max(0, S.envelopes - yrLetters);
     const E = await envelopes(S);
+    let K = null; try { const r = await sb.rpc('kpi_snapshot'); K = r.data || null; } catch (e) {}
     const won = deals.filter(d => isWon(d) && closeDay(d) >= yStart && closeDay(d) <= yEnd);
     const fees = won.reduce((a, d) => a + (Number(d.value) || 0), 0);
     const mailCost = inYear.reduce((a, c) => a + (Number(c.cost) || 0), 0);
@@ -203,6 +204,12 @@
         ${tile('Owners in the pool', num(poolN), `about ${poolWeeks} week${poolWeeks===1?"":"s"} of mail · goal ${num(S.pool_goal)}`, pct(poolN, S.pool_goal))}
         ${tile('Full 5,000 weeks', `${fullWeeks} of ${weeksGone}`, 'weeks this year with a full drop', pct(fullWeeks, weeksGone || 1))}
       </div>${E.due ? `<div class="p27bad" style="margin-top:8px">📦 Order envelopes now. ${num(E.left)} left, about ${E.weeks} week${E.weeks === 1 ? '' : 's'} of mail.</div>` : ''}${poolN < S.pool_min ? `<div class="p27bad small" style="margin-top:8px">The pool is under ${num(S.pool_min)} owners. With the ${S.hold}-day hold, add more data so weekly drops don't run short.</div>` : ''}</div>
+      ${K ? `<div class="card"><h3 style="margin-top:0">Team goals</h3><div class="small muted">Same numbers as Mary's screen, your dialer and the KPI texts.</div><div class="p27g" style="margin-top:8px">
+        ${tile('Agent calls today', `${num(K.calls_today)} / ${num(K.calls_target)}`, `${num(K.calls_week)} this week`, pct(K.calls_today, K.calls_target))}
+        ${tile('Buy boxes this week', `${K.bb_week} / ${K.bb_target}`, '', pct(K.bb_week, K.bb_target))}
+        ${tile('Offers this week', `${K.offers_week} / ${K.offers_target}`, '', pct(K.offers_week, K.offers_target))}
+        ${tile('Contracts signed this week', `${K.contracts_week} / ${K.contracts_target}`, '', pct(K.contracts_week, K.contracts_target))}
+      </div></div>` : ''}
       <div class="card"><h3 style="margin-top:0">${Y} goals</h3>${verse('goals')}<div class="p27g">
         ${tile('Letters this year', num(yrLetters), `goal ${num(S.weekly * 52)}`, pct(yrLetters, S.weekly * 52))}
         ${tile('Deals closed', num(won.length), `goal ${S.deals}+`, pct(won.length, S.deals))}

@@ -2,6 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Damien's Dialer</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 :root{--bg:#f7f6fa;--card:#fff;--ink:#231b30;--mut:#6e6880;--line:#e7e3ee;--acc:#5C2977;--soft:#efe7fb;--hot:#D5A940;--hotsoft:#fbf1d8;--bad:#b23b3b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
@@ -36,9 +38,19 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .kpi{display:flex;flex-wrap:wrap;gap:8px;max-width:1240px;margin:12px auto 0}.kpi div{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px;min-width:120px}.kpi b{display:block;font:700 1.2rem ui-monospace,monospace}.kpi span{font-size:.76rem;color:var(--mut)}
 .verse{max-width:1240px;margin:0 auto 12px;background:linear-gradient(90deg,#5C2977,#7a3f9c);color:#fff;border-left:4px solid #D5A940;border-radius:8px;padding:10px 16px;font:italic .95rem/1.4 Georgia,serif}.verse b{display:block;font:700 .72rem system-ui;letter-spacing:.06em;text-transform:uppercase;opacity:.8;margin-top:3px;font-style:normal}
 .kpi div.t{border-color:#d9c8ea;background:#fbf8fe}
+.kpi div.goal{border-top:3px solid var(--acc)}.kpi .bar{height:6px;background:#eee8f3;border-radius:4px;overflow:hidden;margin-top:4px}.kpi .bar i{display:block;height:100%;background:var(--hot)}
+.kpi b small{font-size:.8rem;color:var(--mut);font-weight:600}
+#up{border:0;border-radius:12px;padding:0;max-width:640px;width:calc(100% - 32px)}#up::backdrop{background:rgba(35,27,48,.45)}
+#up .in{padding:16px}#up h2{margin:0 0 6px;color:var(--acc)}#up table{width:100%;border-collapse:collapse}#up td{padding:4px 6px;border-bottom:1px solid var(--line);font-size:.9rem}
+#up select,#up input[type=text]{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;font:inherit}
 .empty{padding:40px;text-align:center;color:var(--mut)}.err{color:var(--bad)}
 </style></head><body>
-<div class="top" style="background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">📧 Email opens a Gmail draft · 💬 Text copies the message for Quo. After your first text or email, agents get 3 automatic nudges (day 3, 7, 14) until they answer.</div></div>
+<div class="top" style="background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px"><div><h1>📞 Damien's Dialer</h1><div class="sub" id="sub">Loading…</div></div><div class="sub">📧 Email opens a Gmail draft · 💬 Text copies the message for Quo. After your first text or email, agents get 3 automatic nudges (day 3, 7, 14) until they answer.<div style="margin-top:8px"><button class="btn p" id="upBtn" type="button">⬆️ Upload agent list</button></div></div></div>
+<dialog id="up" aria-labelledby="upT"><div class="in"><h2 id="upT">Upload agent list</h2>
+ <p class="msg" style="color:var(--mut)">CSV or Excel (for example a Land Insights agent export). Match the columns, then Save. Agents go on Mary's list and yours. The same phone number uploaded again updates that agent instead of adding a copy.</p>
+ <input type="file" id="upFile" accept=".csv,.xlsx,.xls"><div id="upMap" style="margin-top:10px"></div>
+ <div class="row" style="margin-top:12px"><button class="btn g" id="upSave" type="button" disabled>Save agents</button><button class="btn" id="upClose" type="button">Close</button></div>
+ <div class="msg" id="upMsg" style="margin-top:8px"></div></div></dialog>
 <nav class="tabs" role="tablist">
   <!-- Dec 13, 2026 (Damien): agents only in his dialer -->
   <button role="tab" data-t="agents" aria-selected="true">Agents <span id="nA"></span></button>
@@ -127,6 +139,11 @@ async function loadAgents(){
       area:(a.cities||[])[0]||'',deals:a.deals,both,office:a.office||'',examples:a.examples||[],last:a.last_close||''}})
    .sort((x,y)=>(x.both-y.both)||(y.deals-x.deals));
 }
+// Dec 17, 2026 (Damien): agents he uploads himself (agent_leads), skipping anyone already on the Canopy list by phone
+async function loadUploaded(have){const out=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('agent_leads').select('k,name,phone,email,office,county,city,deals,list_name').order('id').range(f,f+999);if(error)break;out.push(...(data||[]));if(!data||data.length<1000)break}
+  const seen=new Set(have.map(a=>a.phones[0]?.n));
+  return out.filter(u=>d10(u.phone).length===10&&!seen.has(d10(u.phone))).map(u=>({k:'a'+u.k,id:u.k,kind:'agents',name:u.name,first:(u.name||'').split(' ')[0],email:u.email||'',
+    phones:[{n:d10(u.phone),w:'📱 cell (agent\'s own line)'}],grp:u.county||'',county:u.county||'',area:u.city||'',deals:u.deals||0,both:false,office:u.office||'',examples:[],last:'',list:u.list_name||''}))}
 
 function filters(){
   const L=DATA[TAB],cnt={};L.forEach(x=>(TAB==='agents'?x.county.split(', '):[x.grp]).filter(Boolean).forEach(g=>cnt[g]=(cnt[g]||0)+1));const grps=Object.keys(cnt).sort();
@@ -184,15 +201,38 @@ async function save(){
 
 // Dec 13, 2026 (Damien): KPIs for each tab, today and this week (Mon-Sun), from his saved call outcomes
 const WIN={sellers:['Interested'],builders:['Sent buy box link','Got buy box'],agents:['Has builders','Sent buy box link']};
-function kpis(){const pre={sellers:'s',builders:'b',agents:'a'}[TAB],now=new Date(),t0=today(),m=new Date(now);m.setDate(now.getDate()-((now.getDay()+6)%7));const w0=m.toISOString().slice(0,10);
-  const C=since=>{let calls=0,talk=0,vm=0,win=0,tx=0,em=0,ppl=new Set();for(const[k,h]of Object.entries(LOG)){if(!k.startsWith(pre))continue;for(const x of h){if(x.at.slice(0,10)<since)continue;if(x.type==='text'){tx++;continue}if(x.type==='email'){em++;continue}calls++;ppl.add(k);if(x.outcome==='Left voicemail')vm++;if(!/No answer|Left voicemail|Wrong number/.test(x.outcome))talk++;if(WIN[TAB].includes(x.outcome))win++}}return{calls,talk,vm,win,tx,em,ppl:ppl.size}};
-  const a=C(t0),b=C(w0),wl=TAB==='sellers'?'interested':TAB==='builders'?'buy box links / buy boxes':'have builders / links sent';
-  const nud=DATA[TAB].filter(x=>nudgeDue(x.k)).length;
-  $('#kpi').innerHTML=[['📞 Calls today',a.calls],['🗣️ Talked to today',a.talk],['📼 Voicemails today',a.vm],['💬 Texts today',a.tx],['📧 Emails today',a.em],['⭐ '+wl+' today',a.win],['📞 Calls this week',b.calls,1],['🗣️ Talked to this week',b.talk,1],['💬 Texts this week',b.tx,1],['📧 Emails this week',b.em,1],['⭐ '+wl+' this week',b.win,1],['📬 Nudges due',nud]].map(([l,v,w])=>`<div${w?' class="t"':''}><b>${v}</b><span>${esc(l)}</span></div>`).join('')}
+// Dec 17, 2026 (Damien): one set of goals everywhere - same numbers on Mary's screen, the 2027 Plan page and the KPI texts
+async function kpis(){try{const {data:k,error}=await sb.rpc('kpi_snapshot');if(error||!k)return;
+  const T=[['📞 Agent calls today',k.calls_today,k.calls_target],['🏗️ Buy boxes this week',k.bb_week,k.bb_target],['🎯 Offers this week',k.offers_week,k.offers_target],
+    ['✍️ Contracts signed this week',k.contracts_week,k.contracts_target],['🏁 Deals closed '+k.year,k.deals_year,k.deals_target]];
+  $('#kpi').innerHTML=T.map(([l,v,g])=>`<div class="goal"><b>${v} <small>/ ${g}</small></b><span>${esc(l)}</span><div class="bar"><i style="width:${Math.min(100,Math.round(100*(v||0)/(g||1)))}%"></i></div></div>`).join('')}catch(e){}}
 function counts(){kpis();$('#nA').textContent=DATA.agents.length}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;kpis();document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
+// ---------- Upload agent list (Dec 17, 2026, Damien) ----------
+const UPF=[['name','Agent name'],['first','First name (if name is split)'],['last','Last name (if name is split)'],['phone','Cell phone'],['email','Email'],['office','Brokerage'],['county','County'],['city','City'],['state','State'],['deals','Deals / sales count']];
+const UPK={name:['name','agentname','fullname','agent','listagentfullname','buyeragentfullname'],first:['firstname','first'],last:['lastname','last'],phone:['cell','cellphone','mobile','mobilephone','phone','phonenumber','agentphone','directphone'],email:['email','emailaddress','agentemail'],office:['brokerage','office','officename','company','firm'],county:['county','countyname'],city:['city','agentcity'],state:['state'],deals:['deals','sales','transactions','closedsales','totalsales','count']};
+let UP={rows:[],cols:[],map:{}};const ukey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+$('#upBtn').onclick=()=>{UP={rows:[],cols:[],map:{}};$('#upFile').value='';$('#upMap').innerHTML='';$('#upMsg').textContent='';$('#upSave').disabled=true;$('#up').showModal()};
+$('#upClose').onclick=()=>$('#up').close();
+$('#upFile').onchange=async()=>{const f=$('#upFile').files[0];if(!f)return;$('#upMsg').textContent='Reading…';
+  try{if(/\.xlsx?$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer());UP.rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false})}
+    else UP.rows=await new Promise((ok,no)=>Papa.parse(f,{header:true,skipEmptyLines:true,complete:r=>ok(r.data),error:no}));
+    UP.cols=Object.keys(UP.rows[0]||{});UP.map={};for(const [k,ks] of Object.entries(UPK)){const c=UP.cols.find(x=>ks.includes(ukey(x)));if(c)UP.map[k]=c}
+    upDraw();$('#upMsg').textContent=UP.rows.length+' rows found. Check the matches, then Save.'}catch(e){$('#upMsg').textContent='Could not read that file: '+e.message}};
+function upDraw(){$('#upMap').innerHTML=`<label class="msg" style="color:var(--ink)">List name<input type="text" id="upList" value="${esc(($('#upFile').files[0]?.name||'').replace(/\.[^.]+$/,''))}"></label><table style="margin-top:8px">${UPF.map(([k,l])=>`<tr><td>${esc(l)}${k==='phone'?' *':''}</td><td><select data-k="${k}"><option value="">(skip)</option>${UP.cols.map(c=>`<option ${UP.map[k]===c?'selected':''}>${esc(c)}</option>`).join('')}</select></td><td class="msg" style="color:var(--mut)">${esc(String((UP.rows[0]||{})[UP.map[k]]??'').slice(0,28))}</td></tr>`).join('')}</table>`;
+  $('#upMap').querySelectorAll('select').forEach(x=>x.onchange=()=>{UP.map[x.dataset.k]=x.value||undefined;upDraw()});
+  $('#upSave').disabled=!(UP.map.phone&&(UP.map.name||UP.map.first||UP.map.last))}
+$('#upSave').onclick=async()=>{const M=UP.map,v=(r,k)=>M[k]?String(r[M[k]]??'').trim():'',list=($('#upList')?.value||'').trim()||null;
+  let skip=0;const by={};for(const r of UP.rows){const ph=d10(v(r,'phone')),nm=v(r,'name')||[v(r,'first'),v(r,'last')].filter(Boolean).join(' ');
+    if(ph.length!==10||!nm){skip++;continue}const c=v(r,'county').replace(/\s+county$/i,'');
+    by[ph]={k:'u'+ph,name:nm,phone:ph,email:v(r,'email')||null,office:v(r,'office')||null,county:c||null,city:v(r,'city')||null,state:v(r,'state')||null,deals:parseInt(v(r,'deals'))||0,list_name:list,updated_at:new Date().toISOString()}}
+  const rows=Object.values(by);if(!rows.length){$('#upMsg').textContent='No rows with a name and a 10-digit phone. Nothing saved.';return}
+  $('#upSave').disabled=true;let done=0;
+  for(let i=0;i<rows.length;i+=500){const {error}=await sb.from('agent_leads').upsert(rows.slice(i,i+500),{onConflict:'k'});if(error){$('#upMsg').textContent='Stopped: '+error.message;$('#upSave').disabled=false;return}done+=Math.min(500,rows.length-i);$('#upMsg').textContent=`Saving ${done} of ${rows.length}…`}
+  $('#upMsg').innerHTML=`<b>Saved ${rows.length} agents</b>${skip?` · ${skip} rows skipped (no name or no 10-digit phone)`:''}${UP.rows.length-skip-rows.length>0?` · ${UP.rows.length-skip-rows.length} duplicate rows merged`:''}. They're on Mary's list and yours now.`;
+  DATA.agents=(await loadAgents());DATA.agents=DATA.agents.concat(await loadUploaded(DATA.agents));counts();filters();renderList()};
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
-  try{await loadLog();DATA.agents=await loadAgents();}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
-  $('#sub').textContent='Buyer\'s agents from Canopy lot sales, most lot deals first.';counts();filters();renderList()})();
+  try{await loadLog();DATA.agents=await loadAgents();DATA.agents=DATA.agents.concat(await loadUploaded(DATA.agents));}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
+  $('#sub').textContent='Buyer\'s agents from Canopy lot sales and your uploaded lists.';counts();filters();renderList()})();
 </script>
 </body></html>
