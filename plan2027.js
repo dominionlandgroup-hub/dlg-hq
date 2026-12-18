@@ -106,9 +106,9 @@
   // Envelopes: order 2 weeks before they run out (Dec 17, 2026, Damien: "let me know when to order envelopes 2 weeks out").
   async function envelopes(S) {
     S = S || await settings(); const yStart = S.year + '-01-01', yEnd = S.year + '-12-31', today = ymd(Date.now());
-    const camps = await all(() => sb.from('campaigns').select('id,name,drop_date,records,cost,mail_status').eq('channel', 'mail').order('id'));
-    const used = camps.filter(c => notPool(c) && c.mail_status && c.mail_status !== 'not_sent' && c.drop_date >= yStart && c.drop_date <= yEnd)
-      .reduce((a, c) => a + (Number(c.cost) > 0 && S.piece ? Math.round(Number(c.cost) / S.piece) : (c.records || 0)), 0);
+    // letters = one per owner in each campaign that went to the mail house (mail_letters, Dec 18, 2026)
+    const { data: ml } = await sb.rpc('mail_letters', { d1: yStart, d2: yEnd });
+    const used = (ml || []).reduce((a, r) => a + (r.letters || 0), 0);
     const left = Math.max(0, S.envelopes - used), weeks = S.weekly ? Math.floor(left / S.weekly) : 0;
     const base = today > yStart ? today : yStart, runOut = addDays(monday(base), 7 * weeks), orderBy = addDays(runOut, -14);
     return { left, weeks, runOut, orderBy, due: today >= orderBy };
@@ -152,7 +152,9 @@
     let poolN = 0; for (const c of pools) { const { count } = await sb.from('campaign_records').select('id', { count: 'exact', head: true }).eq('campaign_id', c.id); poolN += count || 0; }
 
     const sent = camps.filter(c => notPool(c) && c.mail_status && c.mail_status !== 'not_sent' && c.drop_date);
-    const letters = c => (Number(c.cost) > 0 && S.piece ? Math.round(Number(c.cost) / S.piece) : (c.records || 0));
+    // letters = one per owner in each campaign that went to the mail house (not lots, not cost / 0.55)
+    const LM = {}; { const d1 = [yStart, addDays(wk, -56)].sort()[0]; const { data: ml } = await sb.rpc('mail_letters', { d1, d2: yEnd }); (ml || []).forEach(r => LM[r.campaign_id] = r.letters); }
+    const letters = c => LM[c.id] != null ? LM[c.id] : (c.records || 0);
     const inYear = sent.filter(c => c.drop_date >= yStart && c.drop_date <= yEnd);
     const yrLetters = inYear.reduce((a, c) => a + letters(c), 0);
     const thisWk = sent.filter(c => c.drop_date >= wk && c.drop_date < addDays(wk, 7)).reduce((a, c) => a + letters(c), 0);

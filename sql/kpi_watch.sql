@@ -2,7 +2,7 @@
 -- plus a short Friday summary. Texts go through owner_alerts -> caller-alert function -> Quo,
 -- from the seller line (704) 387-3482 to his cell (202) 321-5846.
 -- Targets live in hub_targets key 'kpi_targets' so they can be changed without code.
--- Offers: a deal counts as an offer the first time it moves to Negotiation, Prepare OTP or Contract Sent
+-- Offers: a deal counts as an offer only when a contract is created: it moves to Contract Sent
 -- (deals.offer_at, stamped by a trigger), or when a contract is sent for signature (rs_sent_at).
 -- Calls = agent calls only (Dec 17, 2026: the caller calls agents only; sellers and builders removed).
 -- Contracts and closings count on any board: once a seller signs, the deal moves to the Buyer board.
@@ -11,7 +11,7 @@ alter table public.deals add column if not exists offer_at timestamptz;
 
 create or replace function public.deals_stamp_offer() returns trigger language plpgsql as $$
 begin
-  if new.offer_at is null and new.board = 'seller' and new.stage_id in (37, 5, 6)
+  if new.offer_at is null and new.board = 'seller' and new.stage_id = 6  -- Dec 18: only when a contract is created (Contract Sent); RabbitSign sends count via rs_sent_at
      and (tg_op = 'INSERT' or old.stage_id is distinct from new.stage_id) then
     new.offer_at := now();
   end if;
@@ -64,9 +64,7 @@ begin
      and not exists (select 1 from activity a where a.lead_id = d.lead_id and a.created_at > d.created_at);
 
   -- letters this week (campaigns sent to the mail house), as letters = cost / 0.55
-  select coalesce(sum(case when coalesce(cost,0) > 0 then round(cost / 0.55) else coalesce(records,0) end), 0) into letters
-    from campaigns where channel = 'mail' and name !~* '^(POOL|HOLD)' and coalesce(mail_status,'not_sent') <> 'not_sent'
-     and drop_date >= wk and drop_date < wk + 7;
+  select coalesce(sum(m.letters), 0) into letters from mail_letters(wk, wk + 6) m;  -- sql/mail_letters.sql
 
   select count(*) into bbs from buyers where bb_submitted_at >= wk and coalesce(bb_status,'') !~* 'bounced|removed|stopped';
   select count(*) into offers from deals where coalesce(offer_at, rs_sent_at) >= wk;
@@ -76,11 +74,7 @@ begin
   exp_deals := coalesce((t->>'deals_year')::numeric, 30) * greatest(0, least(1, (today - ys + 1) / 365.0));
 
   -- envelopes (2027 Plan settings): order 2 weeks before they run out
-  select greatest(0, coalesce((p.data->>'envelopes')::int, 85000) - coalesce(sum(case when coalesce(c.cost,0) > 0 then round(c.cost / 0.55) else coalesce(c.records,0) end),0))::int
-    into env_left
-    from hub_targets p left join campaigns c on c.channel = 'mail' and c.name !~* '^(POOL|HOLD)'
-      and coalesce(c.mail_status,'not_sent') <> 'not_sent' and c.drop_date >= ys and c.drop_date <= make_date(yr,12,31)
-   where p.key = 'plan_2027' group by p.data;
+  select greatest(0, coalesce((select (data->>'envelopes')::int from hub_targets where key = 'plan_2027'), 85000) - coalesce((select sum(m.letters) from mail_letters(ys, make_date(yr,12,31)) m), 0))::int into env_left;
   env_weeks := coalesce(env_left, 85000) / greatest(1, coalesce((t->>'letters_week')::int, 5000));
 
   if kind = 'daily' then
