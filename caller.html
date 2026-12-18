@@ -319,7 +319,7 @@ async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e
   // Dec 17, 2026 (Damien): same goals on every screen - agent calls today and buy boxes this week, against the targets
   try{const k=PREVIEW?(await sb.rpc('kpi_snapshot')).data||{}:await rpc('caller_kpis',{tok:TOK});
     $('kpis').innerHTML=[['📞 Agent calls today',k.calls_today,k.calls_target],['🏗️ Good buy boxes this week',k.bb_week,k.bb_target]]
-    .map(([l,v,g])=>`<span class="kpi"><b>${v||0} / ${g||0}</b>${l}</span>`).join('')}catch(e){}loadQuo();bbBadge()}
+    .map(([l,v,g])=>`<span class="kpi"><b>${v||0}</b>${l} <small>(goal ${g||0}${(v||0)>=(g||0)?' ✓':''})</small></span>`).join('')}catch(e){}loadQuo();bbBadge()}
 // Dec 17, 2026 (Damien): her buy box count and dollars sit at the top of the screen. Tap it to see which counted and why not.
 async function bbBadge(){try{const w=await rpc('caller_buybox_week',{tok:TOK});const b=$('bbBadge');if(!b)return;window.__BBW=w;b.hidden=false;
   b.innerHTML=`💰 Buy boxes this week: <b>${w.n||0}</b> counted ($${Number(w.amt||0).toFixed(0)})${w.not_counted?` · ${w.not_counted} didn't count`:''}`;

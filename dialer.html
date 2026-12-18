@@ -205,7 +205,7 @@ const WIN={sellers:['Interested'],builders:['Sent buy box link','Got buy box'],a
 async function kpis(){try{const {data:k,error}=await sb.rpc('kpi_snapshot');if(error||!k)return;
   const T=[['📞 Agent calls today',k.calls_today,k.calls_target],['🏗️ Mary\'s good buy boxes this week',k.bb_week,k.bb_target],['🎯 Offers this week',k.offers_week,k.offers_target],
     ['✍️ Contracts signed this week',k.contracts_week,k.contracts_target],['🏁 Deals closed '+k.year,k.deals_year,k.deals_target]];
-  $('#kpi').innerHTML=T.map(([l,v,g])=>`<div class="goal"><b>${v} <small>/ ${g}</small></b><span>${esc(l)}</span><div class="bar"><i style="width:${Math.min(100,Math.round(100*(v||0)/(g||1)))}%"></i></div></div>`).join('')}catch(e){}}
+  $('#kpi').innerHTML=T.map(([l,v,g])=>`<div class="goal"><b>${v} <small>goal ${g}${(v||0)>=(g||0)?' ✓':''}</small></b><span>${esc(l)}</span><div class="bar"><i style="width:${Math.min(100,Math.round(100*(v||0)/(g||1)))}%"></i></div></div>`).join('')}catch(e){}}
 function counts(){kpis();$('#nA').textContent=DATA.agents.length}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;cur=null;kpis();document.querySelectorAll('.tabs button').forEach(y=>y.setAttribute('aria-selected',y===b));filters();renderList();$('#card').innerHTML='<div class="empty">Pick someone from the list.</div>'});
 // ---------- Upload agent list (Dec 17, 2026, Damien) ----------
