@@ -8,7 +8,7 @@ import nodemailer from "npm:nodemailer@6.9.13";
 
 const FROM_PHONE = "+19802178806";
 const LINE = "(980) 217-8806";
-const LINK = "dominionlandgroup.land/buybox";
+const LINK = "dominionlandgroup.land/buybox#agent"; // Dec 18, 2026: agent version of the form (needs a redeploy)
 const DAYS = [3, 7, 14];
 const MAX_PER_RUN = 25;
 

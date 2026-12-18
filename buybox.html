@@ -69,6 +69,18 @@ document.querySelectorAll('.opts').forEach(el=>{const n=el.dataset.name,m=el.dat
  el.innerHTML=OPTS[n].map((o,i)=>`<label><input type="${m?'checkbox':'radio'}" name="${n}" value="${o}" id="${n}${i}"><span>${o}</span></label>`).join('')});
 const $=id=>document.getElementById(id);
 document.querySelectorAll('input[name=role]').forEach(r=>r.onchange=()=>{$('repwrap').hidden=!/agent/i.test(r.value)});
+// Agent version (Dec 18, 2026, Damien): dominionlandgroup.land/buybox#agent (or ?agent=1) - same form, worded for agents, with the 2.5%
+const AGENT=/agent/i.test(location.hash)||new URLSearchParams(location.search).has('agent');
+if(AGENT){document.title='Agent Buy Box | Dominion Land Group';
+ const h=document.createElement('h1');h.textContent="Send me your builder's buy box";h.style.cssText='color:#5C2977;font-size:26px;margin:18px 2px 0';$('intro').before(h);
+ $('intro').textContent="Have builder clients looking for lots? Tell me what they buy and I'll send you off-market lots that fit. When your builder buys a lot I bring, I pay your brokerage a 2.5% buyer's agent commission at closing.";
+ const ag=document.querySelector('input[name=role][value^="Agent"]');if(ag){ag.checked=true;$('repwrap').hidden=false}
+ const t2=(sel,txt)=>{const e=document.querySelector(sel);if(e)e.innerHTML=txt};
+ t2('#f .card:first-child h2','Your info (the agent)');t2('#f .card:nth-of-type(2) h2',"Your builder's buy box");
+ t2('label[for=cities]','Cities or towns your builders buy in <span class="req">*</span>');t2('label[for=zips]','Zip codes they buy in <span class="req">*</span>');
+ t2('label[for=recent_lot]','A lot your builder bought recently <small>(optional)</small>');t2('label[for=represents]','Which builders do you represent? <small>(optional, we never contact them directly)</small>');
+ $('go').textContent="Send my builder's buy box";
+ t2('#done p',"I'll send you lots that fit your builders. When one buys, your 2.5% is paid to your brokerage at closing.<br>Damien Dupee · Dominion Land Group · (980) 217-8806")}
 const t=new URLSearchParams(location.search).get('t')||'';
 const rpc=(fn,body)=>fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
 if(/^([0-9a-f-]{36}|[a-z0-9]{6})$/i.test(t))rpc('buybox_prefill',{t}).then(r=>r.ok?r.json():null).then(p=>{if(!p)return;
