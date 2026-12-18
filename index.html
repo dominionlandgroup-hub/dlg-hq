@@ -3059,6 +3059,9 @@ async function vCallers(){
   const {data:qm}=await sb.from('messages').select('our_number,channel,created_at').eq('direction','out').in('channel',['call','sms']).gte('created_at',since).limit(10000);
   const d10=x=>String(x||'').replace(/\D/g,'').slice(-10);
   const quo=(a,today)=>{const L=d10(a.quo_line)||'7042755457';const M=(qm||[]).filter(m=>d10(m.our_number)===L&&(!today||day(m)===etDay));return {calls:M.filter(m=>m.channel==='call').length,texts:M.filter(m=>m.channel==='sms').length}};
+  // Dec 18, 2026 (Damien): agent calls only - KPI table counts agent_calls and good buy boxes
+  const akp=(list,bb)=>{const n=o=>list.filter(c=>o.includes(c.outcome)).length;return {calls:list.length,talk:list.filter(c=>!/^(no_answer|voicemail|wrong_number)$/.test(c.outcome||'')).length,builders:n(['has_builders','hot']),links:n(['sent_link']),bb:bb.length,na:n(['no_answer','voicemail']),bad:n(['wrong_number'])}};
+  const akrow=(lbl,k,q)=>`<tr><td>${lbl}</td><td><b>${q.calls}</b></td><td>${q.texts}</td><td><b>${k.calls}</b> <span class="small muted">/ ${(+KTG.agent_calls_day||40)} a day</span></td><td>${k.talk}</td><td>${k.builders}</td><td>${k.links}</td><td><b>${k.bb}</b></td><td>${k.na}</td><td>${k.bad}</td></tr>`;
   const krow=(lbl,k,q)=>`<tr><td>${lbl}</td><td><b>${q.calls}</b></td><td>${q.texts}</td><td><b>${k.calls}</b></td><td>${k.reached}${k.calls?` <span class="small muted">(${Math.round(100*k.reached/k.calls)}%)</span>`:''}</td><td><b>${k.appt}</b></td><td>${k.fu}</td><td>${k.ni}</td><td>${k.na}</td><td>${k.bad}</td></tr>`;
   const link=a=>a.invite_token?`${location.origin}/caller.html?invite=${a.invite_token}`:'';
   $('view').innerHTML=`
@@ -3069,8 +3072,8 @@ async function vCallers(){
    ${A.some(a=>!a.active)?`<p class="small" style="margin:6px 0 0"><a href="#" onclick="window._showOffCallers=!window._showOffCallers;vCallers();return false">${window._showOffCallers?'Hide':'Show'} turned-off callers (${A.filter(a=>!a.active).length})</a> <span class="muted">Their old calls stay on each lead.</span></p>`:''}
    <div style="display:flex;gap:8px;margin-top:10px;max-width:620px"><input id="cl_name" placeholder="Real name (e.g. Salsabil Mohamed)"><input id="cl_call" placeholder="Calls as (e.g. Olivia)" style="max-width:150px"><button class="btn" onclick="callerAdd()">Add caller</button></div></div>
   ${TS}
-  <div class="card" style="padding:0"><table><tr><th>KPIs</th><th>Calls made (Quo)</th><th>Texts (Quo)</th><th>Calls logged</th><th>Reached</th><th>Appts</th><th>Follow-ups</th><th>Not int.</th><th>No answer / VM</th><th>Bad #</th></tr>
-   ${A.filter(a=>a.active).map(a=>{const mine=CK.filter(c=>c.caller_id===a.id);return krow(esc(a.name)+' · today',kp(mine.filter(c=>day(c)===etDay)),quo(a,true))+krow(esc(a.name)+' · last 7 days',kp(mine),quo(a,false))}).join('')||'<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</table></div>
+  <div class="card" style="padding:0"><table><tr><th>KPIs (agent calls)</th><th>Calls made (Quo)</th><th>Texts (Quo)</th><th>Agent calls logged</th><th>Talked to</th><th>Have builders</th><th>Links sent</th><th>Good buy boxes</th><th>No answer / VM</th><th>Bad #</th></tr>
+   ${A.filter(a=>a.active).map(a=>{const ac=(AC7||[]).filter(c=>c.caller_id===a.id),bb=(BB7||[]).filter(c=>c.caller_id===a.id&&c.counted);return akrow(esc(a.name)+' · today',akp(ac.filter(c=>day(c)===etDay),bb.filter(c=>day(c)===etDay)),quo(a,true))+akrow(esc(a.name)+' · last 7 days',akp(ac,bb),quo(a,false))}).join('')||'<tr><td colspan="10" class="muted">No calls yet.</td></tr>'}</table></div>
   ${A.filter(a=>a.active).map(a=>{const mine=CK.filter(c=>c.caller_id===a.id),k=kp(mine),r=(revs||[]).find(x=>x.caller_id===a.id)||{};
     const hit=(ok)=>ok?'<b style="color:var(--green)">on target</b>':'<b style="color:#8a5a00">below</b>';
     const ac=(AC7||[]).filter(c=>c.caller_id===a.id),acTalk=ac.filter(c=>!/^(no_answer|voicemail|wrong_number)$/.test(c.outcome||'')).length,acNoted=ac.filter(c=>String(c.note||'').trim().length>=5).length;
