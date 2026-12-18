@@ -145,7 +145,7 @@
     const yStart = Y + '-01-01', yEnd = Y + '-12-31';
     const [camps, deals, buyers] = await Promise.all([
       all(() => sb.from('campaigns').select('id,name,county,drop_date,records,cost,mail_status').eq('channel', 'mail').order('id')),
-      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,property_id').eq('board', 'seller').order('id')),
+      all(() => sb.from('deals').select('id,status,board,source,campaign_id,value,closing_date,updated_at,created_at,rs_signed_at,property_id').order('id')),
       all(() => sb.from('buyers').select('id,company,name,counties,bb_submitted_at,bb_status').not('bb_submitted_at', 'is', null).order('id')),
     ]);
     const pools = camps.filter(c => !notPool(c) && (c.mail_status || 'not_sent') === 'not_sent');
@@ -169,23 +169,27 @@
     // last 8 weeks
     const rows = []; for (let i = 7; i >= 0; i--) { const a = addDays(wk, -7 * i), b = addDays(a, 7);
       const L = sent.filter(c => c.drop_date >= a && c.drop_date < b).reduce((x, c) => x + letters(c), 0);
-      const leads = deals.filter(d => String(d.created_at).slice(0, 10) >= a && String(d.created_at).slice(0, 10) < b).length;
+      const leads = deals.filter(d => d.board === 'seller' && String(d.created_at).slice(0, 10) >= a && String(d.created_at).slice(0, 10) < b).length;
       const cons = deals.filter(d => d.rs_signed_at && String(d.rs_signed_at).slice(0, 10) >= a && String(d.rs_signed_at).slice(0, 10) < b).length;
       const cl = deals.filter(d => isWon(d) && closeDay(d) >= a && closeDay(d) < b);
       rows.push({ a, L, leads, cons, closed: cl.length, fee: cl.reduce((x, d) => x + (Number(d.value) || 0), 0) }); }
 
     // by county + by channel (this plan year; before it starts, the last 12 months)
     const from = started ? yStart : addDays(today, -365);
-    const wonP = deals.filter(d => isWon(d) && closeDay(d) >= from);
-    const pids = [...new Set(wonP.map(d => d.property_id).filter(Boolean))]; const pc = {};
+    const wonP = deals.filter(d => isWon(d) && closeDay(d) >= from), wonAll = deals.filter(isWon);
+    const pids = [...new Set(wonAll.map(d => d.property_id).filter(Boolean))]; const pc = {};
     for (let i = 0; i < pids.length; i += 200) { const { data } = await sb.from('properties').select('id,county').in('id', pids.slice(i, i + 200)); (data || []).forEach(p => pc[p.id] = cty(p.county)); }
     const byC = {}, byS = {}; for (const d of wonP) { const c = pc[d.property_id] || 'Unknown', s = chan(d);
       (byC[c] = byC[c] || { n: 0, f: 0 }).n++; byC[c].f += Number(d.value) || 0; (byS[s] = byS[s] || { n: 0, f: 0 }).n++; byS[s].f += Number(d.value) || 0; }
 
-    // new buy box areas not yet mailed
-    const mailed = new Set(); sent.forEach(c => String(c.county || '').split(',').forEach(x => x.trim() && mailed.add(cty(x)))); CORE.forEach(c => mailed.add(c));
-    const areas = {}; for (const b of buyers) { if (/bounced|removed|stopped/i.test(b.bb_status || '')) continue;
-      for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c) || mailed.has(c)) continue; (areas[c] = areas[c] || []).push(b.company || b.name || 'Buyer'); } }
+    // Areas to pull (Dec 17, 2026, Damien): ranked by where the money and the most deals are (all closed deals,
+    // 2025 + 2026 and on), then buy-box-only counties with no closings yet.
+    const A = {}; const area = c => A[c] || (A[c] = { n: 0, f: 0, max: 0, buyers: new Set() });
+    for (const d of wonAll) { const c = pc[d.property_id]; if (!c) continue; const v = Number(d.value) || 0, a = area(c); a.n++; a.f += v; a.max = Math.max(a.max, v); }
+    for (const b of buyers) { if (/bounced|removed|stopped/i.test(b.bb_status || '')) continue;
+      for (const raw of (b.counties || [])) { const c = cty(raw); if (!c || c.length > 22 || /[^A-Za-z .'-]/.test(c)) continue; area(c).buyers.add(b.company || b.name || 'Buyer'); } }
+    const ranked = Object.entries(A).sort((x, y) => (y[1].f - x[1].f) || (y[1].n - x[1].n) || (y[1].buyers.size - x[1].buyers.size));
+    const tier = (v, i) => v.n ? (i < 5 ? 'Pull first' : 'Pull next') : 'Buy box only';
 
     const poolWeeks = S.weekly ? Math.floor(poolN / S.weekly) : 0;
     const pre = !started ? `<div class="small muted" style="margin:6px 0">The ${Y} numbers start counting on January 1. Until then, closings by county and source show the last 12 months.</div>` : '';
@@ -211,8 +215,9 @@
         ${Object.entries(byC).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div>
         <h3>Where deals came from</h3><div class="tw"><table><tr><th>Source</th><th class="r">Deals</th><th class="r">Fees</th></tr>
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
-      <div class="card"><h3 style="margin-top:0">Areas to pull next</h3><div class="small muted">Counties from buyers' buy boxes that you don't mail yet. Pull these from Land Insights on the first Monday of the month.</div>
-        ${Object.keys(areas).length ? `<div class="tw"><table><tr><th>County</th><th>Buyers asking</th></tr>${Object.entries(areas).sort((a, b) => b[1].length - a[1].length).map(([c, bs]) => `<tr><td><b>${esc(c)}</b></td><td class="small">${esc([...new Set(bs)].join(', '))}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">None right now. Every buy box area is already on your list.</div>'}</div>
+      <div class="card"><h3 style="margin-top:0">Areas to pull</h3><div class="small muted">Ranked by where you've made the most money, then the most deals (all closed deals since 2025). Counties with buy boxes but no closings yet come last. Pull from Land Insights in this order.</div>
+        <div class="tw"><table><tr><th>#</th><th>County</th><th class="r">Deals</th><th class="r">Fees</th><th class="r">Avg fee</th><th class="r">Biggest</th><th class="r">Buyers</th><th>Priority</th></tr>
+        ${ranked.map(([c, v], i) => `<tr><td>${i + 1}</td><td><b>${esc(c)}</b></td><td class="r">${v.n || '—'}</td><td class="r">${v.f ? usd(v.f) : '—'}</td><td class="r">${v.n ? usd(v.f / v.n) : '—'}</td><td class="r">${v.max ? usd(v.max) : '—'}</td><td class="r">${v.buyers.size || '—'}</td><td class="${v.n && i < 5 ? 'p27ok' : 'small muted'}">${tier(v, i)}</td></tr>`).join('')}</table></div></div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
         ${TEAM.map(([when, who, steps]) => `<details><summary>${esc(when)}: ${esc(who)}</summary><ol style="margin:6px 0 0 18px;padding:0">${steps.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ol></details>`).join('')}
         <details><summary>Pay</summary><ul style="margin:6px 0 0 18px;padding:0">${TEAM_PAY.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>${verse('t2')}</div>
