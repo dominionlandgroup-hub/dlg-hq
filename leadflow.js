@@ -53,7 +53,7 @@
       <div class="g2" style="margin-top:10px"><div><label class="f">Next step</label><input id="lf_step" value="${esc(lf.next_step || '')}" placeholder="e.g. Offer call, call back, send contract"></div>
         <div><label class="f">Date</label><input id="lf_at" type="date" value="${esc(lf.next_at || '')}"></div></div>
       <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="LF.save(${d.id})">Save next step</button>
-        <button class="btn ghost sm" onclick="LF.bookOffer(${d.id})" title="Sets the next step to Offer call, 2 days out, and marks the lead Hot">📅 Book offer call (48 hrs)</button>
+        <button class="btn ghost sm" onclick="LF.bookOffer(${d.id})" title="Sets the next step to Offer call, 2 days out, and marks the lead Hot">📅 Offer call in 48 hrs</button>
         <button class="btn ghost sm" onclick="LF.quick(${d.id},'Call back',7)">+7 days</button><button class="btn ghost sm" onclick="LF.quick(${d.id},'Follow up',14)">+14 days</button><button class="btn ghost sm" onclick="LF.quick(${d.id},'Monthly check-in',30)">+30 days</button></div>
       <details style="margin-top:10px" ${Object.values(c1).some(Boolean) ? '' : ''}><summary><b>Call 1 checklist</b> <span class="small muted">${Object.values(c1).filter(Boolean).length} of ${CALL1.length} answered</span></summary>
         <div class="small muted" style="margin:6px 0">5-15 minutes. Build trust and qualify; the offer comes on call 2.</div>
@@ -135,7 +135,7 @@
       }
       if (!none.length && !late.length && !due.length && !unsigned.length && !sp) return;
       const nm = d => esc((d.leads && (d.leads.full_name || [d.leads.first_name, d.leads.last_name].filter(Boolean).join(' '))) || d.property_label || 'Deal');
-      const list = (arr, extra) => arr.slice(0, 12).map(d => `<tr><td><a href="#" data-deal="${d.id}">${nm(d)}</a></td><td class="small muted">${esc(d.stage || (stOf(d) || {}).name || '')}</td><td class="small">${extra(d)}</td></tr>`).join('') + (arr.length > 12 ? `<tr><td colspan="3" class="small muted">+ ${arr.length - 12} more</td></tr>` : '');
+      const list = (arr, extra) => arr.slice(0, 12).map(d => `<tr><td><a href="#" data-deal="${d.id}">${nm(d)}</a></td><td class="small muted">${esc((stOf(d) || {}).name || d.stage || '')}</td><td class="small">${extra(d)}</td></tr>`).join('') + (arr.length > 12 ? `<tr><td colspan="3" class="small muted">+ ${arr.length - 12} more</td></tr>` : '');
       const sec = (title, arr, extra) => arr.length ? `<div style="margin-top:10px"><b>${title} (${arr.length})</b><table style="margin-top:4px">${list(arr, extra)}</table></div>` : '';
       const card = document.createElement('div'); card.id = 'lfDash'; card.className = 'card'; card.style.cssText = 'border-left:4px solid #5C2977;margin-bottom:12px';
       card.innerHTML = `<h3 style="margin:0 0 6px">🧭 Lead follow-up</h3><div class="small muted">Every open seller lead should have a next step with a date (LIA: a lead with no next step is a dead lead).</div>
