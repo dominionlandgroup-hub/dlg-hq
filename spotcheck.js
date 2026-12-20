@@ -15,7 +15,7 @@ window.vSpotCheck=async function(){
   const today=new Date().toISOString().slice(0,10);
   const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,records').eq('channel','mail').gte('drop_date',today).lt('drop_date','2090-01-01').order('drop_date');
   $('view').innerHTML=`<style>
-   .scw{display:flex;gap:16px;flex-wrap:wrap}.scmap{flex:1 1 520px;min-width:0;height:560px;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
+   .scw{display:flex;gap:16px;flex-wrap:wrap}.scmap{flex:1 1 520px;min-width:0;height:560px;max-height:60vh;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
    .scinfo{flex:1 1 320px;min-width:0;background:#fff;border:1px solid #e5def0;border-radius:12px;padding:16px}
    .scinfo h3{margin:0 0 6px;color:#5b2a86}.scrow{margin:6px 0;font-size:15px}.scrow b{color:#444}
    .scbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.scbtns .btn{flex:1 1 auto}
@@ -26,18 +26,19 @@ window.vSpotCheck=async function(){
    .scflags{font-size:13px;color:#666;margin-top:6px}
   </style>
   <div class="filters" style="align-items:center">
-   <select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}</select>
-   <select id="sc_n"><option value="50">Random 50</option><option value="100">Random 100</option><option value="0">All lots</option><option value="left">Only not checked yet</option></select>
+   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">📅 Week</label><select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}</select>
+   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">🔢 How many</label><select id="sc_n"><option value="50">Random 50</option><option value="100">Random 100</option><option value="0">All lots</option><option value="left">Only not checked yet</option></select>
    <button class="btn" style="flex:0" onclick="scLoad()">Start</button>
    <span id="sc_prog" class="small"></span>
   </div>
-  <div class="scw" style="margin-top:12px"><div id="scmap" class="scmap"></div><div id="scinfo" class="scinfo">Pick a week and press Start.</div></div>`;
+  <div class="scw" style="margin-top:12px"><div id="scmap" class="scmap"></div><div id="scinfo" class="scinfo">Loading…</div></div>`;
   if(SC.map){SC.map.remove();SC.map=null}
   SC.map=L.map('scmap',{zoomControl:true}).setView([35.2,-80.8],9);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(SC.map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(SC.map);
   document.onkeydown=e=>{if(!$('scinfo')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
     if(e.key==='ArrowRight'||e.key==='g')scMark('ok');else if(e.key==='ArrowLeft')scGo(-1);else if(e.key==='x')scMark('bad')};
+  $('sc_c').onchange=scLoad;$('sc_n').onchange=scLoad;if(camps&&camps.length)scLoad();
 };
 
 window.scLoad=async function(){
@@ -60,7 +61,7 @@ function scShow(){
   if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} lots and removed ${bad}.</div>`;return}
   const p=r.p,l=r.l,m=SC.marks[r.id];
   const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
-  if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:9,color:'#d4a017',weight:3,fillOpacity:0}).addTo(SC.map)}
+  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:9,color:'#d4a017',weight:3,fillOpacity:0}).addTo(SC.map)}
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">Not checked</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
