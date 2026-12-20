@@ -39,7 +39,7 @@
       const have = new Map();
       for (let i = 0; i < rs.length; i += 150) {
         const apns = rs.slice(i, i + 150).map(r => String(r.APN).trim());
-        const q = await sb.from('properties').select('id,apn,lat,lng,acres,fields').eq('county', c).in('apn', apns);
+        const q = await sb.from('properties').select('id,apn,lat,lng,acres,address,city,zip,fields').eq('county', c).in('apn', apns);
         (q.data || []).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
       }
       for (const r of rs) {
@@ -48,6 +48,8 @@
         if (p) {
           const up = { fields: { ...(p.fields || {}), li }, updated_at: new Date().toISOString() };
           if (p.lat == null && lat != null) { up.lat = lat; up.lng = lng; } if (p.acres == null && ac) up.acres = ac;
+          // street address: only filled when DLG HQ has none with a house number (never overwrites one)
+          const pa = s(r['Parcel Address']); if (pa && /^\s*\d+[A-Z]?\s+\S/i.test(pa) && !/\d/.test(p.address || '')) { up.address = pa; if (!p.city && s(r.City)) up.city = s(r.City); if (!p.zip && s(r.ZIP)) up.zip = s(r.ZIP); }
           const { error } = await sb.from('properties').update(up).eq('id', p.id); error ? fail++ : upd++;
         } else {
           const st = String(r.State || '').trim().toUpperCase();
