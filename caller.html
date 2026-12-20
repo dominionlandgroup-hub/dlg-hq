@@ -243,8 +243,8 @@ function guideTabs(){const me=esc(window.CALLNAME||'Olivia');return [
    <li>Tell them: <b>Damien pays a 2.5% buyer's agent commission to their brokerage at closing</b> when their builder buys a lot we bring.</li></ul>
   <h3>The call</h3><ol>
    <li>Read the opening line on the screen as written. Then stop and listen.</li>
-   <li><b>Yes, they have builders looking:</b> "Great. Do you have 2 minutes? I'll ask a few quick questions so we only send lots that fit." Press <b>📝 Ask the 6 buy box questions</b>: areas (towns, zips or counties), lot size, price, septic or sewer, vacant or teardowns, and their email. Read the email back. Press <b>Save buy box</b>, then pick <b>Has builders looking</b>.</li>
-   <li><b>Busy or not sure:</b> "Can I text you our buy box link to send them?" Copy the text on the screen into Quo. Pick <b>Sent buy box link</b>.</li>
+   <li><b>Yes, they have builders looking:</b> "Great! Can I ask you a few quick questions about where they're buying, so we only send lots that fit?" Press <b>📝 Ask the 6 buy box questions</b>: areas (towns, zips or counties), lot size, price, septic or sewer, vacant or teardowns, and their email. Read the email back. Press <b>Save buy box</b>, then pick <b>Has builders looking</b>.</li>
+   <li><b>Busy right now:</b> "No problem. Can I text you our buy box link to send over when you have a minute?" Copy the text on the screen into Quo. Pick <b>Sent buy box link</b>.</li>
    <li><b>No builders right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>No builders right now</b>.</li>
    <li><b>Wants to talk to Damien:</b> pick <b>Wants to talk to Damien</b>. Damien calls them back.</li>
    <li><b>No answer:</b> leave the short voicemail on the screen. Pick <b>Left voicemail</b>.</li>
@@ -379,21 +379,22 @@ async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<d
   $('main').innerHTML=`<div class="rules"><b>Agent calls:</b> call from your Quo line ${window.LINE||'(704) 275-5457'}. Call the agent's own cell only, never the office. The goal is one thing: do they have builder clients looking for lots? Never talk price or offer a lot - Damien does that.</div>
    <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">read it as written</span></div>
      <p class="line" id="aLine"></p><p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen.</p>
-     <p class="small" style="margin:10px 0 0"><b>Yes, they have builders:</b> "Great. Can I text you our buy box link to send them? It takes 2 minutes and we only send lots that fit." Get the builder's name and area if they'll share it. Tell them: "If your builder buys a lot we bring, Damien pays a 2.5% buyer's agent commission to your brokerage at closing." Pick <b>Has builders looking</b>.</p>
-     <p class="small" style="margin:6px 0 0"><b>Not right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>Sent buy box link</b> or <b>No builders right now</b>.</p>
+     <p class="small" style="margin:10px 0 0"><b>Yes, they have builders:</b> "Great! Can I ask you a few quick questions about where they're buying, so we only send lots that fit?" Press <b>📝 Ask the 6 buy box questions</b> below, ask all 6, then press <b>Save their buy box</b>. Tell them: "If your builder buys a lot we bring, Damien pays a 2.5% buyer's agent commission to your brokerage at closing." Pick <b>Has builders looking</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>Busy right now:</b> "No problem. Can I text you our buy box link to send over when you have a minute?" Copy the text below into Quo. Pick <b>Sent buy box link</b>.</p>
+     <p class="small" style="margin:6px 0 0"><b>No builders right now:</b> "No problem. Can I text you the link in case one comes up?" Pick <b>No builders right now</b>.</p>
      <p class="small" style="margin:6px 0 0"><b>No answer:</b> leave a short voicemail: "Hi, this is ${esc(window.CALLNAME||'Mary')} with Dominion Land Group. We source off-market lots for builders. If you have builder clients looking for lots, I'll text you our buy box link." Then copy the text below and send it in Quo.</p>
      <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="abAsk">📝 Ask the 6 buy box questions</button></div>
      <div id="abq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
        <p class="small muted" style="margin:0 0 8px">Ask about what their builder clients are buying. Read each question out loud, then tap or type what they say. It saves as a buy box for this agent in DLG HQ, so Damien can send them lots for their builders.</p>
-       <p class="small" style="margin:0"><b>1.</b> "What areas are your builders buying lots in right now?"</p>
-       <input id="aqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Monroe, Indian Trail, all of Union)" style="width:100%;margin:4px 0 10px">
+       <p class="small" style="margin:0"><b>1.</b> "What counties are your builders buying lots in right now?"</p>
+       <input id="aqArea" placeholder="Counties (and towns if they say them), e.g. Union, Gaston - Monroe, Indian Trail" style="width:100%;margin:4px 0 10px">
        <p class="small" style="margin:0"><b>2.</b> "What size lots do they like?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="lot_size" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>3.</b> "What do they usually pay for a lot?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="price" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>4.</b> "Are they okay with septic, or public water and sewer only?"</p><div class="aqo" data-n="utilities" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>5.</b> "Vacant lots only, or teardowns too?"</p><div class="aqo" data-n="lot_type"></div>
        <p class="small" style="margin:8px 0 0"><b>6.</b> "What's the best email to send you the deals?" <span class="muted">(read it back to them)</span></p>
        <input id="aqEmail" type="email" placeholder="their email" style="width:100%;margin:4px 0 4px"><input id="aqPhone" placeholder="their cell" style="width:100%;margin:0 0 8px">
-       <input id="aqBuilders" placeholder="Builder names they work with (if they share them)" style="width:100%;margin:0 0 8px">
+       <input id="aqBuilders" type="hidden">
        <input id="aqNote" placeholder="Optional: anything their builders won't buy" style="width:100%;margin:0 0 8px">
        <button type="button" class="btn" id="aqSave">Save their buy box</button> <span class="small" id="aqMsg"></span>
        <p class="small muted" style="margin:8px 0 0">Then pick <b>Has builders looking</b> below.</p></div>
@@ -411,7 +412,7 @@ async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<d
      <label>3. What happened?</label>
      <div class="outs">${Object.entries(AOUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='has_builders'||k==='hot'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
      <div id="aWhenWrap" class="hidden"><label for="aWhen">Call back when?</label><input id="aWhen" type="datetime-local"></div>
-     <label for="aNote">4. Notes <span class="muted">(builder names, areas, anything they said)</span></label><textarea id="aNote" placeholder="e.g. Has 2 builders buying in Monroe and Indian Trail, under $80k. Texted the buy box link."></textarea>
+     <label for="aNote">4. Notes <span class="muted">(anything they said)</span></label><textarea id="aNote" placeholder="e.g. Builders buying in Union County, under $80k. Took the buy box on the call."></textarea>
      <button class="btn wide" type="submit" id="aSave">Save and go to next agent</button><div class="err" id="aErr" role="alert"></div></form>
    </div></div>`;
   const first=()=>{const t=String(A.name||'').trim().split(/\s+/)[0]||'';return /^[A-Z][a-z]/.test(t)?t:''};
