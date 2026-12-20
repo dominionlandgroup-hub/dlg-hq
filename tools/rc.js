@@ -42,6 +42,8 @@ const SC_CO=/^(york|chester|lancaster|spartanburg|greenville|anderson|pickens|oc
 const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const wh=w(a);if(!wh)throw 0;const j=await P(u,{where:wh,outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}catch(e){}}
  if(!g&&!SC_ONLY.test(c||'')&&!sc){const vs=vars(a).map(v=>`'${esc(v)}'`).join(',');const j=await P(ST,{where:`cntyname='${c}' AND (parno IN (${vs}) OR altparno IN (${vs}))`,outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}
  return g};
+// Dec 20, 2026: when the parcel number doesn't match the state map (e.g. Alexander, Land Insights short numbers), find the parcel by its map point
+const getGeomPt=async(lat,lng)=>{try{const j=await P(ST,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});return j.features?.[0]?.geometry||null}catch(e){return null}};
 const inPoly=(pt,rs)=>{let c=false;for(const r of rs)for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c}return c};
 // local metres projection
 const proj=(rings)=>{const p=rings.flat();const lat0=p.reduce((t,q)=>t+q[1],0)/p.length,lon0=p.reduce((t,q)=>t+q[0],0)/p.length;const kx=111320*Math.cos(lat0*Math.PI/180),ky=110540;return {f:q=>[(q[0]-lon0)*kx,(q[1]-lat0)*ky],lat0,lon0,kx,ky}};
@@ -58,7 +60,7 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  // South Carolina has no statewide parcel map: a county without its own source can't be checked
  const sc=FL||String(r.properties.state||'').toUpperCase()==='SC'||(!r.properties.state&&SC_CO.test(c||'')&&!/^union$/i.test(c||''));if(sc&&(!SRV[c]||/^union$/i.test(c)))return {fail:'hold: no parcel map for this county'};
  // Onslow (old LandPortal data): APN is the account number without its leading zeros ('65289' = altparno '065289')
- const g=await getGeom(c,/^onslow$/i.test(c||'')&&/^\d{1,5}$/.test(String(a).trim())?String(a).trim().padStart(6,'0'):a,sc);if(!g||!g.rings)return {fail:'hold: parcel not found on county map'};
+ let g=await getGeom(c,/^onslow$/i.test(c||'')&&/^\d{1,5}$/.test(String(a).trim())?String(a).trim().padStart(6,'0'):a,sc);if((!g||!g.rings)&&!sc&&!FL&&r.properties.lat!=null)g=await getGeomPt(r.properties.lat,r.properties.lng);if(!g||!g.rings)return {fail:'hold: parcel not found on county map'};
  // CURRENT OWNER + BUILDING VALUE (Nov 2026): NC lots are looked up on the state parcel map. A building worth $20K+ means a house or
  // big structure the aerial missed (Catawba's map has no building values, so it is skipped there); an owner on the map that doesn't
  // match the owner on the list means the lot sold. Old LandPortal/Pebble data had both problems.
