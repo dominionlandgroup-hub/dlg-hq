@@ -1787,6 +1787,7 @@ async function vCampaign(id){
   const stc=(l,v,k)=>`<div class="pst" style="cursor:pointer" title="Click to see the list" onclick="campDrill(${id},'${k}')"><div class="l">${l} ›</div><div class="v">${v}</div></div>`;
   $('view').innerHTML=`<div class="card"><div class="pstats" style="grid-template-columns:repeat(9,1fr)">${st('Mail date',fmtDate(c.drop_date||c.created_at))}${st('Letters',lettersLots(c))}${st('Amount spent',money(c.cost),'#a7822a')}${stc('Responses',s.deals,'responses')}${st('Response Rate',s.resp.toFixed(2)+'%')}${st('Cost per lead',s.deals?money((+c.cost||0)/s.deals):'—')}${stc('Offers',s.offers,'offers')}${stc('Under Contract',s.purchases,'purchases')}${stc('Closed',s.sales,'closed')}</div></div>
    ${c.channel==='mail'&&(!c.mail_status||c.mail_status==='not_sent')?`<div class="card" id="c_ready"><b>Mail-ready check</b> <span class="small muted">running the mail guard on every record…</span></div>`:''}
+   ${c.channel==='mail'?`<details class="card" id="c_mix" ontoggle="if(this.open&&!this.dataset.done){this.dataset.done=1;campMix(${id})}"><summary><b>📊 What's in this campaign</b> <span class="small muted">counties, closed-deal / buy-box / agent areas, minor splits, sewer, mobile homes</span></summary><div class="small" style="margin-top:8px">Loading…</div></details>`:''}
    ${c.channel==='mail'?`<div class="card"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap"><b>Mailing Progress</b><div style="flex:1;min-width:220px">${mailProgress(c)}</div>
      <span class="small muted">${[['To mail house',c.mail_to_house_at],['Received',c.mail_received_at],['Processing',c.mail_processing_at],['Mailed',c.mail_sent_at]].filter(x=>x[1]).map(x=>x[0]+' '+new Date(x[1]).toLocaleDateString()).join(' · ')}</span>
      <button class="btn ghost sm" onclick="copyMailLink(${id})">Copy mail house link</button></div></div>`:''}
@@ -1975,6 +1976,26 @@ const campUnit=c=>/house/i.test((c.template||'')+' '+(c.name||''))?'houses':'lot
 // Due Diligence / do-not-mail, or had a seller deal - Start Mailing would have dropped them and left about 4,000). The campaign
 // page now runs the same mail guard on every record as soon as it opens, so the letter count shown is what can actually mail.
 // Start Mailing still does the rest (owner and deed check, zoning, MLS) and tops up from the next campaign.
+// CAMPAIGN BREAKDOWN (Dec 20, 2026, Damien): what the letters are made of - by county with how each county qualifies
+// (closed deal in the last 2 years, a buyer's buy box, or an area Mary's agents work), plus minor splits, sewer basis
+// and possible mobile homes. Lot details come from properties.fields.list_info (written when the list is built).
+async function campMix(cid){const box=$('c_mix');if(!box)return;const out=box.querySelector('div');try{
+  const all=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,properties(county,state,fields)').eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;all.push(...(data||[]));if(!data||data.length<1000)break}
+  const {data:t}=await sb.from('hub_targets').select('data').eq('key','target_areas_2027').maybeSingle();const A=(t&&t.data&&t.data.areas)||{};
+  const C={},tot={n:0,split:0,sewer:0,city:0,mh:0,closed:0,bb:0,agent:0,none:0},owners=new Set();
+  for(const r of all){const p=r.properties||{},f=p.fields||{},li=f.list_info||{},k=(p.county||'?')+' '+(p.state||''),tg=(li.target&&li.target.length?li.target:A[k])||[];
+    const c=C[k]=C[k]||{n:0,split:0,mh:0,tg};c.n++;tot.n++;if(r.lead_id)owners.add(r.lead_id);
+    const fr=li.frontage!=null?li.frontage:(f.li&&f.li.lot&&f.li.lot.frontage_ft);if(li.split||(li.split==null&&fr>=150)){c.split++;tot.split++}
+    if(li.sewer==='nearby sales')tot.sewer++;else if(li.sewer==='city limits')tot.city++;
+    if((f.flags||[]).some(x=>/mobile home/i.test(x))){c.mh++;tot.mh++}}
+  Object.values(C).forEach(c=>{if(c.tg.includes('closed deal'))tot.closed+=c.n;if(c.tg.includes('buyer buy box'))tot.bb+=c.n;if(c.tg.includes('agent area'))tot.agent+=c.n;if(!c.tg.length)tot.none+=c.n});
+  const pill=x=>`<span style="display:inline-block;border-radius:10px;padding:0 6px;margin-right:3px;font-size:11px;background:${x==='closed deal'?'#f5c542':x==='buyer buy box'?'#ede9fe':'#e0e7ff'};color:#3b0764">${esc(x)}</span>`;
+  out.innerHTML=`<div>${all.length.toLocaleString()} lots · ${owners.size.toLocaleString()} owners</div>
+   <div style="margin-top:6px">🏆 In counties where you closed deals: <b>${tot.closed.toLocaleString()}</b> · 📦 In buyer buy boxes: <b>${tot.bb.toLocaleString()}</b> · 🤝 In agent areas: <b>${tot.agent.toLocaleString()}</b>${tot.none?` · <span style="color:var(--red)">Not in any target area: <b>${tot.none.toLocaleString()}</b></span>`:''}</div>
+   <div style="margin-top:4px">✂️ Minor split candidates (150 ft+ frontage): <b>${tot.split.toLocaleString()}</b> · 🚰 Sewer by nearby sales: <b>${tot.sewer.toLocaleString()}</b> · inside city limits: <b>${tot.city.toLocaleString()}</b> · 🏠 Possible mobile home: <b>${tot.mh.toLocaleString()}</b></div>
+   <div style="overflow-x:auto;margin-top:8px"><table class="small"><thead><tr><th style="text-align:left">County</th><th class="right">Lots</th><th class="right">Splits</th><th class="right">Mobile home</th><th style="text-align:left">Why this county</th></tr></thead><tbody>
+   ${Object.entries(C).sort((a,b)=>b[1].n-a[1].n).map(([k,c])=>`<tr><td>${esc(k)}</td><td class="right">${c.n.toLocaleString()}</td><td class="right">${c.split.toLocaleString()}</td><td class="right">${c.mh.toLocaleString()}</td><td>${c.tg.map(pill).join('')||'<span style="color:var(--red)">not a target area</span>'}</td></tr>`).join('')}</tbody></table></div>`}
+ catch(e){out.textContent='Could not load the breakdown: '+(e.message||e)}}
 async function campReady(cid,md){const el=()=>$('c_ready');const set=h=>{const e=el();if(e)e.innerHTML=h};
   try{const all=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,'+OWN_SEL).eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;all.push(...(data||[]));if(!data||data.length<1000)break}
     let hits=[];for(let i=0;i<all.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:all.slice(i,i+400).map(r=>r.id),md:md||localISO()});if(error)throw error;hits.push(...(data||[]))}
