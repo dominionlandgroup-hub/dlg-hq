@@ -98,12 +98,13 @@
       const n = stName(d.stage_id), lf = (d.as_meta && d.as_meta.lf) || {};
       d._reachMs = ts.length ? Math.max(0, ts[0] - t0 - 60000) : null;
       // worked on the board (moved past New Lead into a working stage, or a lead stage / Call 1 answers saved) also counts as reached
-      d._reached = d._anyContact || /negotiation|prepare otp|follow-up|contract sent/i.test(n) || !!lf.temp || Object.values(lf.call1 || {}).some(Boolean);
+      d._reached = d._anyContact || /contacted|negotiation|prepare otp|follow-up|contract sent/i.test(n) || !!lf.temp || !!lf.bad || Object.values(lf.call1 || {}).some(Boolean);
       d._signed = !!d.rs_signed_at || d.rs_status === 'signed' || (d.property_id && buyerProps.has(d.property_id));
       d._sent = !!d.rs_sent_at || /contract sent/i.test(n) || d._signed;
       d._offer = !!lf.offer || offerDeal.has(d.id) || (d.property_id && offerProp.has(d.property_id)) || /negotiation|prepare otp/i.test(n) || d._sent;
       d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot';
     });
+    L.forEach(d => { d._bad = !!(d.as_meta && d.as_meta.lf && d.as_meta.lf.bad) });
     L.forEach(d => { if (d._signed === undefined) { d._signed = !!d.rs_signed_at || (d.property_id && buyerProps.has(d.property_id)); d._sent = !!d.rs_sent_at || d._signed; d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot' } });
     // conversations that happened outside Quo (ReplySmart texts, an agent, another phone) are written in the lead's notes:
     // a ReplySmart text thread copied in, or a note saying you spoke / talked / called / left a voicemail
@@ -135,20 +136,20 @@
     const contracts = buyers.filter(d => { const t = ymd(d.created_at); return t >= a && t <= b && !/^duplicate/i.test(d.property_label || '') });
 
     // spend by county: each campaign's cost split by where its letters went
-    const byC = {}; const C0 = () => ({ spend: 0, letters: 0, leads: 0, hot: 0, signed: 0, closed: 0, fees: 0 });
+    const byC = {}; const C0 = () => ({ spend: 0, letters: 0, leads: 0, hot: 0, bad: 0, signed: 0, closed: 0, fees: 0, last: '' });
     const ids = C.map(c => c.id);
     for (let i = 0; i < ids.length; i += 10) {
       const grp = ids.slice(i, i + 10); const { count } = await sb.from('campaign_records').select('id', { count: 'exact', head: true }).in('campaign_id', grp);
       const pages = []; for (let f = 0; f < (count || 0); f += 1000) pages.push(sb.from('campaign_records').select('campaign_id,properties(county)').in('campaign_id', grp).order('id').range(f, f + 999));
       const per = {}; for (const { data } of await Promise.all(pages)) (data || []).forEach(r => { const k = cty(r.properties && r.properties.county); (per[r.campaign_id] = per[r.campaign_id] || {})[k] = (per[r.campaign_id][k] || 0) + 1 });
-      grp.forEach(id => { const c = campById[id], p = per[id] || {}, tot = Object.values(p).reduce((s, x) => s + x, 0); if (!tot) { const o = byC['(not split)'] = byC['(not split)'] || C0(); o.spend += costOf(c); o.letters += c.records || 0; return } for (const k in p) { const o = byC[k] = byC[k] || C0(); o.spend += costOf(c) * p[k] / tot; o.letters += (c.records || 0) * p[k] / tot } });
+      grp.forEach(id => { const c = campById[id], p = per[id] || {}, tot = Object.values(p).reduce((s, x) => s + x, 0); if (!tot) { const o = byC['(not split)'] = byC['(not split)'] || C0(); o.spend += costOf(c); o.letters += c.records || 0; return } for (const k in p) { const o = byC[k] = byC[k] || C0(); o.spend += costOf(c) * p[k] / tot; o.letters += (c.records || 0) * p[k] / tot; if (c.drop_date > o.last) o.last = c.drop_date } });
     }
-    mailL.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.leads++; if (d._hot || d._signed) o.hot++ });
+    mailL.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.leads++; if (d._hot || d._signed) o.hot++; if (d._bad) o.bad++ });
     contracts.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.signed++ });
     mailClosed.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.closed++; o.fees += fee(d) });
 
     // by campaign
-    const byCamp = C.map(c => { const ls = mailL.filter(d => d._camp === c.id), cl = mailClosed.filter(d => d._camp === c.id); const f = cl.reduce((s, d) => s + fee(d), 0); return { c, cost: costOf(c), leads: ls.length, hot: ls.filter(d => d._hot || d._signed).length, sent: ls.filter(d => d._sent).length, signed: ls.filter(d => d._signed).length, closed: cl.length, fees: f, roas: costOf(c) ? f / costOf(c) : null } }).sort((x, y) => String(y.c.drop_date).localeCompare(String(x.c.drop_date)));
+    const byCamp = C.map(c => { const ls = mailL.filter(d => d._camp === c.id), cl = mailClosed.filter(d => d._camp === c.id); const f = cl.reduce((s, d) => s + fee(d), 0); return { c, cost: costOf(c), leads: ls.length, hot: ls.filter(d => d._hot || d._signed).length, bad: ls.filter(d => d._bad).length, sent: ls.filter(d => d._sent).length, signed: ls.filter(d => d._signed).length, closed: cl.length, fees: f, roas: costOf(c) ? f / costOf(c) : null } }).sort((x, y) => String(y.c.drop_date).localeCompare(String(x.c.drop_date)));
     // fees in range from campaigns mailed before the range still count toward ROAS above; show them so the totals add up
     const earlier = mailClosed.filter(d => !C.find(c => c.id === d._camp));
 
@@ -217,14 +218,14 @@
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">🗺 ROAS by market (county)</h3>
-      <table class="roi kpisort"><tr><th>County</th><th class="right">Mail spent</th><th class="right">Letters</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Contracts</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
-      ${counties.map(([k, o]) => `<tr><td>${esc(k)}</td><td class="right num">${usd(o.spend)}</td><td class="right num">${num(o.letters)}</td><td class="right num">${o.leads}</td><td class="right num">${o.leads ? usd(o.spend / o.leads) : '—'}</td><td class="right">${o.hot}</td><td class="right">${o.signed}</td><td class="right">${o.closed}</td><td class="right num">${usd(o.fees)}</td><td class="right">${o.spend >= 1 ? roasTxt(o.fees / o.spend) : '—'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No mail in this period.</td></tr>'}</table>
-      <div class="small muted" style="margin-top:6px">Each campaign's cost is split by the counties its letters went to. Leads and deals count by the property's county. Use this to decide where to mail more and where to stop.</div>
+      <table class="roi kpisort"><tr><th>County</th><th class="right">Mail spent</th><th class="right">Letters</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Bad leads</th><th class="right">Contracts</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th><th>Last mailed</th></tr>
+      ${counties.map(([k, o]) => { const due = o.last && o.spend >= 1 && o.fees / o.spend >= 6 && (Date.now() - new Date(o.last + 'T12:00:00')) / 864e5 > 90; return `<tr><td>${esc(k)}</td><td class="right num">${usd(o.spend)}</td><td class="right num">${num(o.letters)}</td><td class="right num">${o.leads}</td><td class="right num">${o.leads ? usd(o.spend / o.leads) : '—'}</td><td class="right">${o.hot}</td><td class="right">${o.bad || ''}</td><td class="right">${o.signed}</td><td class="right">${o.closed}</td><td class="right num">${usd(o.fees)}</td><td class="right">${o.spend >= 1 ? roasTxt(o.fees / o.spend) : '—'}</td><td class="small">${esc(o.last || '')}${due ? ' <b style="color:#D5A940">⏰ remarket</b>' : ''}</td></tr>` }).join('') || '<tr><td colspan="12" class="muted">No mail in this period.</td></tr>'}</table>
+      <div class="small muted" style="margin-top:6px">Each campaign's cost is split by the counties its letters went to. Leads and deals count by the property's county. Use this to decide where to mail more and where to stop. ⏰ remarket = a county paying 6x or better that hasn't been mailed in 90+ days (the course says remarket proven markets about every 3 months). Bad leads = leads marked with 🚫 Mark bad lead.</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">📬 ROAS by campaign</h3>
-      <table class="roi kpisort"><tr><th>Campaign</th><th>Mailed</th><th class="right">Letters</th><th class="right">Cost</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Sent</th><th class="right">Signed</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
-      ${byCamp.map(r => `<tr><td><a href="#" onclick="go('campaign:${r.c.id}');return false">${esc(r.c.name || 'Campaign ' + r.c.id)}</a></td><td class="small">${esc(r.c.drop_date || '')}</td><td class="right num">${num(r.c.records)}</td><td class="right num">${usd(r.cost)}</td><td class="right">${r.leads}</td><td class="right num">${r.leads ? usd(r.cost / r.leads) : '—'}</td><td class="right">${r.hot}</td><td class="right">${r.sent}</td><td class="right">${r.signed}</td><td class="right">${r.closed}</td><td class="right num">${usd(r.fees)}</td><td class="right">${roasTxt(r.roas)}</td></tr>`).join('') || '<tr><td colspan="12" class="muted">No mail campaigns in this period.</td></tr>'}</table>
+      <table class="roi kpisort"><tr><th>Campaign</th><th>Mailed</th><th class="right">Letters</th><th class="right">Cost</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Bad</th><th class="right">Sent</th><th class="right">Signed</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
+      ${byCamp.map(r => `<tr><td><a href="#" onclick="go('campaign:${r.c.id}');return false">${esc(r.c.name || 'Campaign ' + r.c.id)}</a></td><td class="small">${esc(r.c.drop_date || '')}</td><td class="right num">${num(r.c.records)}</td><td class="right num">${usd(r.cost)}</td><td class="right">${r.leads}</td><td class="right num">${r.leads ? usd(r.cost / r.leads) : '—'}</td><td class="right">${r.hot}</td><td class="right">${r.bad || ''}</td><td class="right">${r.sent}</td><td class="right">${r.signed}</td><td class="right">${r.closed}</td><td class="right num">${usd(r.fees)}</td><td class="right">${roasTxt(r.roas)}</td></tr>`).join('') || '<tr><td colspan="13" class="muted">No mail campaigns in this period.</td></tr>'}</table>
       <div class="small muted" style="margin-top:6px">A lead counts toward the campaign it's linked to, or else the latest campaign that mailed that owner before they reached out. Give new campaigns 90 days before judging them (course rule).</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">

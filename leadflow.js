@@ -12,6 +12,8 @@
   const CALL1 = [
     ['why_now', 'Why sell now?'], ['why_not_before', "Why haven't they sold before?"], ['why_not_list', 'Why not list it with an agent?'],
     ['timeline', 'Timeline'], ['improvements', 'Improvements (septic, perc, well, survey)'], ['ballpark', 'Their ballpark price'], ['decision', 'Anyone else on the decision?']];
+  // reasons a lead is junk (bad data), so the KPIs page can show which mailings bring in bad leads
+  const BAD = ['Bad lot (not buildable)', 'Too small / no frontage', 'Flood or wetland', 'Landlocked / no road', 'Steep / bad topography', 'Church, government or utility', 'Wrong owner / bad info', 'Not the owner / already sold', 'Wants retail price', 'Other'];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ymdET = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d || new Date());
   const addDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return ymdET(d); };
@@ -58,6 +60,9 @@
       <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#ddd)"><label class="f">Verbal offer (Call 2) ${lf.offer ? `<span class="small" style="color:#1a9e5a">· made ${nice(lf.offer.at)}${lf.offer.low || lf.offer.high ? ': ' + [lf.offer.low, lf.offer.high].filter(Boolean).map(x => '$' + Number(x).toLocaleString()).join(' – ') : ''}</span>` : ''}</label>
         <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="lf_ol" type="number" placeholder="Low $" style="width:110px" value="${esc((lf.offer && lf.offer.low) || '')}"><span>–</span><input id="lf_oh" type="number" placeholder="High $" style="width:110px" value="${esc((lf.offer && lf.offer.high) || '')}">
         <button class="btn ghost sm" onclick="LF.offer(${d.id})" title="Logs that a verbal offer (a range is fine) was given. Counts as Offer made on the KPIs page.">💬 Log verbal offer</button></div></div>
+      <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#ddd)"><label class="f">Bad lead? ${lf.bad ? `<span class="small" style="color:var(--red,#c0392b)">· marked ${nice(lf.bad.at)}: ${esc(lf.bad.reason)}</span>` : '<span class="small muted">(bad data or a lot that will never work)</span>'}</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><select id="lf_bad" style="width:auto">${BAD.map(r => `<option ${lf.bad && lf.bad.reason === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+        <button class="btn ghost sm" style="color:var(--red,#c0392b)" title="Marks the lead as bad data with the reason, sets it Cold and moves it to Dead Lead. The KPIs page counts bad leads per mailing so you can see which lists are junk." onclick="LF.bad(${d.id})">🚫 Mark bad lead</button></div></div>
       <details style="margin-top:10px" ${Object.values(c1).some(Boolean) ? '' : ''}><summary><b>Call 1 checklist</b> <span class="small muted">${Object.values(c1).filter(Boolean).length} of ${CALL1.length} answered</span></summary>
         <div class="small muted" style="margin:6px 0">5-15 minutes. Build trust and qualify; the offer comes on call 2.</div>
         ${CALL1.map(([k, q]) => `<label class="f">${q}</label><input id="lf_c1_${k}" value="${esc(c1[k] || '')}">`).join('')}
@@ -112,6 +117,18 @@
       if (await write(id, { next_step: step.trim() || null, next_at: at || null, call1: call1Vals() })) { toast('Saved'); openDeal(id) }
     },
     async quick(id, step, days) { if (await write(id, { next_step: step, next_at: addDays(days), call1: call1Vals() })) { toast(step + ': ' + nice(addDays(days))); openDeal(id) } },
+    async bad(id) {
+      const reason = (document.getElementById('lf_bad') || {}).value || 'Other';
+      const dead = (typeof STAGES !== 'undefined' ? STAGES : []).find(x => x.board === 'seller' && /^dead/i.test(x.name || ''));
+      if (!(await write(id, { bad: { reason, at: ymdET() }, next_step: null, next_at: null, call1: call1Vals() }, 'cold'))) return;
+      const { data: d } = await sb.from('deals').select('notes').eq('id', id).single();
+      const stamp = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+      const row = { notes: `Damien Dupee ${stamp}\nBad lead: ${reason}\n\n` + ((d && d.notes) || ''), updated_at: new Date().toISOString() };
+      if (dead) { row.stage_id = dead.id; row.stage = dead.name }
+      const { error } = await sb.from('deals').update(row).eq('id', id);
+      if (error) return toast(error.message);
+      toast('Marked bad lead and moved to ' + (dead ? dead.name : 'Dead')); openDeal(id);
+    },
     async offer(id) {
       const lo = +((document.getElementById('lf_ol') || {}).value || 0) || null, hi = +((document.getElementById('lf_oh') || {}).value || 0) || null;
       if (await write(id, { offer: { low: lo, high: hi, at: ymdET() }, call1: call1Vals() })) { toast('Verbal offer logged'); openDeal(id) }
