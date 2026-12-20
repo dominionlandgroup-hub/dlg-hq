@@ -10,6 +10,32 @@ async function getHT(key){const {data}=await sb.from('hub_targets').select('data
 async function putHT(key,data){await sb.from('hub_targets').upsert({key,data,updated_at:new Date().toISOString()},{onConflict:'key'})}
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 
+
+const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
+const SC_SRV={York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query',Greenville:'https://services.arcgis.com/zTM0LZtJeE1HzO09/arcgis/rest/services/kx_greenville_county_sc_tax_parcel_SHP/FeatureServer/0/query'};
+const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
+async function scParcel(p,tok){
+  const box=$('sc_par');if(!box)return;box.innerHTML='<span class="small">Loading lot outline…</span>';
+  if(SC.poly){SC.poly.remove();SC.poly=null}
+  if(!p.lat||!p.lng){box.innerHTML='<span class="small">No map pin for this lot.</span>';return}
+  const sc=(p.state||'').toUpperCase()==='SC',cn=(p.county||'').replace(/ county$/i,'');
+  const url=sc?SC_SRV[cn]:ST_URL;if(!url){box.innerHTML='<span class="small">No county map for this county yet.</span>';return}
+  try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({geometry:p.lng+','+p.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1})});
+   const j=await r.json();if(tok!==SC.tok)return;const f=j.features&&j.features[0];if(!f){box.innerHTML='<span class="small">County map has no parcel at this pin.</span>';return}
+   const rings=(f.geometry&&f.geometry.rings||[]).map(rg=>rg.map(([x,y])=>[y,x]));
+   if(rings.length){SC.poly=L.polygon(rings,{color:'#d4a017',weight:3,fillOpacity:0.08}).addTo(SC.map);SC.map.fitBounds(SC.poly.getBounds(),{maxZoom:19,padding:[40,40]})}
+   const a=f.attributes||{};const g=k=>{for(const x of Object.keys(a))if(x.toLowerCase()===k)return a[x];return null};
+   const use=g('parusedesc')||g('parusedsc2')||g('landuse')||g('land_use')||g('usedesc')||g('classdesc')||g('class')||'';
+   const bld=+(g('improvval')||g('bldgval')||g('bldg_value')||0),land=+(g('landval')||g('land_value')||0),tot=+(g('parval')||g('totalval')||0);
+   const yr=g('structyear')||g('yearbuilt')||'',own=g('ownname')||g('owner')||g('owner1')||'',ac=g('gisacres')||g('acres')||g('calcacres')||'';
+   const isCom=/commerc|industr|office|retail|warehouse|business/i.test(use);
+   box.innerHTML=`<div class="scrow"><b>🏷️ Land use:</b> ${use?`<span class="scpill ${isCom?'scno':'scok'}">${esc2(use)}</span>`:'not listed'}</div>
+    <div class="scrow"><b>🏠 Building value:</b> ${money(bld)}${yr&&+yr>0?' (built '+esc2(yr)+')':''} · <b>🌳 Land:</b> ${money(land)}</div>
+    ${own?`<div class="scrow"><b>📜 County owner:</b> ${esc2(own)}</div>`:''}${ac?`<div class="scrow"><b>📐 County acres:</b> ${(+ac).toFixed(2)}</div>`:''}
+    <div class="small">🟡 Gold line = the lot's boundary from the county map.</div>`;
+  }catch(e){if(tok===SC.tok)box.innerHTML='<span class="small">Could not load the county map right now.</span>'}
+}
+
 window.vSpotCheck=async function(){
   $('actions').innerHTML='';
   const today=new Date().toISOString().slice(0,10);
@@ -61,7 +87,7 @@ function scShow(){
   if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} lots and removed ${bad}.</div>`;return}
   const p=r.p,l=r.l,m=SC.marks[r.id];
   const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
-  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:9,color:'#d4a017',weight:3,fillOpacity:0}).addTo(SC.map)}
+  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">Not checked</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
@@ -71,11 +97,13 @@ function scShow(){
    <div class="scrow"><b>👤 Owner:</b> ${esc2(l.full_name)}</div>
    <div class="scrow"><b>📬 Mails to:</b> ${esc2([l.mail_address,l.mail_city,l.mail_state,l.mail_zip].filter(Boolean).join(', '))}</div>
    <div class="scrow"><b>🏷️ Offer code:</b> ${esc2(r.offer_code||'none yet')}</div>
+   <div id="sc_par" style="margin:8px 0;padding:8px;background:#faf7fd;border-radius:8px"></div>
    ${flagsFor(p)?`<div class="scflags">📝 ${flagsFor(p)}</div>`:''}
    <div class="scrow"><a href="${gm}" target="_blank" rel="noopener">🗺️ Open in Google Maps</a>${p.lat?'':' · <span class="scno scpill">no map pin</span>'}</div>
    <div class="scbtns"><button class="btn ghost" style="flex-basis:100%" onclick="openLead(${Number(r.lead_id)})">👤 Open full lead</button><button class="btn ghost" onclick="scGo(-1)">← Back</button><button class="btn scgood" onclick="scMark('ok')">✅ Good → Next</button><button class="btn scbad" onclick="scMark('bad')">🚫 Remove</button><button class="btn ghost" onclick="scGo(1)">Skip →</button></div>
-   <div class="small" style="margin-top:8px">Tap the parcel number to open the full lead. Keys: → good · ← back · X remove. 🟡 The gold ring is the lot's center pin.</div>
+   <div class="small" style="margin-top:8px">Tap the parcel number to open the full lead. Keys: → good · ← back · X remove. </div>
    ${m==='bad'?`<div style="margin-top:10px"><button class="btn ghost" onclick="scUndo()">↩️ Put this lot back in the campaign</button></div>`:''}`;
+  SC.tok=(SC.tok||0)+1;scParcel(p,SC.tok);
 }
 window.scGo=d=>{SC.i=Math.max(0,Math.min(SC.recs.length,SC.i+d));scShow()};
 
