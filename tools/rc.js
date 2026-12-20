@@ -67,9 +67,9 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  if(!sc){try{const vs=vars(/^onslow$/i.test(c||'')&&/^\d{1,5}$/.test(String(a).trim())?String(a).trim().padStart(6,'0'):a).map(v=>`'${esc(v)}'`).join(',');const j=await P(ST,{where:`cntyname='${c}' AND (parno IN (${vs}) OR altparno IN (${vs}))`,outFields:'ownname,improvval',returnGeometry:false,f:'json',resultRecordCount:1});const at=j.features?.[0]?.attributes;
   if(at){if((at.improvval||0)>=20000&&!/^catawba$/i.test(c||''))var bflag='check satellite: county shows a building worth $'+Math.round(at.improvval).toLocaleString()+' - OK if a shed/outbuilding or mobile home, out only if a house'; /* Dec 20, 2026 (Damien): sheds and buildings are fine, mobile homes kept; only a house is out */
    const w=String(r.owner||'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!/^(LLC|INC|THE|AND|CORP|TRUST|ESTATE|HEIRS|ETAL|ETUX)$/.test(x));const own=String(at.ownname||'').toUpperCase();
-   if(w.length&&own&&!w.some(x=>own.includes(x)))return {fail:'hold: owner changed (county now shows '+String(at.ownname).slice(0,40)+')'}}}catch(e){}}const rings=g.rings;const pj=proj(rings);const rm=rings.map(x=>x.map(pj.f));
+   if(w.length&&own&&!w.some(x=>own.includes(x)))var oflag='note: county shows owner '+String(at.ownname).slice(0,40)+' (not a reason to skip)'}}catch(e){}}const rings=g.rings;const pj=proj(rings);const rm=rings.map(x=>x.map(pj.f));
  const areaM=polyArea(rm),acres=areaM/4046.86;const mr=minRect(rm.flat());const avgW=areaM/mr.L,fill=areaM/mr.a;
- const out={acres:+acres.toFixed(3),avgWft:Math.round(avgW*3.28),Lft:Math.round(mr.L*3.28)};if(typeof bflag!=='undefined'&&bflag)out.flags=[bflag];
+ const out={acres:+acres.toFixed(3),avgWft:Math.round(avgW*3.28),Lft:Math.round(mr.L*3.28)};if(typeof bflag!=='undefined'&&bflag)out.flags=[bflag];if(typeof oflag!=='undefined'&&oflag)out.flags=(out.flags||[]).concat(oflag);
  if(acres<0.1)return {...out,fail:'aerial: too small'};
  if(avgW*3.28<40)return {...out,fail:'aerial: too skinny'};
  if(fill<0.55)return {...out,fail:'aerial: odd shape / triangle'};
@@ -105,7 +105,7 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  // flood + slope
  const G=grid(rings,8);const fz=await P('https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query',{geometry:JSON.stringify(env(rings)),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',where:"SFHA_TF='T'",outFields:'FLD_ZONE',returnGeometry:true,outSR:4326,f:'json'});
  const fl=(fz.features||[]).filter(f=>f.geometry).map(f=>f.geometry.rings);const inF=G.filter(p=>fl.some(r=>inPoly(p,r))).length;out.floodPct=Math.round(100*inF/G.length);
- if(out.floodPct>0)return {...out,fail:'in flood zone'}; // any flood zone fails
+ if(out.floodPct>0)out.flags=(out.flags||[]).concat('note: part of the lot is in a FEMA flood zone (not a reason to skip)'); // Dec 20, 2026 (Damien): only road frontage and bad shape can throw a lot out
  const E=grid(rings,5);const es=await P('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{geometry:JSON.stringify({points:E,spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'});
  const S=(es.samples||[]).map(s=>[...pj.f([s.location.x,s.location.y]),parseFloat(s.value)]).filter(s=>isFinite(s[2]));
  if(S.length>=3){const n=S.length,mx=S.reduce((t,s)=>t+s[0],0)/n,my=S.reduce((t,s)=>t+s[1],0)/n,mz=S.reduce((t,s)=>t+s[2],0)/n;let sxx=0,syy=0,sxy=0,sxz=0,syz=0;for(const [x,y,z] of S){const dx=x-mx,dy=y-my,dz=z-mz;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;sxz+=dx*dz;syz+=dy*dz}const D=sxx*syy-sxy*sxy;if(D>1e-6){const A=(sxz*syy-syz*sxy)/D,B=(syz*sxx-sxz*sxy)/D;out.slope=Math.round(100*Math.hypot(A,B))}}
