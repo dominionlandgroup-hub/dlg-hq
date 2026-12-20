@@ -38,7 +38,7 @@
     const [camps, sellers, buyers, tx] = await Promise.all([
       all(() => sb.from('campaigns').select('id,name,drop_date,records,cost,channel,mail_status').order('id')),
       all(() => sb.from('deals').select('id,created_at,campaign_id,source,lead_id,property_id,property_label,priority,status,stage_id,as_meta,rs_sent_at,rs_signed_at,rs_status,properties(county)').eq('board', 'seller').gte('created_at', aUTC).order('id')),
-      all(() => sb.from('deals').select('id,stage_id,status,as_status,campaign_id,property_id,property_label,value,closing_date,as_meta,updated_at,properties(county)').eq('board', 'buyer').order('id')),
+      all(() => sb.from('deals').select('id,created_at,stage_id,status,as_status,campaign_id,property_id,property_label,value,closing_date,as_meta,updated_at,properties(county)').eq('board', 'buyer').order('id')),
       all(() => sb.from('transactions').select('id,kind,deal_id,property_id,tx_date,price').order('id'))]);
     const C = camps.filter(c => isMail(c) && c.mail_status !== 'not_sent' && c.drop_date && c.drop_date >= a && c.drop_date <= b);
     const costOf = c => +c.cost || (c.records || 0) * PIECE();
@@ -101,6 +101,8 @@
     const mailClosed = closed.filter(d => d._camp), mailFees = mailClosed.reduce((s, d) => s + fee(d), 0);
     const allFees = closed.reduce((s, d) => s + fee(d), 0), pendFees = pending.reduce((s, d) => s + fee(d), 0);
     const roas = spend ? mailFees / spend : null;
+    // contracts signed with sellers = properties added to Buyer Deals in this period (every deal goes there once the seller signs)
+    const contracts = buyers.filter(d => { const t = ymd(d.created_at); return t >= a && t <= b && !/^duplicate/i.test(d.property_label || '') });
 
     // spend by county: each campaign's cost split by where its letters went
     const byC = {}; const C0 = () => ({ spend: 0, letters: 0, leads: 0, hot: 0, signed: 0, closed: 0, fees: 0 });
@@ -111,7 +113,8 @@
       const per = {}; for (const { data } of await Promise.all(pages)) (data || []).forEach(r => { const k = cty(r.properties && r.properties.county); (per[r.campaign_id] = per[r.campaign_id] || {})[k] = (per[r.campaign_id][k] || 0) + 1 });
       grp.forEach(id => { const c = campById[id], p = per[id] || {}, tot = Object.values(p).reduce((s, x) => s + x, 0); if (!tot) { const o = byC['(not split)'] = byC['(not split)'] || C0(); o.spend += costOf(c); o.letters += c.records || 0; return } for (const k in p) { const o = byC[k] = byC[k] || C0(); o.spend += costOf(c) * p[k] / tot; o.letters += (c.records || 0) * p[k] / tot } });
     }
-    mailL.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.leads++; if (d._hot || d._signed) o.hot++; if (d._signed) o.signed++ });
+    mailL.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.leads++; if (d._hot || d._signed) o.hot++ });
+    contracts.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.signed++ });
     mailClosed.forEach(d => { const o = byC[cty(d.properties && d.properties.county)] = byC[cty(d.properties && d.properties.county)] || C0(); o.closed++; o.fees += fee(d) });
 
     // by campaign
@@ -130,7 +133,8 @@
       ['Reached (call, text, or worked on the board)', reached.length, pct(reached.length, FL.length), '80%+ of leads', pct(reached.length, FL.length) >= 80],
       ['Offer made', offers.length, pct(offers.length, reached.length), 'almost every lead reached', pct(offers.length, reached.length) >= 80],
       ['Contract sent', sent.length, pct(sent.length, offers.length), '50%+ of offers', pct(sent.length, offers.length) >= 50],
-      ['Contract signed', signed.length, pct(signed.length, FL.length), '10-15% of leads (20% strong)', pct(signed.length, FL.length) >= 10],
+      ['Contract signed (e-signed)', signed.length, pct(signed.length, FL.length), '10-15% of leads (20% strong)', pct(signed.length, FL.length) >= 10],
+      ['Contracts signed (added to Buyer Deals, any source)', contracts.length, null, '', ''],
       ['Closed (assigned and paid)', closed.length, null, '', '']];
 
     // this week's bottleneck: the first thing below the course target, in the order the course fixes them
@@ -139,7 +143,7 @@
       [med != null && med > 3600000, `Typical time to first contact is ${ago(med)}. The course target is 5 minutes (1 hour at most). Speed to lead first.`],
       [reached.length && pct(offers.length, reached.length) < 80, `Offers went to ${pct(offers.length, reached.length)}% of leads reached. The course says almost everyone reached gets a verbal offer (a range is fine).`],
       [offers.length && pct(sent.length, offers.length) < 50, `Contracts went to ${pct(sent.length, offers.length)}% of offers. The course target is 50%+. If they didn't say no, send the contract on the call and walk them through it.`],
-      [FL.length >= 20 && pct(signed.length, FL.length) < 10, `Signed contracts are ${pct(signed.length, FL.length)}% of leads. The course target is 10-15%. Follow up the unsigned contracts first; they're the hottest leads.`],
+      [FL.length >= 20 && pct(Math.max(signed.length, contracts.length), FL.length) < 10, `Signed contracts are ${pct(signed.length, FL.length)}% of leads. The course target is 10-15%. Follow up the unsigned contracts first; they're the hottest leads.`],
       [spend && roas != null && roas < 6 && (PER === '365' || PER === 'ytd' || PER === 'all'), `Mail ROAS is ${roas.toFixed(1)}x. Under 6x is low per the course. Look at the county table below: mail more where ROAS is high and drop counties with spend and no deals.`]];
     const bottleneck = (checks.find(x => x[0]) || [0, 'Nothing below the course targets right now. Keep mail volume up (5,000+ a week) and keep checking weekly.'])[1];
 
@@ -158,7 +162,8 @@
         ${stat('Mail leads', num(mailL.length), letters ? (mailL.length / letters * 100).toFixed(2) + '% response' : '')}
         ${stat('Cost per lead', mailL.length ? usd(spend / mailL.length) : '—')}
         ${stat('Cost per hot lead', hot.filter(d => d._camp).length ? usd(spend / hot.filter(d => d._camp).length) : '—', 'hot = Hot stage or signed')}
-        ${stat('Cost per signed contract', signedAll.filter(d => d._camp).length ? usd(spend / signedAll.filter(d => d._camp).length) : '—')}
+        ${stat('Contracts signed', num(contracts.length), 'added to Buyer Deals')}
+        ${stat('Mail cost per contract', contracts.length ? usd(spend / contracts.length) : '—', 'all contracts, any source')}
         ${stat('Cost per closed deal', mailClosed.length ? usd(spend / mailClosed.length) : '—')}
         ${stat('Fees closed (all sources)', usd(allFees), closed.length + ' deals')}
         ${stat('Pipeline (pending fees)', usd(pendFees), pending.length + ' assigned, not closed')}
@@ -170,11 +175,11 @@
       <table class="roi"><tr><th>Step</th><th class="right">Count</th><th class="right">Rate</th><th>Course target</th><th></th></tr>
       ${F.map(([n, c, p, t, ok]) => `<tr><td>${n}</td><td class="right num">${num(c)}</td><td class="right">${p == null ? '' : p + '%'}</td><td class="small muted">${t}</td><td>${t ? (ok ? '✅' : '⚠️') : ''}</td></tr>`).join('')}</table>
       <div class="small" style="margin-top:8px">⚡ Speed to lead: typical first contact <b>${ago(med)}</b> · ${in5} of ${FL.length} within 5 min · ${in60} within 1 hour${FL.length - reached.length ? ` · <span style="color:var(--red,#c0392b)">${FL.length - reached.length} with no contact logged</span>` : ''}</div>
-      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = an offer logged, or Negotiation / Prepare OTP or later. Signed = e-signed agreement or the property is on Buyer Deals. Leads imported from Pebble and lists Claude pulled are left out of the funnel.</div>
+      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = an offer logged, or Negotiation / Prepare OTP or later. Signed (e-signed) counts agreements signed through DLG HQ, tracked since late 2026; older contracts show in the "added to Buyer Deals" line. Leads imported from Pebble and lists Claude pulled are left out of the funnel.</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">🗺 ROAS by market (county)</h3>
-      <table class="roi"><tr><th>County</th><th class="right">Mail spent</th><th class="right">Letters</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Signed</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
+      <table class="roi"><tr><th>County</th><th class="right">Mail spent</th><th class="right">Letters</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Contracts</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
       ${counties.map(([k, o]) => `<tr><td>${esc(k)}</td><td class="right num">${usd(o.spend)}</td><td class="right num">${num(o.letters)}</td><td class="right num">${o.leads}</td><td class="right num">${o.leads ? usd(o.spend / o.leads) : '—'}</td><td class="right">${o.hot}</td><td class="right">${o.signed}</td><td class="right">${o.closed}</td><td class="right num">${usd(o.fees)}</td><td class="right">${o.spend >= 1 ? roasTxt(o.fees / o.spend) : '—'}</td></tr>`).join('') || '<tr><td colspan="10" class="muted">No mail in this period.</td></tr>'}</table>
       <div class="small muted" style="margin-top:6px">Each campaign's cost is split by the counties its letters went to. Leads and deals count by the property's county. Use this to decide where to mail more and where to stop.</div>
     </div>
