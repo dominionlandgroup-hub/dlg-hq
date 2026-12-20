@@ -156,5 +156,10 @@
       try { if (typeof VIEWS !== 'undefined') VIEWS.dashboard = vDashboard } catch (e) { }
       try { if (typeof CUR !== 'undefined' && CUR === 'dashboard') setTimeout(lfDash, 1500) } catch (e) { }
     }
+    // Dec 19, 2026: the old Dashboard is hidden and DLG HQ opens on the 2027 Plan, so the follow-up card shows there too
+    if (typeof window.vPlan2027 === 'function') {
+      const _vp = window.vPlan2027; window.vPlan2027 = async function () { const r = await _vp.apply(this, arguments); setTimeout(lfDash, 400); return r };
+      try { if (typeof CUR !== 'undefined' && CUR === 'plan') setTimeout(lfDash, 2000) } catch (e) { }
+    }
   });
 })();
