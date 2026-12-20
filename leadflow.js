@@ -5,10 +5,10 @@
 // and how fast new leads were reached. Everything lives on the deal (priority + as_meta.lf); nothing runs on its own.
 (function () {
   const LF_TEMPS = [
-    ['hot', 'Hot', 'Wants to sell in about 30 days, responsive. Offer call within 48 hours.'],
-    ['warm', 'Warm', 'Open to selling in 30-120 days. Follow up at least every 14 days.'],
-    ['nurture', 'Nurture', 'Right seller, wrong timing (probate, heirs, papers). Set a follow-up date.'],
-    ['cold', 'Cold', 'No motivation or wants retail. Monthly follow-up only.']];
+    ['hot', '🔥 Hot', 'Wants to sell in about 30 days, responsive. Offer call within 48 hours.'],
+    ['warm', '🌤 Warm', 'Open to selling in 30-120 days. Follow up at least every 14 days.'],
+    ['nurture', '🌱 Nurture', 'Right seller, wrong timing (probate, heirs, papers). Set a follow-up date.'],
+    ['cold', '❄️ Cold', 'No motivation or wants retail. Monthly follow-up only.']];
   const CALL1 = [
     ['why_now', 'Why sell now?'], ['why_not_before', "Why haven't they sold before?"], ['why_not_list', 'Why not list it with an agent?'],
     ['timeline', 'Timeline'], ['improvements', 'Improvements (septic, perc, well, survey)'], ['ballpark', 'Their ballpark price'], ['decision', 'Anyone else on the decision?']];
