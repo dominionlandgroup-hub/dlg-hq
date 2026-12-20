@@ -5,7 +5,7 @@
 // PropStream's "Do Not Mail" column is ignored on purpose (Damien, Nov 2026); DLG HQ's own do-not-mail / not-interested
 // contacts are still left off by the import (skip_dnm / skip_ni).
 (function () {
-  const RULES = 'NC: current owner on the state parcel map must match the list, and no building worth $20K+ (house/structure) · Road frontage (50 ft+ on a public road; NC: state-maintained, or a town street inside city limits; SC: any public road; Brunswick: Rivers Edge, Ocean Ridge Plantation, SeaScape and SeaWatch private roads are OK) · no flag/long strips · any part in a flood zone · 15%+ slope · house or building on the lot (possible encroachment) · under 0.1 acre · under 40 ft wide · triangles / odd shapes · waterfront';
+  const RULES = 'NC: current owner on the state parcel map must match the list, and a building worth $20K+ is flagged for a satellite look (sheds, outbuildings and mobile homes OK; only a house is out) · Road frontage (50 ft+ on a public road; NC: state-maintained, or a town street inside city limits; SC: any public road; Brunswick: Rivers Edge, Ocean Ridge Plantation, SeaScape and SeaWatch private roads are OK) · no flag/long strips · any part in a flood zone · 15%+ slope · house or building on the lot (possible encroachment) · under 0.1 acre · under 40 ft wide · triangles / odd shapes · waterfront';
   let CK = null; // {key,name,cols,rows,map,res,run,imp}
   // ---- IndexedDB (localStorage ran out of room) ----
   let _db; const db = () => _db || (_db = new Promise((ok, no) => { const r = indexedDB.open('dlghq-checker', 1); r.onupgradeneeded = () => r.result.createObjectStore('runs'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
