@@ -75,7 +75,8 @@
       ...(lt.tags || []).filter(x => !/Subdivide|Entitlement|Farmland/.test(x)).map(x => 'Land Insights flag: ' + x), t.delinquent_since ? `Back taxes since ${esc(t.delinquent_since)}` : null, ...(((p.fields || {}).flags) || [])].filter(Boolean);
     const id = 'lim_' + p.id;
     setTimeout(() => liMap(id, p), 50);
-    return `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(L.d || '')}</span></div>
+    setTimeout(() => liUtil(p), 60);
+    return utilBox(p) + `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(L.d || '')}</span></div>
       ${warn.length ? `<div class="small" style="margin-top:6px;color:#b45309">⚠️ ${warn.map(esc).join(' · ')}</div>` : `<div class="small" style="margin-top:6px;color:#6d28d9">✅ No flood, wetland, slope or frontage problems flagged</div>`}
       ${p.lat ? `<div id="${id}" style="height:220px;border-radius:10px;margin-top:8px;background:#eee"></div>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:8px"><table class="small" style="flex:1;min-width:220px">
@@ -98,6 +99,38 @@
         ${row('Out of state', yn(o.out_of_state))}${row('Out of county', yn(o.out_of_county))}${row('Family transfer', o.family_transfer ? 'Yes' : null)}${row('In an HOA', o.hoa ? 'Yes' : null)}
       </table></div>
       <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a> · ` : ''}${p.lat ? `<a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Google Maps</a>` : ''}</div></div>`;
+  }
+
+  // ---- possible utilities (Dec 20, 2026, Damien) ----
+  // Same rule as Split Finder: within 2,000 ft, 70%+ of the evidence on sewer = likely sewer, 70%+ septic = likely septic, else mixed.
+  // Evidence: Canopy MLS home sales (sewer / septic) and Land Insights land listings (sewer available = sewer; not possible,
+  // perc passed or pending = septic; perc failed = septic and flagged). With no evidence nearby, inside city limits = sewer likely, not proven.
+  function utilBox(p) { return `<div class="card" id="liu_${p.id}"><b>🚰 Possible utilities</b><div class="small muted" style="margin-top:6px">Checking nearby homes and listings…</div></div>`; }
+  let UT = null;
+  async function utData() {
+    if (UT) return UT;
+    const get = async f => JSON.parse(await (await sb.storage.from('deal-files').download(f)).data.text());
+    const [a, b] = await Promise.all([get('gis/utility_points_6co.json'), get('gis/li_comp_utilities.json')]);
+    UT = { sales: Array.isArray(a) ? a : (a.rows || a.points || []), li: b.rows || [] }; return UT;
+  }
+  const dft = (la1, lo1, la2, lo2) => { const R = 20902231, r = Math.PI / 180, x = (lo2 - lo1) * r * Math.cos((la1 + la2) / 2 * r), y = (la2 - la1) * r; return Math.sqrt(x * x + y * y) * R; };
+  async function liUtil(p) {
+    const el = document.getElementById('liu_' + p.id); if (!el) return; const out = el.querySelector('div');
+    try {
+      const info = (p.fields || {}).list_info || {};
+      if (p.lat == null) { out.textContent = info.sewer === 'city limits' ? 'Inside city limits: public water and sewer likely, not proven.' : 'No map location on file, so nearby homes can\'t be checked.'; return; }
+      const U = await utData(), R = 2000; let sw = 0, sp = 0, lsw = 0, lsp = 0, wa = 0, pf = 0;
+      for (const s of U.sales) { if (Math.abs(s[0] - p.lat) > 0.01 || Math.abs(s[1] - p.lng) > 0.012) continue; if (dft(p.lat, p.lng, s[0], s[1]) <= R) { s[2] === 'sewer' ? sw++ : sp++; } }
+      for (const s of U.li) { if (Math.abs(s[0] - p.lat) > 0.01 || Math.abs(s[1] - p.lng) > 0.012) continue; if (dft(p.lat, p.lng, s[0], s[1]) > R) continue;
+        if (s[3] === 'available') wa++; if (s[2] === 'available') lsw++; else if (s[2] === 'not_possible' || /passed|pending/.test(s[4] || '')) lsp++; if (/failed/.test(s[4] || '')) { lsp++; pf++; } }
+      const S = sw + lsw, T = sw + sp + lsw + lsp, share = T ? S / T : null;
+      const verdict = T ? (share >= 0.7 ? '✅ <b>Likely public sewer</b>' : share <= 0.3 ? '🟠 <b>Likely septic</b>' : '⚪ <b>Mixed</b> (sewer and septic both nearby)')
+        : info.sewer === 'city limits' ? '🟡 <b>Inside city limits</b>: public water and sewer likely, not proven' : '⚪ <b>Unknown</b>: no home sales or listings with utility info within 2,000 ft';
+      out.innerHTML = `<div style="margin-top:6px">${verdict}</div>
+        <div class="small muted" style="margin-top:4px">Within 2,000 ft: ${sw + sp ? `${sw} of ${sw + sp} home sales on sewer (Canopy MLS)` : 'no home sales with utility info'}${lsw + lsp ? ` · Land Insights listings: ${lsw} sewer available, ${lsp} septic or perc` : ''}${wa ? ` · ${wa} listing${wa === 1 ? '' : 's'} with public water` : ''}</div>
+        ${pf ? `<div class="small" style="margin-top:4px;color:#b45309">⚠️ ${pf} nearby listing${pf === 1 ? '' : 's'} failed a perc test</div>` : ''}
+        <div class="small muted" style="margin-top:4px">Confirm with the city or county before counting extra lots.</div>`;
+    } catch (e) { out.textContent = 'Could not check utilities: ' + (e.message || e); }
   }
 
   // satellite map with the pin and, when the county map has it, the parcel outline
