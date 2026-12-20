@@ -33,7 +33,7 @@
 <script src="mpack.js?v=3"></script>
 <script src="leadflow.js?v=6"></script>
 <script src="kpi.js?v=7"></script>
-<script src="li.js?v=1"></script>
+<script src="li.js?v=2"></script>
 <style>
 .impsteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.impsteps span{font-size:12px;padding:4px 10px;border-radius:999px;background:#eee;color:#666}.impsteps span.on{background:#efe7fb;color:#4b2a7b;font-weight:700}.impsteps span.done{background:#e3f1e6;color:#2f6b3a}
 .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tagchip{display:inline-flex;align-items:center;gap:4px;background:#efe7fb;color:#4b2a7b;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-weight:600}.tagchip.sm{padding:2px 8px;font-size:11px}.tagchip button{border:0;background:none;color:#4b2a7b;cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.tagadd{border:1px dashed #b9a6d6;background:none;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:#4b2a7b}.linkres{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:8px;max-height:300px;overflow:auto}.linkres .pitem{padding:8px 10px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.linkres .pitem:hover{background:#f5f1fb}
@@ -2609,6 +2609,15 @@ async function findPropAddr(id,quiet){const el=$('pr_find');if(el)el.textContent
   const {error}=await sb.from('properties').update(up).eq('id',id);if(error){if(el)el.textContent=error.message;return}
   if($('pr_addr'))$('pr_addr').textContent=[up.address,up.city||p.city,p.state,up.zip||p.zip].filter(Boolean).join(', ');if(el)el.remove();if(!quiet)toast('Street address saved')}
  catch(e){if(el)el.textContent='Lookup failed: '+(e.message||e)}}
+// OTHER PROPERTIES (Dec 20, 2026, Damien): when the owner owns more than one property, the property card lists the rest
+// (linked to the owner in DLG HQ, or in a campaign under the same owner, or another copy of the owner at the same mailing address).
+async function prOther(id,lids){const el=$('pr_other');if(!el)return;try{let L=[...new Set(lids)];
+  if(L.length){const {data:ls}=await sb.from('leads').select('mail_address,mail_zip').in('id',L);for(const l of (ls||[]))if(l.mail_address&&l.mail_zip){const {data:m}=await sb.from('leads').select('id').ilike('mail_address',l.mail_address).eq('mail_zip',l.mail_zip).limit(20);(m||[]).forEach(x=>L.push(x.id))}}
+  L=[...new Set(L)];if(!L.length){el.querySelector('div').textContent='No owner linked.';return}
+  const [a,b]=await Promise.all([sb.from('property_owners').select('properties(id,apn,address,city,county,acres)').in('lead_id',L),sb.from('campaign_records').select('properties(id,apn,address,city,county,acres)').in('lead_id',L)]);
+  const seen=new Set([+id]),P=[];[...(a.data||[]),...(b.data||[])].forEach(x=>{const p=x.properties;if(p&&!seen.has(p.id)){seen.add(p.id);P.push(p)}});
+  el.innerHTML='<b>🏘 This owner also owns</b>'+(P.length?P.map(p=>`<div style="margin-top:6px"><a href="#" onclick="openProperty(${p.id});return false">Parcel ${esc(p.apn||'—')}</a> · ${esc([p.address,p.city].filter(Boolean).join(', ')||'no street address')} <span class="small muted">${esc(p.county||'')}${p.acres?' · '+(+p.acres).toFixed(2)+' ac':''}</span></div>`).join(''):'<div class="small muted" style="margin-top:6px">No other properties on file for this owner.</div>')}
+ catch(e){el.querySelector('div').textContent='Could not load: '+(e.message||e)}}
 async function openProperty(id){
   const [{data:p},{data:own},{data:cr},{data:tx},{data:dl}]=await Promise.all([sb.from('properties').select('*').eq('id',id).single(),
     sb.from('property_owners').select('leads(*)').eq('property_id',id),
@@ -2617,7 +2626,8 @@ async function openProperty(id){
   const F=p.fields||{};const buy=(tx||[]).find(t=>t.kind==='purchase'),sell=(tx||[]).find(t=>t.kind==='sale');const cost=buy?+buy.price+ +(buy.costs||0):null;
   openDrawer(head(esc(apnText(p)))+`
    <p class="muted" style="margin-top:-8px"><span id="pr_addr">${esc([p.address,p.city,p.state,p.zip].filter(Boolean).join(', '))||'No address on file'}</span>${!/\d/.test(p.address||'')?` <a href="#" class="small" id="pr_find" onclick="findPropAddr(${id});return false">Find street address</a>`:''}<br>${esc(p.county||'')}, ${esc(cst(p.county_state))}${p.acres?' | '+(+p.acres).toFixed(2)+' acres':''}${p.lat?` · <a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">${(+p.lat).toFixed(5)}, ${(+p.lng).toFixed(5)}</a>`:''}${p.fips?' · FIPS '+esc(p.fips):''}</p>${buildLine(F.buildable)}${window.liCard?liCard(p):''}
-   <div class="card"><b>Owners</b>${(own||[]).map(o=>`<div style="margin-top:8px"><a href="#" onclick="openLead(${o.leads.id});return false">${esc(leadName(o.leads))}</a> ${o.leads.phone?phoneLine(o.leads.phone,o.leads.id,'seller'):''}<div class="small muted">${esc([o.leads.mail_address,o.leads.mail_city,o.leads.mail_state,o.leads.mail_zip].filter(Boolean).join(', '))}</div></div>`).join('')||'<div class="muted small">No owner linked.</div>'}</div>
+   <div class="card"><b>Owners</b>${(()=>{const sn=new Set();return (own||[]).filter(o=>{const k=(leadName(o.leads)+'|'+(o.leads.mail_address||'')).toUpperCase().replace(/[^A-Z0-9|]/g,'');if(sn.has(k))return false;sn.add(k);return true})})().map(o=>`<div style="margin-top:8px"><a href="#" onclick="openLead(${o.leads.id});return false">${esc(leadName(o.leads))}</a> ${o.leads.phone?phoneLine(o.leads.phone,o.leads.id,'seller'):''}<div class="small muted">${esc([o.leads.mail_address,o.leads.mail_city,o.leads.mail_state,o.leads.mail_zip].filter(Boolean).join(', '))}</div></div>`).join('')||'<div class="muted small">No owner linked.</div>'}</div>
+   <div class="card" id="pr_other"><b>🏘 This owner also owns</b><div class="small muted" style="margin-top:6px">Looking…</div></div><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="display:none" onload="prOther(${id},${JSON.stringify((own||[]).map(o=>o.leads.id))})">
    <div class="card" style="overflow-x:auto"><b>History</b><table style="margin-top:6px">${(cr||[]).map(r=>`<tr><td>${r.sent_at||r.campaigns?.drop_date||''}</td><td>Campaign</td><td>${esc(r.campaigns?.name||'')}</td><td><b>${esc(r.offer_code||'')}</b></td><td class="right">${money(r.offer_price)}</td></tr>`).join('')}
     ${(tx||[]).map(t=>`<tr><td>${t.tx_date||''}</td><td style="text-transform:capitalize">${t.kind}</td><td colspan="2">${esc(t.notes||'')}</td><td class="right"><b>${money(t.price)}</b></td></tr>`).join('')}</table>
     ${buy&&sell?`<p><b>Profit ${money(sell.price-cost)}</b> · ROI ${((sell.price-cost)/cost*100).toFixed(2)}%</p>`:''}
