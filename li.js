@@ -108,7 +108,7 @@
   // Same rule as Split Finder: within 2,000 ft, 70%+ of the evidence on sewer = likely sewer, 70%+ septic = likely septic, else mixed.
   // Evidence: Canopy MLS home sales (sewer / septic) and Land Insights land listings (sewer available = sewer; not possible,
   // perc passed or pending = septic; perc failed = septic and flagged). With no evidence nearby, inside city limits = sewer likely, not proven.
-  function utilBox(p) { return `<div class="card" id="liu_${p.id}"><b>🚰 Possible utilities</b><div class="small muted" style="margin-top:6px">Checking nearby homes and listings…</div></div>`; }
+  function utilBox(p) { return `<div class="card" id="liu_${p.id}"><b>🚰 Possible water &amp; sewer</b><div class="small muted" style="margin-top:6px">Checking nearby homes and listings…</div></div>`; }
   let UT = null;
   async function utData() {
     if (UT) return UT;
@@ -129,7 +129,8 @@
       const S = sw + lsw, T = sw + sp + lsw + lsp, share = T ? S / T : null;
       const verdict = T ? (share >= 0.7 ? '✅ <b>Likely public sewer</b>' : share <= 0.3 ? '🟠 <b>Likely septic</b>' : '⚪ <b>Mixed</b> (sewer and septic both nearby)')
         : info.sewer === 'city limits' ? '🟡 <b>Inside city limits</b>: public water and sewer likely, not proven' : '⚪ <b>Unknown</b>: no home sales or listings with utility info within 2,000 ft';
-      out.innerHTML = `<div style="margin-top:6px">${verdict}</div>
+      const water = wa ? `💧 <b>Public water likely</b> (${wa} nearby listing${wa === 1 ? '' : 's'} on public water)` : (T && share >= 0.7) ? '💧 <b>Public water likely</b> (the area is on sewer)' : info.sewer === 'city limits' ? '💧 <b>Public water likely</b> (inside city limits, not proven)' : '💧 Water: <b>unknown</b> (could be a well)';
+      out.innerHTML = `<div style="margin-top:6px">🚽 ${verdict.replace(/^(✅|🟠|⚪|🟡) /,'')}</div><div style="margin-top:4px">${water}</div>
         <div class="small muted" style="margin-top:4px">Within 2,000 ft: ${sw + sp ? `${sw} of ${sw + sp} home sales on sewer (Canopy MLS)` : 'no home sales with utility info'}${lsw + lsp ? ` · Land Insights listings: ${lsw} sewer available, ${lsp} septic or perc` : ''}${wa ? ` · ${wa} listing${wa === 1 ? '' : 's'} with public water` : ''}</div>
         ${pf ? `<div class="small" style="margin-top:4px;color:#b45309">⚠️ ${pf} nearby listing${pf === 1 ? '' : 's'} failed a perc test</div>` : ''}
         <div class="small muted" style="margin-top:4px">Confirm with the city or county before counting extra lots.</div>`;
