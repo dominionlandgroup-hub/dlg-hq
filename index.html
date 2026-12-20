@@ -36,7 +36,7 @@
 <script src="li.js?v=11"></script>
 <script src="skool.js?v=1"></script>
 <script src="verify.js?v=1"></script>
-<script src="spotcheck.js?v=1"></script>
+<script src="spotcheck.js?v=2"></script>
 <style>
 .impsteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.impsteps span{font-size:12px;padding:4px 10px;border-radius:999px;background:#eee;color:#666}.impsteps span.on{background:#efe7fb;color:#4b2a7b;font-weight:700}.impsteps span.done{background:#e3f1e6;color:#2f6b3a}
 .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tagchip{display:inline-flex;align-items:center;gap:4px;background:#efe7fb;color:#4b2a7b;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-weight:600}.tagchip.sm{padding:2px 8px;font-size:11px}.tagchip button{border:0;background:none;color:#4b2a7b;cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.tagadd{border:1px dashed #b9a6d6;background:none;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:#4b2a7b}.linkres{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:8px;max-height:300px;overflow:auto}.linkres .pitem{padding:8px 10px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.linkres .pitem:hover{background:#f5f1fb}
@@ -2100,7 +2100,8 @@ const MAIL_GAP=90;
 // The list of campaign ids lives in hub_targets 'mail_gap_off'. When every campaign being mailed is on it, the mail-ready
 // count, Start Mailing's 90-day hold and the mail guard's "mailed within 90 days" hold all skip that rule. Do Not Mail,
 // Due Diligence, seller deals and duplicate owners are still removed.
-async function gapOff(ids){try{const {data}=await sb.from('hub_targets').select('data').eq('key','mail_gap_off').maybeSingle();const s=new Set(((data&&data.data&&data.data.ids)||[]).map(Number));return ids.length>0&&ids.every(i=>s.has(+i))}catch(e){return false}}
+async function gapOff(ids){try{const {data}=await sb.from('hub_targets').select('data').eq('key','mail_gap_off').maybeSingle();if(data&&data.data&&data.data.all)return true; // Dec 20 2026: Damien dropped the recent-mail hold for everything
+ const s=new Set(((data&&data.data&&data.data.ids)||[]).map(Number));return ids.length>0&&ids.every(i=>s.has(+i))}catch(e){return false}}
 async function gapToggle(cid,off){const {data}=await sb.from('hub_targets').select('data').eq('key','mail_gap_off').maybeSingle();const d=(data&&data.data)||{ids:[]};const s=new Set((d.ids||[]).map(Number));off?s.add(+cid):s.delete(+cid);d.ids=[...s];
   const {error}=data?await sb.from('hub_targets').update({data:d,updated_at:new Date().toISOString()}).eq('key','mail_gap_off'):await sb.from('hub_targets').insert({key:'mail_gap_off',data:d});if(error)return toast(error.message);toast(off?'90-day rule off for this campaign':'90-day rule back on');const {data:_c}=await sb.from('campaigns').select('drop_date').eq('id',cid).maybeSingle();campReady(cid,_c&&_c.drop_date)}
 // another campaign mailing within 60 days before or after the chosen date (sent or not), makes the campaign with a new
