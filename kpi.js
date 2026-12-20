@@ -24,6 +24,22 @@
   const roasTxt = r => r == null ? '—' : `<span style="color:${roasCol(r)};font-weight:700">${r.toFixed(1)}x</span>`;
   const stat = (l, v, sub) => `<div class="pst"><div class="l">${l}</div><div class="v">${v}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
 
+  // Target pockets from the Dec 19, 2026 market research (Land Insights, course rules, low competition first).
+  // Full ranking and reasons: https://claude.ai/artifact/QmmVeupL5YgDTGdMWZwtBy
+  const TARGETS = [
+    ['Southport', '28461', 'Brunswick', '0.25-0.5 ac', 'Most sales of any pocket (112/yr), lowest competition (41)'],
+    ['Supply', '28462', 'Brunswick', '0.25-1 ac', '104 sold/yr, competition 48, seller response 94'],
+    ['Ocean Isle Beach', '28469', 'Brunswick', '0.25-0.5 ac', '77 sold/yr, competition 45'],
+    ['Shallotte', '28470', 'Brunswick', '0-0.5 ac', 'Competition 44, response 90 in both small bands'],
+    ['Bolivia', '28422', 'Brunswick', '0-0.25 ac', 'Competition 46, response 99, even prices'],
+    ['Georgetown', '29440', 'Georgetown', '0-0.25 ac', 'Best low-competition pocket outside Brunswick (51)'],
+    ['Catawba / Conover / Hickory', '28609 28613 28601', 'Catawba', '0.5-1 ac', 'Wave 1: sells in the half to one acre band'],
+    ['Pinehurst / West End', '28374 27376', 'Moore', '0.25-1 ac', 'Wave 1'],
+    ['Statesville', '28625 28677', 'Iredell', '0.5-1 ac', 'Wave 1'],
+    ['Lincolnton / Denver', '28092 28037', 'Lincoln', '0.5-2 ac', 'Wave 1'],
+    ['Shelby / Kings Mountain', '28150 28152 28086', 'Cleveland', '0.5-2 ac', 'Wave 1'],
+    ['Clover / Rock Hill', '29710 29732', 'York', '1-2 ac', 'Wave 1']];
+
   window.vKpi = async function () {
     $('actions').innerHTML = `<select id="kpiPer" style="width:auto">${PERIODS.map(([k, n]) => `<option value="${k}" ${k === PER ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
     $('kpiPer').onchange = e => { PER = e.target.value; try { localStorage.setItem('kpi_per', PER) } catch (x) { } vKpi() };
@@ -80,7 +96,7 @@
       d._reached = d._reachMs != null || /negotiation|prepare otp|follow-up|contract sent/i.test(n) || !!lf.temp || Object.values(lf.call1 || {}).some(Boolean);
       d._signed = !!d.rs_signed_at || d.rs_status === 'signed' || (d.property_id && buyerProps.has(d.property_id));
       d._sent = !!d.rs_sent_at || /contract sent/i.test(n) || d._signed;
-      d._offer = offerDeal.has(d.id) || (d.property_id && offerProp.has(d.property_id)) || /negotiation|prepare otp/i.test(n) || d._sent;
+      d._offer = !!lf.offer || offerDeal.has(d.id) || (d.property_id && offerProp.has(d.property_id)) || /negotiation|prepare otp/i.test(n) || d._sent;
       d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot';
     });
     L.forEach(d => { if (d._signed === undefined) { d._signed = !!d.rs_signed_at || (d.property_id && buyerProps.has(d.property_id)); d._sent = !!d.rs_sent_at || d._signed; d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot' } });
@@ -141,7 +157,7 @@
     const checks = [
       [FL.length && pct(reached.length, FL.length) < 80, `Only ${pct(reached.length, FL.length)}% of leads were reached. The course target is 80%+. Call every new lead within 5 minutes and work the "No next step" list on the 2027 Plan page.`],
       [med != null && med > 3600000, `Typical time to first contact is ${ago(med)}. The course target is 5 minutes (1 hour at most). Speed to lead first.`],
-      [reached.length && pct(offers.length, reached.length) < 80, `Offers went to ${pct(offers.length, reached.length)}% of leads reached. The course says almost everyone reached gets a verbal offer (a range is fine).`],
+      [reached.length && pct(offers.length, reached.length) < 80, `Offers went to ${pct(offers.length, reached.length)}% of leads reached. The course says almost everyone reached gets a verbal offer (a range is fine). Log each one with "Log verbal offer" on the lead so it counts here.`],
       [offers.length && pct(sent.length, offers.length) < 50, `Contracts went to ${pct(sent.length, offers.length)}% of offers. The course target is 50%+. If they didn't say no, send the contract on the call and walk them through it.`],
       [FL.length >= 20 && pct(Math.max(signed.length, contracts.length), FL.length) < 10, `Signed contracts are ${pct(signed.length, FL.length)}% of leads. The course target is 10-15%. Follow up the unsigned contracts first; they're the hottest leads.`],
       [spend && roas != null && roas < 6 && (PER === '365' || PER === 'ytd' || PER === 'all'), `Mail ROAS is ${roas.toFixed(1)}x. Under 6x is low per the course. Look at the county table below: mail more where ROAS is high and drop counties with spend and no deals.`]];
@@ -175,7 +191,7 @@
       <table class="roi"><tr><th>Step</th><th class="right">Count</th><th class="right">Rate</th><th>Course target</th><th></th></tr>
       ${F.map(([n, c, p, t, ok]) => `<tr><td>${n}</td><td class="right num">${num(c)}</td><td class="right">${p == null ? '' : p + '%'}</td><td class="small muted">${t}</td><td>${t ? (ok ? '✅' : '⚠️') : ''}</td></tr>`).join('')}</table>
       <div class="small" style="margin-top:8px">⚡ Speed to lead: typical first contact <b>${ago(med)}</b> · ${in5} of ${FL.length} within 5 min · ${in60} within 1 hour${FL.length - reached.length ? ` · <span style="color:var(--red,#c0392b)">${FL.length - reached.length} with no contact logged</span>` : ''}</div>
-      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = an offer logged, or Negotiation / Prepare OTP or later. Signed (e-signed) counts agreements signed through DLG HQ, tracked since late 2026; older contracts show in the "added to Buyer Deals" line. Leads imported from Pebble and lists Claude pulled are left out of the funnel.</div>
+      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = "Log verbal offer" on the lead, an offer logged, or Negotiation / Prepare OTP or later. Signed (e-signed) counts agreements signed through DLG HQ, tracked since late 2026; older contracts show in the "added to Buyer Deals" line. Leads imported from Pebble and lists Claude pulled are left out of the funnel.</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">🗺 ROAS by market (county)</h3>
@@ -188,6 +204,12 @@
       <table class="roi"><tr><th>Campaign</th><th>Mailed</th><th class="right">Letters</th><th class="right">Cost</th><th class="right">Leads</th><th class="right">Cost / lead</th><th class="right">Hot</th><th class="right">Sent</th><th class="right">Signed</th><th class="right">Closed</th><th class="right">Fees</th><th class="right">ROAS</th></tr>
       ${byCamp.map(r => `<tr><td><a href="#" onclick="go('campaign:${r.c.id}');return false">${esc(r.c.name || 'Campaign ' + r.c.id)}</a></td><td class="small">${esc(r.c.drop_date || '')}</td><td class="right num">${num(r.c.records)}</td><td class="right num">${usd(r.cost)}</td><td class="right">${r.leads}</td><td class="right num">${r.leads ? usd(r.cost / r.leads) : '—'}</td><td class="right">${r.hot}</td><td class="right">${r.sent}</td><td class="right">${r.signed}</td><td class="right">${r.closed}</td><td class="right num">${usd(r.fees)}</td><td class="right">${roasTxt(r.roas)}</td></tr>`).join('') || '<tr><td colspan="12" class="muted">No mail campaigns in this period.</td></tr>'}</table>
       <div class="small muted" style="margin-top:6px">A lead counts toward the campaign it's linked to, or else the latest campaign that mailed that owner before they reached out. Give new campaigns 90 days before judging them (course rule).</div>
+    </div>
+    <div class="card" style="margin-top:14px;overflow-x:auto">
+      <h3 class="sec" style="margin-top:0">🎯 Target markets (from the market research) and how they're doing</h3>
+      <table class="roi"><tr><th>Pocket</th><th>Zips</th><th>County</th><th>Acre band</th><th>Why we picked it</th><th class="right">County mail spent</th><th class="right">County leads</th><th class="right">County ROAS</th></tr>
+      ${TARGETS.map(([t, z, c, band, why]) => { const o = byC[c]; return `<tr><td>${esc(t)}</td><td class="small">${esc(z)}</td><td>${esc(c)}</td><td class="small">${esc(band)}</td><td class="small muted">${esc(why)}</td><td class="right num">${o ? usd(o.spend) : '$0'}</td><td class="right">${o ? o.leads : 0}</td><td class="right">${o && o.spend >= 1 ? roasTxt(o.fees / o.spend) : '<span class="small muted">not mailed yet</span>'}</td></tr>` }).join('')}</table>
+      <div class="small muted" style="margin-top:6px">Picked with the course rules: lots selling faster than they list, median $25K-$250K, enough sales, low competition. These zips are also saved in Land Insights (Saved Markets). Full ranking and reasons are in the "NC/SC hottest infill counties: pull order" doc. Pull these on a fixed schedule (every 2 weeks or monthly) and remarket each about every 3 months.</div>
     </div>
     <div class="card" style="margin-top:14px">
       <h3 class="sec" style="margin-top:0">📋 Weekly review (same day every week, about 15 minutes)</h3>
