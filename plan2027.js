@@ -20,6 +20,20 @@
     if (d.campaign_id || /mail|campaign/.test(s)) return 'Mail'; if (/duet/.test(s)) return 'Duet';
     if (/text|sms|replysmart|inbox/.test(s)) return 'Text'; if (/call|skip|cold|distress/.test(s)) return 'Call'; return 'Other'; };
 
+  // Target markets (Dec 19, 2026 market research; Claude refreshes on Mondays)
+  const P27_TARGETS = [
+    ['Southport', '28461', 'Brunswick', '1/4 - 1/2 ac', 'Most sales, lowest competition'],
+    ['Supply', '28462', 'Brunswick', '1/4 - 1 ac', '104 sold a year, low competition'],
+    ['Ocean Isle Beach', '28469', 'Brunswick', '1/4 - 1/2 ac', 'Low competition'],
+    ['Shallotte', '28470', 'Brunswick', '0 - 1/2 ac', 'Low competition, high response'],
+    ['Bolivia', '28422', 'Brunswick', '0 - 1/4 ac', 'Low competition, even prices'],
+    ['Georgetown', '29440', 'Georgetown', '0 - 1/4 ac', 'Best low-competition pocket outside Brunswick'],
+    ['Catawba / Conover / Hickory', '28609 28613 28601', 'Catawba', '1/2 - 1 ac', 'Wave 1'],
+    ['Pinehurst / West End', '28374 27376', 'Moore', '1/4 - 1 ac', 'Wave 1'],
+    ['Statesville', '28625 28677', 'Iredell', '1/2 - 1 ac', 'Wave 1'],
+    ['Lincolnton / Denver', '28092 28037', 'Lincoln', '1/2 - 2 ac', 'Wave 1'],
+    ['Shelby / Kings Mountain', '28150 28152 28086', 'Cleveland', '1/2 - 2 ac', 'Wave 1'],
+    ['Clover / Rock Hill', '29710 29732', 'York', '1 - 2 ac', 'Wave 1']];
   const VERSE = {
     top: ['Commit thy works unto the LORD, and thy thoughts shall be established.', 'Proverbs 16:3'],
     goals: ['Write the vision, and make it plain upon tables, that he may run that readeth it.', 'Habakkuk 2:2'],
@@ -30,6 +44,8 @@
     s5: ['Honour the LORD with thy substance, and with the firstfruits of all thine increase.', 'Proverbs 3:9'],
     s6: ['Be thou diligent to know the state of thy flocks, and look well to thy herds.', 'Proverbs 27:23'],
     s7: ['And let us not be weary in well doing: for in due season we shall reap, if we faint not.', 'Galatians 6:9'],
+    s8: ['Honour the LORD with thy substance, and with the firstfruits of all thine increase.', 'Proverbs 3:9'],
+    s9: ['Be thou diligent to know the state of thy flocks, and look well to thy herds.', 'Proverbs 27:23'],
     team: ['Without counsel purposes are disappointed: but in the multitude of counsellors they are established.', 'Proverbs 15:22'],
     t2: ['His lord said unto him, Well done, thou good and faithful servant: thou hast been faithful over a few things, I will make thee ruler over many things.', 'Matthew 25:21'],
   };
@@ -37,68 +53,69 @@
 
   // Team plan (Dec 17, 2026, Damien: hire in stages; Mary grows from lead manager to acquisitions + dispositions)
   const TEAM = [
-    ['January to March', 'Mary calls agents for buy boxes', [
-      'Mary calls buyer\'s agents only: 40 calls a day, 5 good buy boxes a week.',
-      'Damien answers every seller call and text from the mail the same day.',
+    ['January to March', 'Mary calls agents in the target markets', [
+      'Mary calls buyer\'s agents in the target markets first (the caller list is ordered hottest first): 40 calls a day, 5 good buy boxes a week.',
+      'Damien answers every seller call live, logs the lead stage, next step and every verbal offer (course: speed to lead, two-call close).',
       'Damien closes every deal and runs dispositions with Claude.',
-      'Hire a lead manager for the mail calls when seller calls get to be too many for Damien.']],
-    ['April to June', 'Mary as acquisitions trainee (only if she hits her numbers)', [
-      'Numbers to move up: same-day response on 95% of leads, clean notes, steady appointments, no disappearing.',
-      'Runs comps in Land Insights and suggests an offer. Damien approves every offer and contract.',
-      'Sends the First Look and full-list buyer emails on signed contracts.']],
-    ['July to December', 'Mary runs acquisitions and dispositions', [
-      'Negotiates inside a range Damien sets. Damien signs off on every contract.',
-      'Add a closer only when deals pass about 4 a month.',
-      'Split acquisitions and dispositions into two people at that point too.']],
+      'Course rule: one marketing channel at a time. Master mail first; add cold calling 6 to 12 months later.']],
+    ['April to June', 'Lead manager (only when seller calls get to be too many)', [
+      'Course hiring funnel: job post, screening video (reads a script 60+ seconds), 10 to 12 minute interview, paid 1 to 2 hour trial on old leads, hire the best 1 or 2.',
+      'Course KPIs for the lead manager: inbound response under 15 minutes, every lead has a next step, Call 1 checklist done.',
+      'Daily end-of-day report: leads, conversations, offers, contracts sent.']],
+    ['July to December', 'Acquisitions and dispositions', [
+      'Acquisitions negotiates inside a range Damien sets (course: range offers, 2-call close, walk every seller through the contract live). Damien signs off on every contract.',
+      'Weekly call reviews: 5 recordings per person, scored on intro, discovery, objections, tone (course feedback loop: 3 good, 3 to improve, 1 action).',
+      'Add a closer only when deals pass about 4 a month; split acquisitions and dispositions at that point too.']],
   ];
-  const TEAM_PAY = ['Lead manager: hourly base + bonus per appointment and per closed deal from her leads.',
-    'Acquisitions: higher base once she negotiates + a set amount per closed deal.',
+  const TEAM_PAY = ['Course pay: callers $750 to $1,000 a month base + 2 to 3% of gross profit per deal (1 to 1.5% for new hires), paid after closing.',
     'Agent caller: small base + pay per good buy box (no junk or duplicates).',
+    'Acquisitions: higher base once they negotiate + a set amount per closed deal.',
     'Before paying anyone a share of deals for negotiating with sellers, ask Nicole if NC and SC require a license.'];
+  // SOP rebuilt on the Land Investor Accelerator steps (Dec 19, 2026, Damien: "I want everything modeled after LIA")
   const SOP = [
-    ['s1', 'Stage 1: January setup (weeks 1 to 3)', 'One clean pool of 80,000 owners before the first drop.', [
-      'Buy Land Insights unlimited. Confirm exports have no per-record charge.',
-      'Pull vacant land in buyer areas only (buy boxes + counties with closed deals).',
-      'Filters: 0.15 to 5 acres, owned 3+ years, no companies, churches or government. Out-of-state and absentee first.',
-      'Lot rules: 50 ft frontage, no dirt roads, slope 10% or less, not mostly flood or wetland.',
-      'Checks in order: buyer area, then lot checks, then satellite.',
-      'Import List: name it "POOL - Letter 1" (2099 drop date) and fill in the data label.',
-      'Order more envelopes so the supply never runs out.']],
-    ['s2', 'Stage 2: Weekly mail cycle', 'One 5,000-letter drop every week. Same days, same steps.', [
-      'Monday: create this week\'s campaign with the letter in the rotation (1, 2, 3 or 4).',
-      'Monday: Start Mailing with top-up checked. It fills to 5,000 and runs the mail guard (90-day hold).',
-      'Tuesday: Claude builds the mail house draft. Review it and send it.',
+    ['s1', 'Stage 1: Market research (every Monday)', 'Mail where land is selling fast and few investors are mailing. County first, then zip, then acre band.', [
+      'Claude runs the Monday market pull in Land Insights (Market Research, ZIP view, NC + SC) and updates the target markets below. You review it.',
+      'Course rules to pass: lots selling as fast as they list (12-month sell-through 100%+, steady 1/3/6-month numbers, no spikes), median $25K to $250K, 25 to 250 lots for sale, enough sales.',
+      'Rank by low competition and high seller response. Skip crowded metro markets and anything with 600+ lots for sale.',
+      'Cycle every acre band (under 1/4, 1/4-1/2, 1/2-1, 1-2, 2-5) and mail the bands that are selling.',
+      'Check the KPIs & ROAS page: mail more where ROAS is 6x+, stop counties with real spend and no contracts after 90 days.']],
+    ['s2', 'Stage 2: Pull and scrub the list', 'Smaller, cleaner lists pay more. 30 to 50% of any market should never be mailed.', [
+      'Land Insights Data Platform: Saved Filters, then "DLG MASTER infill scrub v3". Swap in the target county and zip, set the acre band.',
+      'The filter removes flood, wetland, HOA, builders, government, churches, utilities and the Land Insights negative keyword list. Owned 5+ years. Dedupe owners.',
+      'Run the List Checker: target market, then lot checks (50 ft frontage, no dirt roads, slope 10% or less), then satellite.',
+      'Mail guard before anything goes out (not selling, do not mail, already a deal, mailed in the last 90 days).',
+      'Need 5,000 clean letters per drop. If the target markets come up short, add the next counties on the list, never junk.']],
+    ['s3', 'Stage 3: Price and letter', 'Neutral letter only for now. Every lot priced off Canopy comps.', [
+      'Canopy MLS sold comps, same city and zip, 2025 to 2026, closest first; lowest nearby new build x county percentage when there are no lot comps.',
+      'Offer split test: 55% vs 65% of comp value.',
+      'Letter: DLG Neutral Land Letter, one page, mail house merge file.']],
+    ['s4', 'Stage 4: Weekly mail drop', 'One 5,000-letter drop every week. Same days, same steps.', [
+      'Monday: create this week\'s campaign and Start Mailing (fills to 5,000, runs the mail guard).',
+      'Tuesday: Claude builds the mail house draft (list + letter). You review and send it to Impact Mailing.',
       'Wednesday: approve the sample and postage.',
-      'Friday: check this scoreboard.']],
-    ['s3', 'Stage 3: Working leads', 'Every seller who calls or texts back is worked the same day.', [
-      'Same day: Damien calls the seller back. Full thread and the number reached go in the notes.',
-      'Not selling or remove me: "Not Selling" in the notes and move to Dead.',
-      'Interested: DD and Canopy comps, standard DD note.',
-      'Offer inside the range. Follow up day 2, day 7 and day 30.',
-      'Mark where the lead came from: mail, text, Duet or call.']],
-    ['s4', 'Stage 4: Contracts and selling to buyers', 'A signed contract goes to buyers within 24 hours.', [
-      'Contract signed: PDF contract, deal in DLG HQ with the expected fee.',
-      'Day 1: First Look email to buyers whose buy box fits + nearby past buyers.',
-      'Day 2: full buyer list, minus clear mismatches.',
-      'Buyer picked: assignment, deposit, everything to the attorney.',
-      'Check in with the attorney every week until closing.']],
-    ['s5', 'Stage 5: After a deal closes', 'Split every fee the day it lands (starting point; confirm with your accountant).', [
-      'Taxes 30% · Mail reserve 25% (until 8 weeks of mail, about $22,000) · Pay yourself 30% · Growth 15%.',
-      'Mark the deal won with the fee and closing date.',
-      'Thank the buyer and ask for their next buy box.',
-      'Ask the seller for a referral.']],
-    ['s6', 'Stage 6: Monthly (first Monday)', 'Refresh the pool and add new buy box areas.', [
-      'New buy box in a new area: it shows under "Areas to pull" on this page.',
-      'Pull those areas from Land Insights. New buy boxes match new labeled data only.',
-      'Same three checks, then add clean lots to the pool with that month\'s label.',
-      'If the pool is under 65,000, pull from the second-tier counties.',
-      'Review the month on this page.']],
-    ['s7', 'Stage 7: Quarterly', 'Q1 7+ deals · Q2 15+ · Q3 23+ · Q4 30+.', [
-      'Q1: pick the 55% vs 65% offer winner; reorder envelopes by week 12.',
-      'Q2: text or call old lost leads who never said "not selling".',
-      'Q3: if the reserve is full and the pool can carry it, test 7,500 a week.',
-      'Q4: review the year and set 2028 goals.',
-      'Every quarter: ask every past buyer for a buy box.']],
+      'Mail takes about 14 days to land; judge a campaign at 90 days (course rule).']],
+    ['s5', 'Stage 5: Work every lead (two-call close)', 'Speed to lead: answer live or call back within 5 minutes.', [
+      'Call 1 (5 to 15 min): build trust and qualify. Use the Call 1 checklist on the lead (why now, why not before, why not list, timeline, improvements, price, decision makers).',
+      'Set the lead stage (Hot, Warm, Nurture, Cold) and a next step with a date. A lead with no next step is a dead lead.',
+      'Call 2 within 48 hours: give a range offer and log it with "Log verbal offer". Send the contract while you are still on the call.',
+      'Follow up: Hot every 7 days, Warm every 14, Nurture on the date they gave. Unsigned contracts are your hottest leads.',
+      'Bad data: Mark bad lead with the reason. Not selling or remove me: "Not Selling" and Dead.']],
+    ['s6', 'Stage 6: Contract and closing', 'Walk every seller through the contract live. Always close through the attorney.', [
+      'Signed: open title with the attorney right away. Explain what happens next (title about 2 weeks, notary, funds at closing).',
+      'Verify wire instructions by phone. Never buy on a quitclaim deed.',
+      'Check in with the seller at least every 2 weeks until closing.']],
+    ['s7', 'Stage 7: Sell to builders through agents', 'A signed contract goes out to buyers within 24 hours.', [
+      'Day 1: First Look email to buyers whose buy box fits + nearby past buyers. Day 2: full buyer list, minus clear mismatches.',
+      'Go through buyer\'s agents (2.5% at closing). Mary\'s list calls agents in the target markets.',
+      'Buyer picked: assignment, deposit, everything to the attorney.']],
+    ['s8', 'Stage 8: After a deal closes', 'Split every fee the day it lands (starting point; confirm with your accountant).', [
+      'Taxes 30% · Mail reserve 25% · Pay yourself 30% · Growth 15%.',
+      'Mark the deal won with the fee and closing date. Thank the buyer and ask for their next buy box. Ask the seller for a review.']],
+    ['s9', 'Stage 9: Weekly KPI review (same day every week)', 'ROAS is the number that matters most: 6x low, 6-12x strong, 20x exceptional.', [
+      'Open KPIs & ROAS. Read "This week\'s bottleneck" and fix that one thing.',
+      'Check the funnel against the course targets: reached 80%+, offers to almost everyone reached, contracts to 50%+ of offers, signed 10-15% of leads.',
+      'Remarket proven markets about every 3 months (the ⏰ remarket flag).',
+      'Quarterly: Q1 7+ deals · Q2 15+ · Q3 23+ · Q4 30+. Pick the 55% vs 65% winner in Q1.']],
   ];
 
   async function all(q) { const out = []; for (let f = 0; ; f += 1000) { const { data, error } = await q().range(f, f + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; } return out; }
@@ -352,17 +369,14 @@
         ${Object.entries(byC).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div>
         <h3>Where deals came from</h3><div class="tw"><table><tr><th>Source</th><th class="r">Deals</th><th class="r">Fees</th></tr>
         ${Object.entries(byS).sort((a, b) => b[1].n - a[1].n).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="r">${v.n}</td><td class="r">${usd(v.f)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No closings yet.</td></tr>'}</table></div></div>
-      <div class="card"><h3 style="margin-top:0">📍 Buy box areas to pull</h3><div class="small muted">Every lot buyer's area in North and South Carolina and every area where you closed a deal since 2025, ranked by fees, then deals. When a new buy box comes in, it checks what you already pulled from Land Insights and shows only the new places, so you don't pull the same data twice. Tap an area to see exactly what to pull, who wants it and the deals you closed there. Pull it in Land Insights, upload it with Import List, then press Mark pulled. New buy boxes show up here on their own.</div>
-        <div class="small" style="margin-top:8px">North and South Carolina only · ${ranked.length} areas · ${notYet} not pulled yet${newRows.length ? '' : ''}</div>
-        ${newRows.length ? `<div class="p27bad small" style="margin-top:4px">🆕 New buy boxes with places you haven't pulled: ${newRows.map(a => esc(a.county + ' ' + a.st + ' (' + a.todo.join(', ') + ')')).join(' · ')}</div>` : ''}
-        <div style="margin-top:8px">${ranked.map((a, i) => areaRow(a, i)).join('') || '<div class="muted">No buy boxes or closed deals yet.</div>'}</div>
-        ${AR.loose.length ? `<details style="margin-top:10px"><summary>Places to check by hand (${AR.loose.length})</summary><div class="small muted" style="margin:4px 0">These name a place I couldn't match to a county. Add the county on the Buyers page and it moves up to the list.</div>${AR.loose.map(x => `<div class="small" style="margin:3px 0"><b>${esc(x.who)}</b>: ${esc(x.text)}</div>`).join('')}</details>` : ''}</div>
-      <div class="card"><h3 style="margin-top:0">🤝 Top agents</h3><div class="small muted">Agents who sent a buy box, have builders looking, or closed deals with you. Your best agents get first look on every deal.</div>
-        ${topAgents.length ? `<div class="tw"><table><tr><th>Agent</th><th>Buy box</th><th class="r">Calls with builders / links sent</th><th class="r">Deals closed</th><th class="r">Commission paid</th><th class="r">Owed</th><th>Last</th></tr>${topAgents.map(a => `<tr><td><b>${esc(a.name)}</b>${a.office ? ` <span class="small muted">· ${esc(a.office)}</span>` : ''}</td><td>${a.bb ? '✅' : '—'}</td><td class="r">${a.warm || '—'}</td><td class="r">${a.deals || '—'}</td><td class="r">${a.comm ? usd(a.comm) : '—'}</td><td class="r ${a.owed ? 'p27bad' : ''}">${a.owed ? usd(a.owed) : '—'}</td><td class="small">${a.last ? fmtDate(a.last) : ''}</td></tr>`).join('')}</table></div>` : '<div class="muted" style="margin-top:6px">No agents yet.</div>'}</div>
+      <div class="card"><h3 style="margin-top:0">🎯 Target markets to pull</h3><div class="small muted">From the market research (course rules, low competition first). These replace the old buy box areas pull: mail only where land is selling and ROAS can be strong. Claude refreshes this list every Monday; results by county are on the <a href="#" onclick="go('kpi');return false">KPIs &amp; ROAS</a> page. Pull each one in Land Insights with Saved Filters, "DLG MASTER infill scrub v3", that county and zip, and the acre band shown.</div>
+        <div class="tw" style="margin-top:8px"><table><tr><th>Market</th><th>Zips</th><th>County</th><th>Acre band</th><th>Why</th></tr>${P27_TARGETS.map(t => `<tr><td><b>${esc(t[0])}</b></td><td class="small">${esc(t[1])}</td><td>${esc(t[2])}</td><td class="small">${esc(t[3])}</td><td class="small muted">${esc(t[4])}</td></tr>`).join('')}</table></div>
+        <div class="small" style="margin-top:8px">Full ranking and every acre band: <a href="https://claude.ai/artifact/QmmVeupL5YgDTGdMWZwtBy" target="_blank" rel="noopener">market research doc</a>.</div></div>
+      <div class="card"><h3 style="margin-top:0">📞 Agents in the target markets</h3><div class="small muted">Mary's agent list is ordered hottest first: agents in the target pockets, then wave 1 counties, then wave 2, and it still skips counties where you already have builders. Agents are being loaded for these markets so her dialer has them.</div></div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
         ${TEAM.map(([when, who, steps]) => `<details><summary>${esc(when)}: ${esc(who)}</summary><ol style="margin:6px 0 0 18px;padding:0">${steps.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ol></details>`).join('')}
         <details><summary>Pay</summary><ul style="margin:6px 0 0 18px;padding:0">${TEAM_PAY.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>${verse('t2')}</div>
-      <div class="card"><h3 style="margin-top:0">SOP: the 7 stages</h3><div class="small muted">Tap a stage to open it. Full version: <a href="${esc(S.sop)}" target="_blank" rel="noopener">2027 Mail Plan and SOP</a>.</div>
+      <div class="card"><h3 style="margin-top:0">SOP: the 9 stages (Land Investor Accelerator)</h3><div class="small muted">Tap a stage to open it. Full version: <a href="${esc(S.sop)}" target="_blank" rel="noopener">2027 Mail Plan and SOP</a>.</div>
         ${SOP.map(([k, t, lead, steps]) => `<details><summary>${esc(t)}</summary><div style="margin-top:6px"><b>${esc(lead)}</b></div><ol style="margin:6px 0 0 18px;padding:0">${steps.map(s => `<li style="margin:3px 0">${esc(s)}</li>`).join('')}</ol>${verse(k)}</details>`).join('')}</div>
     </div>`;
   }

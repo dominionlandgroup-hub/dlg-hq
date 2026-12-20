@@ -24,7 +24,7 @@
 <script src="followups.js?v=5"></script>
 <script src="split.js?v=28"></script>
 <script src="scorecard.js?v=15"></script>
-<script src="plan2027.js?v=17"></script>
+<script src="plan2027.js?v=18"></script>
 <script src="drip.js?v=1"></script>
 <script src="checklist.js?v=1"></script>
 <script src="builderhub.js?v=1"></script>
@@ -1476,7 +1476,9 @@ async function threadMoveTo(tid,lid){return linkThread(tid,lid)}
 async function openThreadT(tid){IST2.tid=tid;document.querySelectorAll('.titem').forEach(e=>e.classList.toggle('on',e.getAttribute('onclick')===`openThreadT(${tid})`));
   const [{data:t},{data:msgs},{data:tpl},{data:obx}]=await Promise.all([sb.from('threads').select('*, leads(*)').eq('id',tid).single(),sb.from('messages').select('*').eq('thread_id',tid).order('created_at'),sb.from('templates').select('id,name,body,subject,kind').in('kind',['text','email']).order('name').order('name'),sb.from('email_outbox').select('id,subject,body,status,error,created_at').eq('thread_id',tid).in('status',['pending','sending','failed']).order('id')]);
   if(IST2.tid!==tid||!t)return; // you clicked another conversation while this one loaded
-  const l=t.leads||{};_tl=l;window._tpl=tpl||[];const _ls=(msgs||[]).filter(m=>m.channel==='email'&&m.subject).slice(-1)[0]?.subject||'';const lastSubj=_ls?(/^re:/i.test(_ls)?_ls:'Re: '+_ls):'';
+  const l=t.leads||{};_tl=l;window._tpl=tpl||[];
+  // templates fill {{property_address}}: use the lead's property, else the property on their seller deal (Dec 19, 2026)
+  if(!l.prop_address&&l.id){sb.from('deals').select('property_label,properties(address,city,state,zip)').eq('lead_id',l.id).order('id',{ascending:false}).limit(1).then(({data})=>{const d=(data||[])[0];if(!d)return;const p=d.properties;const a=p&&p.address?[p.address,p.city].filter(Boolean).join(', '):(d.property_label||'');if(a&&_tl===l)l.prop_address=a})}const _ls=(msgs||[]).filter(m=>m.channel==='email'&&m.subject).slice(-1)[0]?.subject||'';const lastSubj=_ls?(/^re:/i.test(_ls)?_ls:'Re: '+_ls):'';
   const bubble=m=>{const out=m.direction==='out';const who=m.sender||(out?'Damien Dupee':(l.full_name||t.title||''));const when=new Date(m.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     let inner='';if(m.channel==='call'){inner=`<div><b>${out?'Outgoing call':m.duration_s?'Incoming call':'Missed call'}</b>${m.duration_s?` · ${Math.floor(m.duration_s/60)}:${String(m.duration_s%60).padStart(2,'0')}`:''}</div>${m.body?`<div style="margin-top:6px">${esc(m.body)}</div>`:''}${m.recording_url?(m.recording_url.startsWith('storage:')?`<audio controls preload="none" data-rec="${esc(m.recording_url.slice(8))}" style="width:100%;margin-top:6px"></audio>`:`<audio controls preload="none" src="${esc(/^https?:/.test(m.recording_url)?m.recording_url:'https://app.pebblerei.com'+m.recording_url)}" style="width:100%;margin-top:6px"></audio>`):''}`}
     else if(m.channel==='email'){inner=`<div class="small muted">${esc(m.email_from||'')}${m.email_to?' → '+esc(m.email_to):''}</div>${m.subject?`<b>${esc(m.subject)}</b><br>`:''}<div style="white-space:pre-wrap">${esc((m.body||'').slice(0,3000))}</div>`}
