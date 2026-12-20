@@ -33,9 +33,9 @@ LB.RULES = {
     { county: 'Lincoln', state: 'NC', zips: ['28037', '28092'] },                          // Denver, Lincolnton
     { county: 'Rowan', state: 'NC', zips: ['28144', '28146', '28147'] },                   // Salisbury
   ],    // county land value floor (lots with no value on file are kept)
-  template: 'DLG Letter 1 - Blessings.docx',
+  template: 'DLG Neutral Land Letter (Blessings).docx',
   // split test: every list is cut into random halves (even by county), one campaign per letter
-  letters: [{ label: 'Letter 1', template: 'DLG Letter 1 - Blessings.docx' }, { label: 'Letter 2', template: 'DLG Letter 2 - Blessings.docx' }],
+  letters: [{ label: 'Letter 1', template: 'DLG Neutral Land Letter (Blessings).docx' }, { label: 'Letter 2', template: 'DLG Neutral Land Letter (Blessings).docx' }],
   targetStages: [10, 11, 12, 13, 14, 15, 16], // under contract / escrow + closed
   skipCounties: ['Oconee, SC', 'Charleston, SC', 'Lee, FL'], // not mailing these (Damien, Oct 2026)
 };
