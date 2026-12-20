@@ -36,10 +36,27 @@ async function scParcel(p,tok){
   }catch(e){if(tok===SC.tok)box.innerHTML='<span class="small">Could not load the county map right now.</span>'}
 }
 
+
+// why a lot is on the list: buyer buy-box towns, buyers who take a whole county, closed-deal towns (last 2 years)
+async function scWhyLoad(){if(SC.why)return SC.why;const norm=x=>String(x||'').toLowerCase().replace(/county|counties|\./g,'').replace(/iredall/,'iredell').replace(/\b(nc|sc)\b/g,'').replace(/,/g,'').trim();
+  const BL=/too many|all of|anywhere|entire|whole|everywhere|^any/i,COUNTYNAMES=/^(pender|duplin|onslow)$/;const T={},C={},D={};
+  const {data:b}=await sb.from('buyers').select('company,name,counties,cities,bb_status').not('bb_submitted_at','is',null);
+  (b||[]).filter(x=>!/bounced|removed|stopped/.test(x.bb_status||'')).forEach(x=>{const nm=x.company||x.name||'buyer';const towns=[];(x.cities||[]).forEach(t=>String(t).split(/,|\//).forEach(tt=>{const k=norm(tt);if(k)towns.push(k)}));
+    const blanket=!towns.length||towns.some(t=>BL.test(t));towns.filter(t=>!BL.test(t)).forEach(t=>{(COUNTYNAMES.test(t)?C:T)[t]=(COUNTYNAMES.test(t)?C:T)[t]||new Set();(COUNTYNAMES.test(t)?C:T)[t].add(nm)});
+    if(blanket)(x.counties||[]).forEach(c=>{const k=norm(c);if(k)(C[k]=C[k]||new Set()).add(nm)})});
+  const since=new Date(Date.now()-730*864e5).toISOString().slice(0,10);const {data:tx}=await sb.from('transactions').select('property_id').gte('tx_date',since);
+  const ids=[...new Set((tx||[]).map(t=>t.property_id).filter(Boolean))];for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('properties').select('county,city').in('id',ids.slice(i,i+300));(data||[]).forEach(p=>{D[norm(p.county).replace('mecklengburg','mecklenburg')+'/'+norm(p.city)]=1})}
+  SC.why={T,C,D,norm};return SC.why}
+function scWhy(p){const W=SC.why;if(!W)return '';const c=W.norm(p.county),t=W.norm(p.city);
+  if(W.T[t])return `🤝 <b>Buyer buy box</b> (town ${esc2(p.city)}): ${esc2([...W.T[t]].join(', '))}`;
+  if(W.C[c])return `🤝 <b>Buyer buy box</b> (all of ${esc2(p.county)} County): ${esc2([...W.C[c]].join(', '))}`;
+  if(W.D[c+'/'+t])return `🏆 <b>Closed deal</b> in ${esc2(p.city)} (last 2 years)`;
+  return `<span class="scpill scno">⚠️ Not in a buyer area</span>`}
+
 window.vSpotCheck=async function(){
   $('actions').innerHTML='';
   const today=new Date().toISOString().slice(0,10);
-  const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,records').eq('channel','mail').gte('drop_date',today).lt('drop_date','2090-01-01').order('drop_date');
+  const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,records').eq('channel','mail').gte('drop_date',today).order('drop_date');
   $('view').innerHTML=`<style>
    .scw{display:flex;gap:16px;flex-wrap:wrap}.scmap{flex:1 1 520px;min-width:0;height:560px;max-height:60vh;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
    .scinfo{flex:1 1 320px;min-width:0;background:#fff;border:1px solid #e5def0;border-radius:12px;padding:16px}
@@ -76,7 +93,7 @@ window.scLoad=async function(){
   const pids=[...new Set(rows.map(r=>r.property_id))],lids=[...new Set(rows.map(r=>r.lead_id))];const P={},Ld={};
   for(let i=0;i<pids.length;i+=300){const {data}=await sb.from('properties').select('id,apn,address,city,state,zip,county,acres,lat,lng,fields').in('id',pids.slice(i,i+300));data.forEach(p=>P[p.id]=p)}
   for(let i=0;i<lids.length;i+=300){const {data}=await sb.from('leads').select('id,full_name,mail_address,mail_city,mail_state,mail_zip').in('id',lids.slice(i,i+300));data.forEach(l=>Ld[l.id]=l)}
-  SC.recs=rows.map(r=>({...r,p:P[r.property_id]||{},l:Ld[r.lead_id]||{}}));SC.i=0;SC.total=rows.length;scShow();
+  await scWhyLoad();SC.recs=rows.map(r=>({...r,p:P[r.property_id]||{},l:Ld[r.lead_id]||{}}));SC.i=0;SC.total=rows.length;scShow();
 };
 
 function flagsFor(p){try{const R=window.PROC&&PROC.RCres;if(!R)return '';const k=((p.county||'').replace(/ county$/i,'')+'|'+(p.state||'')+'|'+p.apn).toUpperCase();const r=R[k];return r&&r.flags?r.flags.map(esc2).join('<br>'):''}catch(e){return ''}}
@@ -91,6 +108,7 @@ function scShow(){
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">Not checked</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
+   <div class="scrow" style="background:#fff6da;padding:6px 8px;border-radius:8px">🎯 <b>Why it's here:</b> ${scWhy(p)}</div>
    <div class="scrow"><b>📍 County:</b> ${esc2(p.county)} ${esc2(p.state)}</div>
    <div class="scrow"><b>🔢 Parcel:</b> <span class="scapn" title="Open the full lead" onclick="openLead(${Number(r.lead_id)})">${esc2(p.apn)}</span> <a href="#" class="small" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc2(p.apn)}').catch(()=>{});return false">copy</a></div>
    <div class="scrow"><b>📐 Acres:</b> ${p.acres!=null?Number(p.acres).toFixed(2):'?'}</div>
