@@ -73,10 +73,10 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  if(acres<0.1)return {...out,fail:'aerial: too small'};
  if(avgW*3.28<40)return {...out,fail:'aerial: too skinny'};
  if(fill<0.55)return {...out,fail:'aerial: odd shape / triangle'};
- if(avgW*3.28<55&&mr.L/avgW>5)return {...out,fail:'hold: long narrow strip'};
+ if(avgW*3.28<50&&mr.L/avgW>5)return {...out,fail:'hold: long narrow strip'}; /* Dec 20, 2026: 50 ft to match the 50 ft frontage rule (55 threw out normal 50-ft infill lots) */
  // structures
  const sj=await P('https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/USA_Structures_View/FeatureServer/0/query',{...gq(rings),outFields:'SQMETERS',returnGeometry:true});
- for(const f of sj.features||[]){if((f.attributes.SQMETERS||0)<20)continue;const pts=f.geometry.rings.flat();const cx=pts.reduce((t,q)=>t+q[0],0)/pts.length,cy=pts.reduce((t,q)=>t+q[1],0)/pts.length;if(inPoly([cx,cy],rings))return {...out,fail:'aerial: structure on lot - possible encroachment'}}
+ for(const f of sj.features||[]){if((f.attributes.SQMETERS||0)<20)continue;const pts=f.geometry.rings.flat();const cx=pts.reduce((t,q)=>t+q[0],0)/pts.length,cy=pts.reduce((t,q)=>t+q[1],0)/pts.length;if(inPoly([cx,cy],rings)){out.flags=(out.flags||[]).concat('check satellite: old FEMA map shows a structure (may be gone, or a mobile home)');out.structMap=true;break}} /* Dec 20, 2026: the FEMA structures map is years old; it threw out lots where the building is gone. Now a flag for the satellite check, not a fail. */
  // water within 15 m
  const wj=await P('https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Detailed_Water_Bodies/FeatureServer/0/query',{...gq(rings),distance:15,units:'esriSRUnit_Meter',outFields:'NAME,SQKM',returnGeometry:false});
  if((wj.features||[]).some(f=>(f.attributes.NAME&&String(f.attributes.NAME).trim())||(f.attributes.SQKM||0)>=0.05))return {...out,fail:'aerial: waterfront'};
