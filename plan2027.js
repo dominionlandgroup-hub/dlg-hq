@@ -3,7 +3,7 @@
 // Settings (envelopes on hand, goals) live in hub_targets key 'plan_2027'. Weeks start Monday (America/New_York).
 (function () {
   const TZ = 'America/New_York', KEY = 'plan_2027';
-  const DEF = { year: 2027, envelopes: 85000, weekly: 5000, hold: 90, deals: 30, fees: 350000, pool_goal: 80000, pool_min: 65000, piece: 0.55,
+  const DEF = { year: 2027, envelopes: 85000, weekly: 5000, hold: 60, deals: 30, fees: 350000, pool_goal: 15000, pool_min: 10000, piece: 0.55,
     sop: 'https://claude.ai/artifact/BkbB8Jzv9LqJ9RToQviKCj' };
   const CORE = ['Mecklenburg', 'Gaston', 'Union', 'Cabarrus', 'Iredell', 'Rowan', 'Lincoln', 'Catawba', 'York', 'Brunswick', 'Cleveland', 'Stanly', 'Lancaster', 'Moore'];
   const ymd = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(d));
@@ -302,6 +302,8 @@
     const weeksGone = started ? Math.max(1, Math.ceil((new Date(Math.min(new Date(today), new Date(yEnd))) - new Date(yStart)) / 6048e5)) : 0;
     const weekly = {}; for (const c of inYear) { const w = monday(c.drop_date); weekly[w] = (weekly[w] || 0) + letters(c); }
     const fullWeeks = Object.values(weekly).filter(n => n >= S.weekly).length;
+    // Dec 20, 2026 (Damien): campaigns built and waiting to mail count too (the January 5,000 showed as 0)
+    const readyC = camps.filter(c => notPool(c) && (!c.mail_status || c.mail_status === 'not_sent') && c.drop_date && c.drop_date >= today && (Number(c.records) || 0) >= S.weekly);
 
     // last 8 weeks
     const rows = []; for (let i = 7; i >= 0; i--) { const a = addDays(wk, -7 * i), b = addDays(a, 7);
@@ -349,6 +351,7 @@
         ${tile('Letters this week', num(thisWk), thisWk >= S.weekly ? '<span class="p27ok">On track</span>' : `<span class="p27bad">${num(S.weekly - thisWk)} short of ${num(S.weekly)}</span>`, pct(thisWk, S.weekly))}
         ${tile('Envelopes left', num(envLeft), E.due ? `<span class="p27bad">Order now: they run out around ${fmtDate(E.runOut)}</span>` : `about ${E.weeks} weeks · order by <b>${fmtDate(E.orderBy)}</b>`, pct(envLeft, S.envelopes))}
         ${tile('Owners in the pool', num(poolN), `about ${poolWeeks} week${poolWeeks===1?"":"s"} of mail · goal ${num(S.pool_goal)}`, pct(poolN, S.pool_goal))}
+        ${tile('Campaigns ready to mail', num(readyC.length), readyC.length ? 'built, 5,000+ each, waiting for their mail date' : '<span class="p27bad">none built yet</span>', pct(readyC.length, 4))}
         ${tile('Full 5,000 weeks', `${fullWeeks} of ${weeksGone}`, 'weeks this year with a full drop', pct(fullWeeks, weeksGone || 1))}
       </div>${E.due ? `<div class="p27bad" style="margin-top:8px">📦 Order envelopes now. ${num(E.left)} left, about ${E.weeks} week${E.weeks === 1 ? '' : 's'} of mail.</div>` : ''}${poolN < S.pool_min ? `<div class="p27bad small" style="margin-top:8px">The pool is under ${num(S.pool_min)} owners. With the ${S.hold}-day hold, add more data so weekly drops don't run short.</div>` : ''}</div>
       ${K ? `<div class="card"><h3 style="margin-top:0">Team goals</h3><div class="small muted">Same numbers as Mary's screen, your dialer and the KPI texts.</div><div class="p27g" style="margin-top:8px">
