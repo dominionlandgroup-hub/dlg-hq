@@ -106,7 +106,7 @@ function scShow(){
   const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
   setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
-  $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">Not checked</span>'}</div>
+  $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">👀 Waiting on your review</span> <span class="scpill scok">✅ Passed the lot checks</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
    <div class="scrow" style="background:#fff6da;padding:6px 8px;border-radius:8px">🎯 <b>Why it's here:</b> ${scWhy(p)}</div>
    <div class="scrow"><b>📍 County:</b> ${esc2(p.county)} ${esc2(p.state)}</div>
