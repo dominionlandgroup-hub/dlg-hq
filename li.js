@@ -71,7 +71,7 @@
     const row = (k, val) => val == null || val === '' ? '' : `<tr><td class="muted" style="padding:2px 10px 2px 0;white-space:nowrap">${k}</td><td style="padding:2px 0">${val}</td></tr>`;
     const warn = [lt.landlocked ? 'Landlocked' : null, lt.flood_pct ? `${pct(lt.flood_pct)} in a flood zone` : null, lt.wetlands_pct ? `${pct(lt.wetlands_pct)} wetlands` : null,
       lt.avg_slope != null && lt.avg_slope > 10 ? `Average slope ${pct(lt.avg_slope)}` : null, lt.frontage_ft != null && lt.frontage_ft < 50 ? `Only ${Math.round(lt.frontage_ft)} ft of road frontage` : null,
-      ...(lt.tags || []).filter(x => !/Subdivide|Entitlement|Farmland/.test(x)).map(x => 'Land Insights flag: ' + x), t.delinquent_since ? `Back taxes since ${esc(t.delinquent_since)}` : null].filter(Boolean);
+      ...(lt.tags || []).filter(x => !/Subdivide|Entitlement|Farmland/.test(x)).map(x => 'Land Insights flag: ' + x), t.delinquent_since ? `Back taxes since ${esc(t.delinquent_since)}` : null, ...(((p.fields || {}).flags) || [])].filter(Boolean);
     const id = 'lim_' + p.id;
     setTimeout(() => liMap(id, p), 50);
     return `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(L.d || '')}</span></div>
