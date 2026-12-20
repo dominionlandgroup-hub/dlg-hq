@@ -66,6 +66,9 @@
   // ---- property card ----
   const yn = b => b ? 'Yes' : 'No';
   const pct = v => v == null ? '—' : (+v).toFixed(v < 10 && v % 1 ? 1 : 0) + '%';
+  // 2026-12-20 -> 12/20/2026 (Damien); county zoning text Land Insights cuts at 10 letters (RESIDENTIA -> Residential)
+  const usd = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${m[2]}/${m[3]}/${m[1]}` : String(d || ''); };
+  const zon = z => { const t = String(z || '').trim(); const fix = { RESIDENTIA: 'Residential', AGRICULTUR: 'Agricultural', COMMERCIAL: 'Commercial', INDUSTRIAL: 'Industrial' }; return fix[t.toUpperCase()] || t; };
   function liCard(p) {
     const L = (p.fields || {}).li; if (!L) return '';
     const v = L.value || {}, t = L.tax || {}, sl = L.sale || {}, lt = L.lot || {}, o = L.owner || {}, m = L.mortgage || {};
@@ -76,7 +79,7 @@
     const id = 'lim_' + p.id;
     setTimeout(() => liMap(id, p), 50);
     setTimeout(() => liUtil(p), 60);
-    return utilBox(p) + `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(L.d || '')}</span></div>
+    return utilBox(p) + `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(usd(L.d))}</span></div>
       ${warn.length ? `<div class="small" style="margin-top:6px;color:#b45309">⚠️ ${warn.map(esc).join(' · ')}</div>` : `<div class="small" style="margin-top:6px;color:#6d28d9">✅ No flood, wetland, slope or frontage problems flagged</div>`}
       ${p.lat ? `<div id="${id}" style="height:220px;border-radius:10px;margin-top:8px;background:#eee"></div>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:8px"><table class="small" style="flex:1;min-width:220px">
@@ -87,10 +90,10 @@
         ${row('Last sale', sl.date || sl.price ? [sl.date ? esc(sl.date) : null, sl.price ? money(sl.price) : null, sl.deed ? esc(sl.deed) : null].filter(Boolean).join(' · ') : null)}
         ${row('Deed', sl.book ? `Book ${esc(sl.book)} / Page ${esc(sl.page || '')}` : null)}${row('Mortgage', m.amount ? money(m.amount) + (m.lender ? ' · ' + esc(m.lender) : '') : null)}
       </table><table class="small" style="flex:1;min-width:220px">
-        <tr><td colspan="2"><b>📐 The lot</b></td></tr>
+        <tr><td colspan="2"><b>📐 The lot</b></td></tr>${row('County', p.county ? esc(p.county + ' County, ' + (p.state || '')) : null)}${row('Parcel (APN)', p.apn ? esc(p.apn) : null)}${row('Acres', p.acres != null ? (+p.acres).toFixed(2) : null)}
         ${row('Road frontage', lt.frontage_ft != null ? Math.round(lt.frontage_ft) + ' ft' : null)}${row('Slope', lt.avg_slope != null ? `avg ${pct(lt.avg_slope)} · max ${pct(lt.max_slope)}${lt.slope_over_10 ? ' · ' + pct(lt.slope_over_10) + ' of lot over 10%' : ''}` : null)}
         ${row('Flood / wetlands', `${pct(lt.flood_pct || 0)} / ${pct(lt.wetlands_pct || 0)}`)}${row('Size', lt.sqft ? (+lt.sqft).toLocaleString() + ' sq ft' : null)}
-        ${row('Zoning', L.zoning ? esc(L.zoning) : null)}${row('Land use', L.land_use ? esc(L.land_use) : null)}
+        ${row('Zoning', L.zoning ? esc(zon(L.zoning)) : null)}${row('Land use', L.land_use ? esc(L.land_use) : null)}
         ${row('Subdivision', L.subdivision ? esc(L.subdivision) + (L.lot_no ? ' · lot ' + esc(L.lot_no) : '') + (L.block ? ' · block ' + esc(L.block) : '') : null)}
         ${row('Flags', (lt.tags || []).length ? lt.tags.map(esc).join(', ') : null)}
       </table><table class="small" style="flex:1;min-width:220px">
