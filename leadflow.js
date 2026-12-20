@@ -55,6 +55,9 @@
       <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="LF.save(${d.id})">Save next step</button>
         <button class="btn ghost sm" onclick="LF.bookOffer(${d.id})" title="Sets the next step to Offer call, 2 days out, and marks the lead Hot">📅 Offer call in 48 hrs</button>
         <button class="btn ghost sm" onclick="LF.quick(${d.id},'Call back',7)">+7 days</button><button class="btn ghost sm" onclick="LF.quick(${d.id},'Follow up',14)">+14 days</button><button class="btn ghost sm" onclick="LF.quick(${d.id},'Monthly check-in',30)">+30 days</button></div>
+      <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#ddd)"><label class="f">Verbal offer (Call 2) ${lf.offer ? `<span class="small" style="color:#1a9e5a">· made ${nice(lf.offer.at)}${lf.offer.low || lf.offer.high ? ': ' + [lf.offer.low, lf.offer.high].filter(Boolean).map(x => '$' + Number(x).toLocaleString()).join(' – ') : ''}</span>` : ''}</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="lf_ol" type="number" placeholder="Low $" style="width:110px" value="${esc((lf.offer && lf.offer.low) || '')}"><span>–</span><input id="lf_oh" type="number" placeholder="High $" style="width:110px" value="${esc((lf.offer && lf.offer.high) || '')}">
+        <button class="btn ghost sm" onclick="LF.offer(${d.id})" title="Logs that a verbal offer (a range is fine) was given. Counts as Offer made on the KPIs page.">💬 Log verbal offer</button></div></div>
       <details style="margin-top:10px" ${Object.values(c1).some(Boolean) ? '' : ''}><summary><b>Call 1 checklist</b> <span class="small muted">${Object.values(c1).filter(Boolean).length} of ${CALL1.length} answered</span></summary>
         <div class="small muted" style="margin:6px 0">5-15 minutes. Build trust and qualify; the offer comes on call 2.</div>
         ${CALL1.map(([k, q]) => `<label class="f">${q}</label><input id="lf_c1_${k}" value="${esc(c1[k] || '')}">`).join('')}
@@ -109,6 +112,10 @@
       if (await write(id, { next_step: step.trim() || null, next_at: at || null, call1: call1Vals() })) { toast('Saved'); openDeal(id) }
     },
     async quick(id, step, days) { if (await write(id, { next_step: step, next_at: addDays(days), call1: call1Vals() })) { toast(step + ': ' + nice(addDays(days))); openDeal(id) } },
+    async offer(id) {
+      const lo = +((document.getElementById('lf_ol') || {}).value || 0) || null, hi = +((document.getElementById('lf_oh') || {}).value || 0) || null;
+      if (await write(id, { offer: { low: lo, high: hi, at: ymdET() }, call1: call1Vals() })) { toast('Verbal offer logged'); openDeal(id) }
+    },
     async bookOffer(id) { if (await write(id, { next_step: 'Offer call', next_at: addDays(2), call1: call1Vals() }, 'hot')) { toast('Offer call booked for ' + nice(addDays(2))); openDeal(id) } },
     needsStep, lfOf
   };
@@ -155,6 +162,11 @@
       // the router keeps its own copy of the dashboard view; point it at the wrapped one so the dashboard cards show on every visit
       try { if (typeof VIEWS !== 'undefined') VIEWS.dashboard = vDashboard } catch (e) { }
       try { if (typeof CUR !== 'undefined' && CUR === 'dashboard') setTimeout(lfDash, 1500) } catch (e) { }
+    }
+    // Dec 19, 2026: the old Dashboard is hidden and DLG HQ opens on the 2027 Plan, so the follow-up card shows there too
+    if (typeof window.vPlan2027 === 'function') {
+      const _vp = window.vPlan2027; window.vPlan2027 = async function () { const r = await _vp.apply(this, arguments); setTimeout(lfDash, 400); return r };
+      try { if (typeof CUR !== 'undefined' && CUR === 'plan') setTimeout(lfDash, 2000) } catch (e) { }
     }
   });
 })();
