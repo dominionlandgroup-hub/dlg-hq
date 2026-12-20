@@ -315,7 +315,7 @@
         sb.from('buyers').select('id,name,company,bb_submitted_at,counties,bb_status').eq('kind', 'agent').not('bb_submitted_at', 'is', null),
         sb.from('agent_calls').select('agent_name,outcome,created_at').in('outcome', ['has_builders', 'hot', 'sent_link']).limit(5000)]);
       const ag = k => TA[k] || (TA[k] = { name: '', office: '', bb: false, warm: 0, deals: 0, comm: 0, owed: 0, last: '' });
-      const byId = {}; (ags || []).filter(a => a.bb_status !== 'merged').forEach(a => { const g = ag(nk(a.name)); g.name = a.name; g.office = a.company || ''; g.bb = true; byId[a.id] = nk(a.name); g.last = String(a.bb_submitted_at).slice(0, 10); });
+      const byId = {}; (ags || []).filter(a => !['merged', 'removed', 'stopped', 'bounced'].includes(a.bb_status)).forEach(a => { const g = ag(nk(a.name)); g.name = a.name; g.office = a.company || ''; g.bb = true; byId[a.id] = nk(a.name); g.last = String(a.bb_submitted_at).slice(0, 10); });
       (hb || []).forEach(c => { const g = ag(nk(c.agent_name)); g.name = g.name || c.agent_name; g.warm++; const d = String(c.created_at).slice(0, 10); if (d > g.last) g.last = d; });
       deals.forEach(d => { const k = (d.as_meta && d.as_meta.agent_name) ? nk(d.as_meta.agent_name) : byId[d.buyer_id]; if (!k || !isWon(d)) return; const g = ag(k); g.name = g.name || d.as_meta?.agent_name || ''; g.deals++;
         const c = Number(d.as_meta?.comm_amt) || 0; if (d.as_meta?.comm_paid) g.comm += c; else g.owed += c; });
