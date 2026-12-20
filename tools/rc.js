@@ -79,7 +79,7 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  for(const f of sj.features||[]){if((f.attributes.SQMETERS||0)<20)continue;const pts=f.geometry.rings.flat();const cx=pts.reduce((t,q)=>t+q[0],0)/pts.length,cy=pts.reduce((t,q)=>t+q[1],0)/pts.length;if(inPoly([cx,cy],rings)){out.flags=(out.flags||[]).concat('check satellite: old FEMA map shows a structure (may be gone, or a mobile home)');out.structMap=true;break}} /* Dec 20, 2026: the FEMA structures map is years old; it threw out lots where the building is gone. Now a flag for the satellite check, not a fail. */
  // water within 15 m
  const wj=await P('https://services.arcgis.com/P3ePLMYs2RVChkJx/arcgis/rest/services/USA_Detailed_Water_Bodies/FeatureServer/0/query',{...gq(rings),distance:15,units:'esriSRUnit_Meter',outFields:'NAME,SQKM',returnGeometry:false});
- if((wj.features||[]).some(f=>(f.attributes.NAME&&String(f.attributes.NAME).trim())||(f.attributes.SQKM||0)>=0.05))return {...out,fail:'aerial: waterfront'};
+ if((wj.features||[]).some(f=>(f.attributes.NAME&&String(f.attributes.NAME).trim())||(f.attributes.SQKM||0)>=0.05))out.flags=(out.flags||[]).concat('check satellite: next to water (flood zone is still checked)'); /* Dec 20, 2026: waterfront was a fail; now a flag. Flood zones still fail below. */
  // roads: state maintained + local inside town limits
  const pad=0.0004;const e=env(rings,pad);const eg={geometry:JSON.stringify(e),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outSR:4326,f:'json',returnGeometry:true};
  let lines,fr;
@@ -94,12 +94,12 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  if(fr<15&&/^brunswick$/i.test(c||'')&&!sc){out.privateRoad=await brunsPrivate(a)} // Rivers Edge, Ocean Ridge Plantation, SeaScape, SeaWatch: private roads OK
  // Damien (Dec 6, 2026): Len LaRussell buys in Shallotte / Ocean Isle Beach, where many subdivisions (Ocean Isle Palms etc.) have private roads.
  // There a private road counts as access (Census TIGER private road S1740 or any local road), so those lots aren't thrown out.
- if(fr<15&&!out.privateRoad&&/^brunswick$/i.test(c||'')&&!sc){const ctr=grid(rings,1)[0];const LEN=[[33.9732,-78.3858,3.5],[33.8943,-78.4267,2.5]];
+ if(fr<15&&!out.privateRoad&&!sc){const ctr=grid(rings,1)[0]; /* Dec 20, 2026 (Damien): roads not on the state list (private or newer roads, like 35th Avenue Pl NE in Catawba) count now, flagged for the satellite check to make sure they're paved, not dirt. Was Brunswick-only. */const LEN=[[33.9732,-78.3858,3.5],[33.8943,-78.4267,2.5]];
   const mi=(la,ln,a2,b2)=>{const t=Math.PI/180,x=Math.sin((a2-la)*t/2)**2+Math.cos(la*t)*Math.cos(a2*t)*Math.sin((b2-ln)*t/2)**2;return 7917.6*Math.asin(Math.sqrt(x))};
-  if(LEN.some(([la,ln,r])=>mi(ctr[1],ctr[0],la,ln)<=r)){const T='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/';
+  {const T='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/';
    const js=await Promise.all([2,6,8].map(l=>P(T+l+'/query',{...eg,where:"MTFCC IN ('S1100','S1200','S1400','S1640','S1740')",outFields:'MTFCC'})));
    const pl=js.flatMap(j=>(j.features||[]).flatMap(f=>(f.geometry.paths||[]).map(p=>p.map(pj.f))));const pf=frontage(rm,pl);
-   if(pf>=15){out.privateRoad='private road (Shallotte / Ocean Isle Beach)';out.frontFt=Math.round(pf*3.28)}}}
+   if(pf>=15){const nearLen=LEN.some(([la,ln,r])=>mi(ctr[1],ctr[0],la,ln)<=r);out.privateRoad=nearLen?'private road (Shallotte / Ocean Isle Beach)':'road not on the state list';out.frontFt=Math.round(pf*3.28);if(!nearLen)out.flags=(out.flags||[]).concat('check satellite: road is not on the state road list (private or newer road) - make sure it is paved, not dirt')}}}
  if(!out.privateRoad){if(fr<=0.5)return {...out,fail:'hold: no public road frontage'};
   if(fr<15)return {...out,fail:'hold: under 50 ft on a public road'}}
  // flood + slope
