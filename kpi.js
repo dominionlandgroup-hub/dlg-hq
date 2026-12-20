@@ -105,6 +105,13 @@
       d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot';
     });
     L.forEach(d => { if (d._signed === undefined) { d._signed = !!d.rs_signed_at || (d.property_id && buyerProps.has(d.property_id)); d._sent = !!d.rs_sent_at || d._signed; d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot' } });
+    // conversations that happened outside Quo (ReplySmart texts, an agent, another phone) are written in the lead's notes:
+    // a ReplySmart text thread copied in, or a note saying you spoke / talked / called / left a voicemail
+    const notReached = FL.filter(d => !d._reached).map(d => d.id);
+    for (let i = 0; i < notReached.length; i += 100) {
+      const r = await sb.from('deals').select('id,notes').in('id', notReached.slice(i, i + 100));
+      (r.data || []).forEach(x => { if (/text history|replysmart|spoke (with|to)|talked (with|to)|called (him|her|them|the owner|back)|left (a )?(voicemail|vm)|said (she|he|they)|referral update|wants? to be removed|not selling/i.test(x.notes || '')) { const d = FL.find(y => y.id === x.id); if (d) { d._reached = true; d._viaNotes = true } } });
+    }
     const UT = FL.filter(d => d._untracked && !d._reached);
     const FT = FL.filter(d => !UT.includes(d));
     const reached = FT.filter(d => d._reached), timed = FL.filter(d => d._reachMs != null), offers = FT.filter(d => d._offer), sent = FT.filter(d => d._sent), signed = FT.filter(d => d._signed), hot = L.filter(d => d._hot || d._signed), signedAll = L.filter(d => d._signed);
@@ -206,7 +213,7 @@
         const lst = (title, arr, why) => arr.length ? `<details style="margin-top:8px"><summary><b>${title} (${arr.length})</b> <span class="small muted">${why}</span></summary><table style="margin-top:4px">${arr.sort((x, y) => String(y.created_at).localeCompare(String(x.created_at))).map(d => `<tr><td><a href="#" data-deal="${d.id}">${nm(d)}</a></td><td class="small muted">${esc(d.property_label || '')}</td><td class="small">came in ${ymd(d.created_at)}</td><td class="small muted">${esc(stName(d.stage_id))}</td></tr>`).join('')}</table></details>` : '';
         return lst('Leads with no contact logged', FT.filter(d => !d._reached), 'click a name to open it; if you did talk to them, set a lead stage or next step and it counts') +
           lst('Leads with no phone saved', UT, 'the call is on another record under the caller\'s number; open the lead and add their phone so it links') })()}
-      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = "Log verbal offer" on the lead, an offer logged, or Negotiation / Prepare OTP or later. Signed (e-signed) counts agreements signed through DLG HQ, tracked since late 2026; older contracts show in the "added to Buyer Deals" line. A call before the lead was entered counts too. Leads imported from Pebble, prospecting lists (county pulls, Duet, skip-trace, MLS expired) and leads with no phone saved (their call is linked to another record) are left out.</div>
+      <div class="small muted" style="margin-top:4px">Reached = a text or call logged (before or after the lead was entered), a ReplySmart text thread or a talk/call note in the lead's notes, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = "Log verbal offer" on the lead, an offer logged, or Negotiation / Prepare OTP or later. Signed (e-signed) counts agreements signed through DLG HQ, tracked since late 2026; older contracts show in the "added to Buyer Deals" line. A call before the lead was entered counts too. Leads imported from Pebble, prospecting lists (county pulls, Duet, skip-trace, MLS expired) and leads with no phone saved (their call is linked to another record) are left out.</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">🗺 ROAS by market (county)</h3>
