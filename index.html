@@ -24,7 +24,7 @@
 <script src="followups.js?v=5"></script>
 <script src="split.js?v=28"></script>
 <script src="scorecard.js?v=15"></script>
-<script src="plan2027.js?v=16"></script>
+<script src="plan2027.js?v=17"></script>
 <script src="drip.js?v=1"></script>
 <script src="checklist.js?v=1"></script>
 <script src="builderhub.js?v=1"></script>
@@ -1474,7 +1474,7 @@ async function threadCodeCheck(t,msgs){try{const all=(msgs||[]).map(m=>m.body||'
 // renames the conversation, folds in the blank caller record). Before, it only moved the conversation, so the contact had no phone (William Boyd Brame).
 async function threadMoveTo(tid,lid){return linkThread(tid,lid)}
 async function openThreadT(tid){IST2.tid=tid;document.querySelectorAll('.titem').forEach(e=>e.classList.toggle('on',e.getAttribute('onclick')===`openThreadT(${tid})`));
-  const [{data:t},{data:msgs},{data:tpl},{data:obx}]=await Promise.all([sb.from('threads').select('*, leads(*)').eq('id',tid).single(),sb.from('messages').select('*').eq('thread_id',tid).order('created_at'),sb.from('templates').select('id,name,body').eq('kind','text').order('name'),sb.from('email_outbox').select('id,subject,body,status,error,created_at').eq('thread_id',tid).in('status',['pending','sending','failed']).order('id')]);
+  const [{data:t},{data:msgs},{data:tpl},{data:obx}]=await Promise.all([sb.from('threads').select('*, leads(*)').eq('id',tid).single(),sb.from('messages').select('*').eq('thread_id',tid).order('created_at'),sb.from('templates').select('id,name,body,subject,kind').in('kind',['text','email']).order('name').order('name'),sb.from('email_outbox').select('id,subject,body,status,error,created_at').eq('thread_id',tid).in('status',['pending','sending','failed']).order('id')]);
   if(IST2.tid!==tid||!t)return; // you clicked another conversation while this one loaded
   const l=t.leads||{};_tl=l;window._tpl=tpl||[];const _ls=(msgs||[]).filter(m=>m.channel==='email'&&m.subject).slice(-1)[0]?.subject||'';const lastSubj=_ls?(/^re:/i.test(_ls)?_ls:'Re: '+_ls):'';
   const bubble=m=>{const out=m.direction==='out';const who=m.sender||(out?'Damien Dupee':(l.full_name||t.title||''));const when=new Date(m.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -1487,7 +1487,7 @@ async function openThreadT(tid){IST2.tid=tid;document.querySelectorAll('.titem')
      <div class="tacts"><button class="tact" title="${t.pinned?'Unpin this conversation':'Pin to the top'}" onclick="threadFlag(${tid},'pinned',${!t.pinned})">📌 ${t.pinned?'Unpin':'Pin'}</button><button class="tact rdtog" id="rdtog" title="Mark as unread" onclick="threadUnread(${tid})">✉ Unread</button>${t.archived?`<button class="tact" title="Move back to the inbox" onclick="threadFlag(${tid},'archived',false)">↩ Unarchive</button>`:`<button class="tact" title="Hide from the inbox (nothing is deleted)" onclick="threadFlag(${tid},'archived',true)">🗄 Archive</button>`}${t.muted?`<button class="tact" title="Show this number's texts again" onclick="threadBlock(${tid},false)">✅ Unblock</button>`:`<button class="tact" title="Spam or foreign texts: hide this number and every future text from it" onclick="threadBlock(${tid},true)">🚫 Block</button>`}</div></div>
    <div class="msgs2" id="msgs">${(msgs||[]).map(bubble).join('')||'<div class="muted small">No messages yet.</div>'}${(obx||[]).map(o=>`<div class="bub out"><div class="meta"><b>${o.status==='failed'?'Email not sent':'Email sending…'}</b> · ${new Date(o.created_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</div><div class="bb" style="${o.status==='failed'?'border:1px solid #c0392b':'opacity:.7'}">${o.subject?`<b>${esc(o.subject)}</b><br>`:''}<div style="white-space:pre-wrap">${esc(o.body)}</div>${o.status==='failed'?`<div class="small" style="color:#c0392b;margin-top:6px">${esc(o.error||'')}</div>`:'<div class="small muted" style="margin-top:6px">Goes out from your Gmail within 5 minutes.</div>'}</div></div>`).join('')}</div>
    <div class="composer2"><div class="crow"><div class="cmode" id="cmode"><button data-m="text" onclick="setCMode('text')">💬 Text</button><button data-m="email" onclick="setCMode('email')">✉ Email</button></div>
-     <select id="tplpick" class="tplsel" onchange="useTpl(this)"><option value="">Insert template…</option>${(tpl||[]).map((x,i)=>`<option value="${i}">${esc(x.name)}</option>`).join('')}</select></div>
+     <select id="tplpick" class="tplsel" onchange="useTpl(this)"><option value="">Insert template…</option>${(tpl||[]).map((x,i)=>`<option value="${i}" data-kind="${x.kind}">${esc(x.name)}</option>`).join('')}</select></div>
      <input id="esubj" placeholder="Subject" value="${esc(lastSubj)}" style="display:none">
      <textarea id="reply" class="replybox" placeholder="Write a text" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,320)+'px'"></textarea>
      <div class="crow" style="justify-content:flex-end">${micBtn('reply')}<button class="btn" id="sendbtn" style="flex:0 0 auto;padding:8px 18px" onclick="IST2.cmode==='email'?sendEmailT(${tid}):sendTextT(${tid})">Send Now</button></div></div>`;
@@ -1595,7 +1595,7 @@ async function sendTextT(tid){let b=$('reply').value.trim();if(!b)return;const b
   if(t?.lead_id)await sb.from('followup_enrollments').update({status:'stopped',stopped_why:'manual reply'}).eq('lead_id',t.lead_id).eq('status','active');
   $('reply').value='';toast('Sent');openThreadT(tid);loadThreads()}
 function setCMode(m){IST2.cmode=m;document.querySelectorAll('#cmode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
-  if($('esubj'))$('esubj').style.display=m==='email'?'':'none';if($('tplpick'))$('tplpick').style.display=m==='email'?'none':'';if($('reply'))$('reply').placeholder=m==='email'?'Write an email':'Write a text'}
+  if($('esubj'))$('esubj').style.display=m==='email'?'':'none';if($('tplpick')){$('tplpick').style.display='';[...$('tplpick').options].forEach(o=>{if(o.dataset.kind)o.hidden=o.dataset.kind!==(m==='email'?'email':'text')});}if($('reply'))$('reply').placeholder=m==='email'?'Write an email':'Write a text'}
 async function sendEmailT(tid){const b=$('reply').value.trim();if(!b)return toast('Write a message');const btn=$('sendbtn');btn.disabled=true;btn.textContent='Queuing…';
   const {data,error}=await sb.functions.invoke('gmail/send',{body:{thread_id:tid,subject:$('esubj').value.trim(),body:b}});
   btn.disabled=false;btn.textContent='Send Now';
@@ -1687,8 +1687,8 @@ async function startConversation(box){const q=prompt('Phone number or contact na
 function emailLead(leadId,box){window._wantEmail=true;closeDrawer();openThread(leadId,box||'seller')}
 async function openThread(leadId,box){const {data:tid}=await sb.rpc('thread_for_lead',{lid:leadId,box:box||'seller'});go('inbox-'+(box||'seller'));setTimeout(()=>openThreadT(tid),400)}
 let _tl=null;
-function fillTpl(b,l){return String(b||'').replace(/{{\s*(\w+)\s*}}/g,(m,k)=>({first_name:l.first_name||(l.full_name||'').split(' ')[0],contact_name:leadName(l),property_address:l.prop_address,contact_address:l.mail_address,county:l.county,county_name:l.county,your_name:'Damien',your_company:'Dominion Land Group',your_phone_number:'(704) 387-3482',your_website:'dominionlandgroup.land'}[k]??''))}
-function useTpl(sel){if(sel.value==='')return;$('reply').value=fillTpl(_tpl[+sel.value].body,_tl);sel.value=''}
+function fillTpl(b,l){return String(b||'').replace(/{{\s*(\w+)\s*}}/g,(m,k)=>({first_name:l.first_name||(l.full_name||'').split(' ')[0],last_name:l.last_name||String(l.full_name||'').replace(/\s*(&|and)\s.*$/i,'').trim().split(/\s+/).pop()||'',contact_name:leadName(l),property_address:l.prop_address,contact_address:l.mail_address,county:l.county,county_name:l.county,your_name:'Damien',your_company:'Dominion Land Group',your_phone_number:'(704) 387-3482',your_website:'dominionlandgroup.land'}[k]??''))}
+function useTpl(sel){if(sel.value==='')return;const t=_tpl[+sel.value];$('reply').value=fillTpl(t.body,_tl);if(t.kind==='email'&&t.subject&&$('esubj'))$('esubj').value=fillTpl(t.subject,_tl);sel.value='';$('reply').dispatchEvent(new Event('input'))}
 async function sendText(leadId,box){const b=$('reply').value.trim();if(!b)return;
   await sb.from('messages').insert({lead_id:leadId,inbox:box,channel:'sms',direction:'out',body:b,is_read:true});
   await sb.from('followup_enrollments').update({status:'stopped',stopped_why:'manual reply'}).eq('lead_id',leadId).eq('status','active');
