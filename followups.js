@@ -106,7 +106,7 @@
       // stop rules (seller contact)
       if (!isBuyer) {
         const blocked = (l.tags || []).find(t => BLOCK_TAGS.test(t));
-        const deadOk = /^8\. /.test(plan.name || '') && l.status === 'dead';
+        const deadOk = /Cold/i.test(plan.name || '') && l.status === 'dead';
         if (!deadOk && e.deal_id && (d.status === 'lost' || d.status === 'won' || !D[e.deal_id])) { if (!dry) await stopEnr(e, !D[e.deal_id] ? 'deal deleted' : d.status === 'won' ? 'deal closed' : 'deal dead'); rep.stopped.push(name + ': deal ' + (d.status || 'deleted')); continue; }
         if (['under_contract', 'assigned', 'closed'].includes(l.status)) { if (!dry) await stopEnr(e, 'status ' + l.status); rep.stopped.push(name + ': ' + l.status); continue; }
         if (blocked || (['not_selling'].includes(l.status)) || (l.status === 'dead' && !deadOk)) { if (!dry) await stopEnr(e, blocked ? 'tagged ' + blocked : 'status ' + l.status); rep.stopped.push(name + ': ' + (blocked || l.status)); continue; }
@@ -123,7 +123,7 @@
       let due = addDays(etDate(e.started_at), step.day); const at = (step.send_time || '09:00').slice(0, 5);
       if (e.last_sent_at && e.next_step > 0 && st[e.next_step - 1]) { const gapDue = addDays(etDate(e.last_sent_at), Math.max(1, step.day - st[e.next_step - 1].day)); if (gapDue > due) due = gapDue; }
       if (now.ymd < due || (now.ymd === due && now.hm < at)) { rep.waiting.push(`${name}: ${step.kind} on ${due} ${at}`); continue; }
-      const vars = { first_name: isBuyer ? firstName(null, who?.name) : firstName(l), contact_name: name,
+      const vars = { first_name: isBuyer ? firstName(null, who?.name) : firstName(l), last_name: isBuyer ? '' : (l.last_name || String(l.full_name || '').replace(/\s*(&|and)\s.*$/i, '').trim().split(/\s+/).pop() || ''), contact_name: name,
         property_address: d.properties?.address || l.prop_address || d.property_label || 'your property', county_name: l.county || '' };
       const label = `${name} - ${plan.name} (step ${e.next_step + 1}/${st.length})`;
       if (!dry) { const { data: claim } = await sb.from('followup_enrollments').update({ last_attempt_at: new Date().toISOString(), next_step: e.next_step + 1 }).eq('id', e.id).eq('next_step', e.next_step).eq('status', 'active').select('id');
