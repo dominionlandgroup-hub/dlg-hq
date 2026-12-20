@@ -31,8 +31,8 @@
 <script src="checker.js?v=7"></script>
 <script src="queue.js?v=4"></script>
 <script src="mpack.js?v=3"></script>
-<script src="leadflow.js?v=3"></script>
-<script src="kpi.js?v=4"></script>
+<script src="leadflow.js?v=4"></script>
+<script src="kpi.js?v=5"></script>
 <style>
 .impsteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.impsteps span{font-size:12px;padding:4px 10px;border-radius:999px;background:#eee;color:#666}.impsteps span.on{background:#efe7fb;color:#4b2a7b;font-weight:700}.impsteps span.done{background:#e3f1e6;color:#2f6b3a}
 .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tagchip{display:inline-flex;align-items:center;gap:4px;background:#efe7fb;color:#4b2a7b;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-weight:600}.tagchip.sm{padding:2px 8px;font-size:11px}.tagchip button{border:0;background:none;color:#4b2a7b;cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.tagadd{border:1px dashed #b9a6d6;background:none;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:#4b2a7b}.linkres{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:8px;max-height:300px;overflow:auto}.linkres .pitem{padding:8px 10px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.linkres .pitem:hover{background:#f5f1fb}
@@ -825,7 +825,7 @@ async function openDealForm(d){
     d.lead_id?sb.from('followup_enrollments').select('*, followup_plans(name)').eq('lead_id',d.lead_id).eq('status','active'):none,
     d.lead_id?sb.from('messages').select('*').eq('lead_id',d.lead_id).order('created_at',{ascending:false}).limit(20):none]);
   window._dl=d;
-  const board=d.board||'seller',st=STAGES.filter(s=>s.board===board);const l=d.leads,p=d.properties;
+  const board=d.board||'seller',st=STAGES.filter(s=>s.board===board&&(!isDuetStage(s)||s.id===d.stage_id)); /* Dec 19, 2026: Duet is retired - its columns stay off the stage dropdown */const l=d.leads,p=d.properties;
   const camp=(camps||[]).find(c=>c.id===d.campaign_id);
   const $f=(k,lab)=>`<div><label class="f">${lab}</label><div class="moneyin"><span>$</span><input id="d_${k}" type="number" step="any" value="${esc(d[k]??'')}"></div></div>`;
   const tf=(k,lab,t='text')=>`<div><label class="f">${lab}</label><input id="d_${k}" type="${t}" value="${esc(d[k]??'')}"></div>`;
