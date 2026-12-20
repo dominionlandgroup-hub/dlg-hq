@@ -33,31 +33,32 @@
   async function importText(text, log = () => { }) {
     const rows = Papa.parse(text, { header: true, skipEmptyLines: true }).data.filter(r => r.APN && r.County);
     if (!rows.length || !('Road Frontage FT' in rows[0])) throw new Error('This does not look like a Land Insights export (no APN / Road Frontage FT columns).');
-    const byC = new Map(); rows.forEach(r => { const c = cty(r.County); if (!byC.has(c)) byC.set(c, []); byC.get(c).push(r); });
+    // grouped by county AND state (Dec 20, 2026: Union NC lots were matched to old Union SC records)
+    const byC = new Map(); rows.forEach(r => { const k = cty(r.County) + '|' + String(r.State || '').trim().toUpperCase(); if (!byC.has(k)) byC.set(k, []); byC.get(k).push(r); });
     let upd = 0, add = 0, fail = 0; const dg = v => String(v || '').replace(/\D/g, '');
-    for (const [c, rs] of byC) {
+    for (const [k, rs] of byC) { const [c, cst] = k.split('|');
       const have = new Map();
       for (let i = 0; i < rs.length; i += 150) {
         const apns = rs.slice(i, i + 150).map(r => String(r.APN).trim());
-        const q = await sb.from('properties').select('id,apn,lat,lng,acres,address,city,zip,fields').eq('county', c).in('apn', apns);
-        (q.data || []).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
+        const q = await sb.from('properties').select('id,apn,state,lat,lng,acres,address,city,zip,fields').eq('county', c).in('apn', apns);
+        (q.data || []).filter(p => !cst || !p.state || String(p.state).toUpperCase() === cst).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
       }
       for (const r of rs) {
         const a = String(r.APN).trim(), p = have.get(a) || (dg(a).length >= 5 ? have.get('d' + dg(a)) : null), li = pack(r);
         const lat = num(r.Latitude), lng = num(r.Longitude), ac = num(r.Acreage) || num(r['Calculated Acreage']);
         if (p) {
           const up = { fields: { ...(p.fields || {}), li }, updated_at: new Date().toISOString() };
-          if (p.lat == null && lat != null) { up.lat = lat; up.lng = lng; } if (p.acres == null && ac) up.acres = ac;
+          if (p.lat == null && lat != null) { up.lat = lat; up.lng = lng; } if (p.acres == null && ac) up.acres = ac; if (!p.state && cst) up.state = cst; up.source = 'Land Insights';
           // street address: only filled when DLG HQ has none with a house number (never overwrites one)
           const pa = s(r['Parcel Address']); if (pa && /^\s*\d+[A-Z]?\s+\S/i.test(pa) && !/\d/.test(p.address || '')) { up.address = pa; if (!p.city && s(r.City)) up.city = s(r.City); if (!p.zip && s(r.ZIP)) up.zip = s(r.ZIP); }
           const { error } = await sb.from('properties').update(up).eq('id', p.id); error ? fail++ : upd++;
         } else {
           const st = String(r.State || '').trim().toUpperCase();
-          const ins = { apn: a, address: s(r['Parcel Address']), city: s(r.City), state: st, zip: s(r.ZIP), county: c, county_state: c + ', ' + st, fips: s(r.FIPS), acres: ac, lat, lng, legal: s(r['Legal Description']), source: 'land_insights', fields: { li } };
+          const ins = { apn: a, address: s(r['Parcel Address']), city: s(r.City), state: st, zip: s(r.ZIP), county: c, county_state: c + ', ' + st, fips: s(r.FIPS), acres: ac, lat, lng, legal: s(r['Legal Description']), source: 'Land Insights', fields: { li } };
           const { error } = await sb.from('properties').insert(ins); error ? fail++ : add++;
         }
       }
-      log(`${c}: ${rs.length.toLocaleString()} lots`);
+      log(`${c} ${cst}: ${rs.length.toLocaleString()} lots`);
     }
     return { rows: rows.length, updated: upd, added: add, failed: fail };
   }
