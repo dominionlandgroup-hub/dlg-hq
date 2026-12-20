@@ -101,6 +101,7 @@
         ${row('Owner', o.name ? esc(o.name) + (o.owner2 ? ' & ' + esc(o.owner2) : '') : null)}${row('Mailing', o.mail ? esc(o.mail) : null)}${row('Owner type', o.type ? esc(o.type) : null)}
         ${row('Out of state', yn(o.out_of_state))}${row('Out of county', yn(o.out_of_county))}${row('Family transfer', o.family_transfer ? 'Yes' : null)}${row('In an HOA', o.hoa ? 'Yes' : null)}
       </table></div>
+      <div style="margin-top:8px"><button class="btn ghost sm" onclick="liToNotes(${p.id})">📝 Add to notes</button></div>
       <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a> · ` : ''}${p.lat ? `<a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Google Maps</a>` : ''}</div></div>`;
   }
 
@@ -166,6 +167,31 @@
     <p class="small muted" style="margin:6px 0">Drop a Land Insights export (Download Clean Parcels). Each lot is matched to its property by county and parcel number, or added. Map location, values, back taxes, frontage, slope, flood, wetlands, zoning and owner flags go on the property card. Nothing is mailed from here.</p>
     <input type="file" id="liFile" accept=".csv" onchange="LI.importFile()"><div id="liOut" class="small" style="margin-top:8px"></div></div>`;
 
+  // ---- put the Land Insights facts in the notes (Dec 20, 2026, Damien) ----
+  async function liToNotes(pid) {
+    try {
+      const { data: p } = await sb.from('properties').select('*').eq('id', pid).single(); const L = (p.fields || {}).li; if (!L) return toast('No Land Insights data on this lot');
+      const v = L.value || {}, t = L.tax || {}, lt = L.lot || {}, o = L.owner || {}, m$ = x => x == null ? null : '$' + Math.round(+x).toLocaleString('en-US');
+      const ut = (document.getElementById('liu_' + pid) || {}).innerText || '';
+      const lines = [`🛰 Land Insights (pulled ${usd(L.d)})`,
+        `📍 Parcel ${p.apn || '—'} · ${p.county ? p.county + ' County, ' + (p.state || '') : ''} · ${p.acres != null ? (+p.acres).toFixed(2) + ' acres' : ''}`,
+        `🏠 ${[p.address, p.city, [p.state, p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || 'No street address'}`,
+        `💰 Land Insights estimate: ${m$(v.ai) || 'not pulled'} · Land value ${m$(v.land) || '—'} · Total value ${m$(v.total) || '—'}`,
+        `🧾 Yearly tax ${m$(t.yearly) || '—'}${t.delinquent_since ? ' · Back taxes since ' + t.delinquent_since : ' · No back taxes shown'}`,
+        `📐 Frontage ${lt.frontage_ft != null ? Math.round(lt.frontage_ft) + ' ft' : '—'} · Avg slope ${lt.avg_slope != null ? Math.round(lt.avg_slope) + '%' : '—'} · Flood ${lt.flood_pct != null ? Math.round(lt.flood_pct) + '%' : '—'} · Wetlands ${lt.wetlands_pct != null ? Math.round(lt.wetlands_pct) + '%' : '—'}`,
+        `🏗 Zoning ${zon(L.zoning) || '—'} · ${L.land_use || ''}${L.subdivision ? ' · ' + L.subdivision : ''}`,
+        ut ? '🚰 ' + ut.replace(/^🚰 Possible water & sewer\s*/, '').replace(/\n+/g, ' · ').replace(/Confirm with.*$/, '').trim() : null,
+        `👤 Owner ${o.name || '—'}${o.mail ? ' · ' + o.mail : ''}${o.type ? ' · ' + o.type : ''}`,
+        L.pid ? `🔗 Land Insights comps: https://app.landinsights.co/comping?parcel=${L.pid}` : null].filter(Boolean).join('\n');
+      const { data: ds } = await sb.from('deals').select('id,notes').eq('property_id', pid);
+      if ((ds || []).length) { for (const d of ds) { const a = parseNotes(d.notes); a.unshift({ who: 'Land Insights', when: nowStamp(), body: lines }); await sb.from('deals').update({ notes: joinNotes(a) }).eq('id', d.id); } toast('Added to the deal notes'); if (typeof openDeal === 'function' && document.getElementById('d_other')) openDeal(ds[0].id); return; }
+      const { data: ow } = await sb.from('property_owners').select('lead_id,leads(notes)').eq('property_id', pid);
+      if (!(ow || []).length) return toast('No deal or owner linked to add notes to');
+      for (const x of ow) await sb.from('leads').update({ notes: lines + (x.leads && x.leads.notes ? '\n\n' + x.leads.notes : '') }).eq('id', x.lead_id);
+      toast('Added to the owner\'s notes');
+    } catch (e) { toast('Could not add to notes: ' + (e.message || e)); }
+  }
+  window.liToNotes = liToNotes;
   window.LI = { pack, importText, importFile: liImportFile, card: liCard };
   window.liCard = liCard;
   // add the card to the Import page
