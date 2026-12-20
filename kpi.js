@@ -47,7 +47,9 @@
 
     // seller leads in range: real conversations only (no Duet prospecting, no duplicates)
     const seen = new Set();
-    const L = sellers.filter(d => { const n = stName(d.stage_id); if (/^Duet - /.test(n)) return false; if (/^duplicate/i.test(d.property_label || '')) return false; if (!d.lead_id && !d.property_label) return false; const k = (d.lead_id || 'p' + d.id) + ':' + (d.property_id || ''); if (seen.has(k)) return false; seen.add(k); return true });
+    // prospecting lists Claude pulled (county pulls, Duet, skip-trace lists) are not responses, so they are left out
+    const PROSPECT = /duet|county pull|skip trace|tax pull/i;
+    const L = sellers.filter(d => { const n = stName(d.stage_id); if (/^Duet - /.test(n) || PROSPECT.test(d.source || '')) return false; if (/^duplicate/i.test(d.property_label || '')) return false; if (!d.lead_id && !d.property_label) return false; const k = (d.lead_id || 'p' + d.id) + ':' + (d.property_id || ''); if (seen.has(k)) return false; seen.add(k); return true });
 
     // which mail campaign each lead came from: the deal's own campaign, else the latest mail campaign that mailed that owner before the lead came in
     const needC = L.filter(d => !(d.campaign_id && campById[d.campaign_id] && isMail(campById[d.campaign_id])) && d.lead_id).map(d => d.lead_id);
@@ -62,19 +64,27 @@
 
     // funnel: reached, offer made, contract sent, signed
     const offerDeal = new Set(tx.filter(t => t.kind === 'offer' && t.deal_id).map(t => t.deal_id)), offerProp = new Set(tx.filter(t => t.kind === 'offer' && t.property_id).map(t => t.property_id));
-    const lids = L.map(d => d.lead_id).filter(Boolean), dids = L.map(d => d.id);
+    // the funnel and speed to lead use leads handled in DLG HQ; leads imported from Pebble have no call/text history here
+    const FL = L.filter(d => d.source !== 'pebble');
+    const lids = FL.map(d => d.lead_id).filter(Boolean), dids = FL.map(d => d.id);
+    const buyerProps = new Set(buyers.filter(x => x.property_id && !/no go/i.test(stName(x.stage_id))).map(x => x.property_id));
     const msgs = [], calls = [];
-    for (let i = 0; i < lids.length; i += 200) { const r = await sb.from('messages').select('lead_id,created_at').in('lead_id', lids.slice(i, i + 200)).eq('direction', 'out').gte('created_at', aUTC).limit(10000); msgs.push(...(r.data || [])) }
+    for (let i = 0; i < lids.length; i += 200) { const r = await sb.from('messages').select('lead_id,created_at,channel,direction,duration_s').in('lead_id', lids.slice(i, i + 200)).gte('created_at', aUTC).or('direction.eq.out,and(channel.eq.call,duration_s.gt.0)').limit(10000); msgs.push(...(r.data || [])) }
     for (let i = 0; i < dids.length; i += 200) { const r = await sb.from('caller_calls').select('deal_id,created_at').in('deal_id', dids.slice(i, i + 200)).gte('created_at', aUTC).limit(10000); calls.push(...(r.data || [])) }
-    L.forEach(d => {
+    FL.forEach(d => {
       const t0 = new Date(d.created_at).getTime() - 60000;
       const ts = [...msgs.filter(m => m.lead_id === d.lead_id), ...calls.filter(c => c.deal_id === d.id)].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0).sort((x, y) => x - y);
+      const n = stName(d.stage_id), lf = (d.as_meta && d.as_meta.lf) || {};
       d._reachMs = ts.length ? Math.max(0, ts[0] - t0 - 60000) : null;
-      d._offer = offerDeal.has(d.id) || (d.property_id && offerProp.has(d.property_id)) || !!d.rs_sent_at;
-      d._sent = !!d.rs_sent_at; d._signed = !!d.rs_signed_at || d.rs_status === 'signed';
+      // worked on the board (moved past New Lead into a working stage, or a lead stage / Call 1 answers saved) also counts as reached
+      d._reached = d._reachMs != null || /negotiation|prepare otp|follow-up|contract sent/i.test(n) || !!lf.temp || Object.values(lf.call1 || {}).some(Boolean);
+      d._signed = !!d.rs_signed_at || d.rs_status === 'signed' || (d.property_id && buyerProps.has(d.property_id));
+      d._sent = !!d.rs_sent_at || /contract sent/i.test(n) || d._signed;
+      d._offer = offerDeal.has(d.id) || (d.property_id && offerProp.has(d.property_id)) || /negotiation|prepare otp/i.test(n) || d._sent;
       d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot';
     });
-    const reached = L.filter(d => d._reachMs != null), offers = L.filter(d => d._offer), sent = L.filter(d => d._sent), signed = L.filter(d => d._signed), hot = L.filter(d => d._hot || d._signed);
+    L.forEach(d => { if (d._signed === undefined) { d._signed = !!d.rs_signed_at || (d.property_id && buyerProps.has(d.property_id)); d._sent = !!d.rs_sent_at || d._signed; d._hot = ((d.as_meta && d.as_meta.lf && d.as_meta.lf.temp) || d.priority) === 'hot' } });
+    const reached = FL.filter(d => d._reached), timed = FL.filter(d => d._reachMs != null), offers = FL.filter(d => d._offer), sent = FL.filter(d => d._sent), signed = FL.filter(d => d._signed), hot = L.filter(d => d._hot || d._signed), signedAll = L.filter(d => d._signed);
 
     // closed deals (Buyer Deals board, Closed stage) by the day they closed
     const live = buyers.filter(d => !/^(lost|cancelled)$/i.test(d.status || '') && !/^cancelled$/i.test(d.as_status || ''));
@@ -110,26 +120,26 @@
     const earlier = mailClosed.filter(d => !C.find(c => c.id === d._camp));
 
     // speed to lead
-    const rt = reached.map(d => d._reachMs).sort((x, y) => x - y), med = rt.length ? rt[Math.floor(rt.length / 2)] : null;
+    const rt = timed.map(d => d._reachMs).sort((x, y) => x - y), med = rt.length ? rt[Math.floor(rt.length / 2)] : null;
     const ago = ms => { if (ms == null) return '—'; const m = Math.round(ms / 60000); if (m < 60) return m + ' min'; const h = Math.round(m / 60); return h < 48 ? h + ' hrs' : Math.round(h / 24) + ' days' };
     const in5 = rt.filter(x => x <= 300000).length, in60 = rt.filter(x => x <= 3600000).length;
 
     // funnel rows with the course targets
     const F = [
-      ['Seller leads', L.length, null, '', ''],
-      ['Reached (call or text back)', reached.length, pct(reached.length, L.length), '80%+ of leads', pct(reached.length, L.length) >= 80],
+      ['Seller leads (handled in DLG HQ)', FL.length, null, '', ''],
+      ['Reached (call, text, or worked on the board)', reached.length, pct(reached.length, FL.length), '80%+ of leads', pct(reached.length, FL.length) >= 80],
       ['Offer made', offers.length, pct(offers.length, reached.length), 'almost every lead reached', pct(offers.length, reached.length) >= 80],
       ['Contract sent', sent.length, pct(sent.length, offers.length), '50%+ of offers', pct(sent.length, offers.length) >= 50],
-      ['Contract signed', signed.length, pct(signed.length, L.length), '10-15% of leads (20% strong)', pct(signed.length, L.length) >= 10],
+      ['Contract signed', signed.length, pct(signed.length, FL.length), '10-15% of leads (20% strong)', pct(signed.length, FL.length) >= 10],
       ['Closed (assigned and paid)', closed.length, null, '', '']];
 
     // this week's bottleneck: the first thing below the course target, in the order the course fixes them
     const checks = [
-      [L.length && pct(reached.length, L.length) < 80, `Only ${pct(reached.length, L.length)}% of leads were reached. The course target is 80%+. Call every new lead within 5 minutes and work the "No next step" list on the 2027 Plan page.`],
+      [FL.length && pct(reached.length, FL.length) < 80, `Only ${pct(reached.length, FL.length)}% of leads were reached. The course target is 80%+. Call every new lead within 5 minutes and work the "No next step" list on the 2027 Plan page.`],
       [med != null && med > 3600000, `Typical time to first contact is ${ago(med)}. The course target is 5 minutes (1 hour at most). Speed to lead first.`],
       [reached.length && pct(offers.length, reached.length) < 80, `Offers went to ${pct(offers.length, reached.length)}% of leads reached. The course says almost everyone reached gets a verbal offer (a range is fine).`],
       [offers.length && pct(sent.length, offers.length) < 50, `Contracts went to ${pct(sent.length, offers.length)}% of offers. The course target is 50%+. If they didn't say no, send the contract on the call and walk them through it.`],
-      [L.length >= 20 && pct(signed.length, L.length) < 10, `Signed contracts are ${pct(signed.length, L.length)}% of leads. The course target is 10-15%. Follow up the unsigned contracts first; they're the hottest leads.`],
+      [FL.length >= 20 && pct(signed.length, FL.length) < 10, `Signed contracts are ${pct(signed.length, FL.length)}% of leads. The course target is 10-15%. Follow up the unsigned contracts first; they're the hottest leads.`],
       [spend && roas != null && roas < 6 && (PER === '365' || PER === 'ytd' || PER === 'all'), `Mail ROAS is ${roas.toFixed(1)}x. Under 6x is low per the course. Look at the county table below: mail more where ROAS is high and drop counties with spend and no deals.`]];
     const bottleneck = (checks.find(x => x[0]) || [0, 'Nothing below the course targets right now. Keep mail volume up (5,000+ a week) and keep checking weekly.'])[1];
 
@@ -148,7 +158,7 @@
         ${stat('Mail leads', num(mailL.length), letters ? (mailL.length / letters * 100).toFixed(2) + '% response' : '')}
         ${stat('Cost per lead', mailL.length ? usd(spend / mailL.length) : '—')}
         ${stat('Cost per hot lead', hot.filter(d => d._camp).length ? usd(spend / hot.filter(d => d._camp).length) : '—', 'hot = Hot stage or signed')}
-        ${stat('Cost per signed contract', signed.filter(d => d._camp).length ? usd(spend / signed.filter(d => d._camp).length) : '—')}
+        ${stat('Cost per signed contract', signedAll.filter(d => d._camp).length ? usd(spend / signedAll.filter(d => d._camp).length) : '—')}
         ${stat('Cost per closed deal', mailClosed.length ? usd(spend / mailClosed.length) : '—')}
         ${stat('Fees closed (all sources)', usd(allFees), closed.length + ' deals')}
         ${stat('Pipeline (pending fees)', usd(pendFees), pending.length + ' assigned, not closed')}
@@ -159,8 +169,8 @@
       <h3 class="sec" style="margin-top:0">🔻 Seller lead funnel (leads that came in this period)</h3>
       <table class="roi"><tr><th>Step</th><th class="right">Count</th><th class="right">Rate</th><th>Course target</th><th></th></tr>
       ${F.map(([n, c, p, t, ok]) => `<tr><td>${n}</td><td class="right num">${num(c)}</td><td class="right">${p == null ? '' : p + '%'}</td><td class="small muted">${t}</td><td>${t ? (ok ? '✅' : '⚠️') : ''}</td></tr>`).join('')}</table>
-      <div class="small" style="margin-top:8px">⚡ Speed to lead: typical first contact <b>${ago(med)}</b> · ${in5} of ${L.length} within 5 min · ${in60} within 1 hour${L.length - reached.length ? ` · <span style="color:var(--red,#c0392b)">${L.length - reached.length} never reached</span>` : ''}</div>
-      <div class="small muted" style="margin-top:4px">Reached = a text or caller call logged after the lead came in. Offer made = an offer logged on the deal (or a contract sent). Contract sent / signed = the e-signature agreement.</div>
+      <div class="small" style="margin-top:8px">⚡ Speed to lead: typical first contact <b>${ago(med)}</b> · ${in5} of ${FL.length} within 5 min · ${in60} within 1 hour${FL.length - reached.length ? ` · <span style="color:var(--red,#c0392b)">${FL.length - reached.length} with no contact logged</span>` : ''}</div>
+      <div class="small muted" style="margin-top:4px">Reached = a text or call logged after the lead came in, or the lead was moved to Negotiation / Follow-up / Contract Sent, or given a lead stage. Offer made = an offer logged, or Negotiation / Prepare OTP or later. Signed = e-signed agreement or the property is on Buyer Deals. Leads imported from Pebble and lists Claude pulled are left out of the funnel.</div>
     </div>
     <div class="card" style="margin-top:14px;overflow-x:auto">
       <h3 class="sec" style="margin-top:0">🗺 ROAS by market (county)</h3>
