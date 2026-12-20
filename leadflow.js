@@ -66,13 +66,13 @@
   async function speed(d) {
     const el = document.getElementById('lfSpeed'); if (!el || !d.created_at) return;
     try {
-      const t0 = new Date(d.created_at).getTime(); const since = new Date(t0 - 60000).toISOString();
+      const t0 = new Date(d.created_at).getTime(); const since = new Date(t0 - 864e5).toISOString(); // a call answered live before the lead was entered counts
       const [m, c] = await Promise.all([
-        d.lead_id ? sb.from('messages').select('created_at').eq('lead_id', d.lead_id).eq('direction', 'out').gte('created_at', since).order('created_at').limit(1) : { data: [] },
+        d.lead_id ? sb.from('messages').select('created_at').eq('lead_id', d.lead_id).or('direction.eq.out,and(channel.eq.call,duration_s.gt.0)').gte('created_at', since).order('created_at').limit(1) : { data: [] },
         sb.from('caller_calls').select('created_at').eq('deal_id', d.id).gte('created_at', since).order('created_at').limit(1)]);
-      const ts = [...(m.data || []), ...(c.data || [])].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0 - 60000).sort((a, b) => a - b);
+      const ts = [...(m.data || []), ...(c.data || [])].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0 - 864e5).sort((a, b) => a - b);
       if (!ts.length) { el.innerHTML = `<span style="color:var(--red,#c0392b)">Not reached yet · came in ${ago(Date.now() - t0)} ago</span>`; return }
-      const ms = Math.max(0, ts[0] - t0); el.textContent = 'Reached ' + ago(ms) + ' after it came in';
+      const ms = Math.max(0, ts[0] - t0); el.textContent = ms < 60000 ? 'Reached right away (answered live)' : 'Reached ' + ago(ms) + ' after it came in';
       if (ms > 3600000) el.style.color = 'var(--red,#c0392b)';
     } catch (e) { }
   }
@@ -134,9 +134,9 @@
       if (fresh.length) {
         const lids = fresh.map(d => d.lead_id).filter(Boolean), dids = fresh.map(d => d.id);
         const [m, c] = await Promise.all([
-          lids.length ? sb.from('messages').select('lead_id,created_at').in('lead_id', lids).eq('direction', 'out').gte('created_at', new Date(cut).toISOString()).limit(5000) : { data: [] },
+          lids.length ? sb.from('messages').select('lead_id,created_at').in('lead_id', lids).or('direction.eq.out,and(channel.eq.call,duration_s.gt.0)').gte('created_at', new Date(cut - 864e5).toISOString()).limit(5000) : { data: [] },
           sb.from('caller_calls').select('deal_id,created_at').in('deal_id', dids).gte('created_at', new Date(cut).toISOString()).limit(5000)]);
-        const times = fresh.map(d => { const t0 = new Date(d.created_at).getTime() - 60000; const ts = [...(m.data || []).filter(x => x.lead_id && x.lead_id === d.lead_id), ...(c.data || []).filter(x => x.deal_id === d.id)].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0).sort((a, b) => a - b); return ts.length ? Math.max(0, ts[0] - t0 - 60000) : null });
+        const times = fresh.map(d => { const t0 = new Date(d.created_at).getTime() - 864e5; const ts = [...(m.data || []).filter(x => x.lead_id && x.lead_id === d.lead_id), ...(c.data || []).filter(x => x.deal_id === d.id)].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0).sort((a, b) => a - b); return ts.length ? Math.max(0, ts[0] - (t0 + 864e5)) : null });
         const got = times.filter(x => x != null).sort((a, b) => a - b), med = got.length ? got[Math.floor(got.length / 2)] : null;
         sp = `${fresh.length} new seller leads in 30 days · ${got.length} reached${med != null ? ' · typical time to first contact <b>' + ago(med) + '</b>' : ''} · ${got.filter(x => x <= 300000).length} within 5 min${times.some(x => x == null) ? ` · <span style="color:var(--red,#c0392b)">${times.filter(x => x == null).length} never reached</span>` : ''}`;
       }

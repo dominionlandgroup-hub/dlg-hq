@@ -90,7 +90,7 @@
     FL.forEach(d => {
       const t0 = new Date(d.created_at).getTime() - 60000;
       const all = [...msgs.filter(m => m.lead_id === d.lead_id), ...calls.filter(c => c.deal_id === d.id)].map(x => new Date(x.created_at).getTime());
-      const ts = all.filter(x => x >= t0).sort((x, y) => x - y);
+      const ts = all.filter(x => x >= t0 - 864e5).sort((x, y) => x - y); // a call answered live before the lead was entered = reached instantly
       // Damien often talks to the seller first and adds the lead after, so a call before the lead was entered still counts as reached
       d._anyContact = all.length > 0;
       // a lead with no phone saved and no call/text linked can't be judged (the call usually sits on another record with the caller's number)
