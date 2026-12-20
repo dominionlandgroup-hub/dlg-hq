@@ -17,7 +17,7 @@
     const tags = ['Land Locked', 'Wetlands', 'Flood Zone', 'Bad Topography', 'Odd Shape', 'Structure', 'Farmland', 'Subdivide', 'Entitlement'].filter(t => yes(r['Tag:' + t]));
     return prune({
       d: new Date().toISOString().slice(0, 10), pid: (String(r['Parcel Link'] || '').match(/parcel=(\d+)/) || [])[1] || null,
-      value: { land: num(r['Land Value']), total: num(r['Total Parcel Value']), mkt_land: num(r['Market Land Value']), mkt_total: num(r['Market Total Parcel Value']), impr_pct: num(r['Improvement Percentage']) },
+      value: { land: num(r['Land Value']), total: num(r['Total Parcel Value']), mkt_land: num(r['Market Land Value']), mkt_total: num(r['Market Total Parcel Value']), impr_pct: num(r['Improvement Percentage']), ai: num(r[Object.keys(r).find(k => /\bAI\b.*(value|estimate|price)|estimated market value/i.test(k))]) },
       tax: { yearly: num(r['Property Tax']), year: num(r['Tax Year']), delinquent_since: s(r['Taxed Delinquent Since']) || s(r['Tax Delinquent Starting Year']) },
       sale: { date: s(r['Last Sale Date']), price: num(r['Last Sale Price']), deed: s(r['Deed Type']), prev_owner: s(r['Previous Owner 1']), book: s(r['Deed Book']), page: s(r['Deed Page']) },
       lot: { frontage_ft: num(r['Road Frontage FT']), avg_slope: num(r['Avg Slope']), max_slope: num(r['Max Slope']), slope_over_10: Math.round(over10 * 10) / 10 || null,
@@ -84,7 +84,7 @@
       ${p.lat ? `<div id="${id}" style="height:220px;border-radius:10px;margin-top:8px;background:#eee"></div>` : ''}
       <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:8px"><table class="small" style="flex:1;min-width:220px">
         <tr><td colspan="2"><b>💰 Value & taxes</b></td></tr>
-        ${row('Land value', v.land != null ? money(v.land) : null)}${row('Total value', v.total != null && v.total !== v.land ? money(v.total) : null)}
+        ${row('Land Insights estimate', v.ai != null ? '<b>' + money(v.ai) + '</b>' : '<span class="muted">not pulled yet</span>')}${row('Land value', v.land != null ? money(v.land) : null)}${row('Total value', v.total != null && v.total !== v.land ? money(v.total) : null)}
         ${row('Market land value', v.mkt_land != null && v.mkt_land !== v.land ? money(v.mkt_land) : null)}${row('Yearly tax', t.yearly != null ? money(t.yearly) : null)}
         ${row('Back taxes', t.delinquent_since ? '<b style="color:#b45309">Delinquent since ' + esc(t.delinquent_since) + '</b>' : 'None shown')}
         ${row('Last sale', sl.date || sl.price ? [sl.date ? esc(sl.date) : null, sl.price ? money(sl.price) : null, sl.deed ? esc(sl.deed) : null].filter(Boolean).join(' · ') : null)}
