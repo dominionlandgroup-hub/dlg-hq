@@ -33,7 +33,7 @@
 <script src="mpack.js?v=3"></script>
 <script src="leadflow.js?v=6"></script>
 <script src="kpi.js?v=7"></script>
-<script src="li.js?v=4"></script>
+<script src="li.js?v=5"></script>
 <style>
 .impsteps{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}.impsteps span{font-size:12px;padding:4px 10px;border-radius:999px;background:#eee;color:#666}.impsteps span.on{background:#efe7fb;color:#4b2a7b;font-weight:700}.impsteps span.done{background:#e3f1e6;color:#2f6b3a}
 .tagrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tagchip{display:inline-flex;align-items:center;gap:4px;background:#efe7fb;color:#4b2a7b;border-radius:999px;padding:3px 4px 3px 10px;font-size:12px;font-weight:600}.tagchip.sm{padding:2px 8px;font-size:11px}.tagchip button{border:0;background:none;color:#4b2a7b;cursor:pointer;font-size:15px;line-height:1;padding:0 4px}.tagadd{border:1px dashed #b9a6d6;background:none;border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer;color:#4b2a7b}.linkres{position:absolute;left:0;right:0;z-index:20;background:var(--card,#fff);box-shadow:0 8px 24px rgba(0,0,0,.18);border-radius:8px;max-height:300px;overflow:auto}.linkres .pitem{padding:8px 10px;border-bottom:1px solid var(--line,#eee);cursor:pointer}.linkres .pitem:hover{background:#f5f1fb}
@@ -1985,14 +1985,14 @@ async function campMix(cid){const box=$('c_mix');if(!box)return;const out=box.qu
   const C={},tot={n:0,split:0,sewer:0,city:0,mh:0,closed:0,bb:0,agent:0,none:0},owners=new Set();
   for(const r of all){const p=r.properties||{},f=p.fields||{},li=f.list_info||{},k=(p.county||'?')+' '+(p.state||''),tg=(li.target&&li.target.length?li.target:A[k])||[];
     const c=C[k]=C[k]||{n:0,split:0,mh:0,tg};c.n++;tot.n++;if(r.lead_id)owners.add(r.lead_id);
-    const fr=li.frontage!=null?li.frontage:(f.li&&f.li.lot&&f.li.lot.frontage_ft);if(li.split||(li.split==null&&fr>=150)){c.split++;tot.split++}
+    if(li.split===true&&li.split_zoning){c.split++;tot.split++} // only when the zoning was checked (Damien, Dec 20 2026: frontage alone doesn't make a split)
     if(li.sewer==='nearby sales')tot.sewer++;else if(li.sewer==='city limits')tot.city++;
     if((f.flags||[]).some(x=>/mobile home/i.test(x))){c.mh++;tot.mh++}}
   Object.values(C).forEach(c=>{if(c.tg.includes('closed deal'))tot.closed+=c.n;if(c.tg.includes('buyer buy box'))tot.bb+=c.n;if(c.tg.includes('agent area'))tot.agent+=c.n;if(!c.tg.length)tot.none+=c.n});
   const pill=x=>`<span style="display:inline-block;border-radius:10px;padding:0 6px;margin-right:3px;font-size:11px;background:${x==='closed deal'?'#f5c542':x==='buyer buy box'?'#ede9fe':'#e0e7ff'};color:#3b0764">${esc(x)}</span>`;
   out.innerHTML=`<div>${all.length.toLocaleString()} lots · ${owners.size.toLocaleString()} owners</div>
    <div style="margin-top:6px">🏆 In counties where you closed deals: <b>${tot.closed.toLocaleString()}</b> · 📦 In buyer buy boxes: <b>${tot.bb.toLocaleString()}</b> · 🤝 In agent areas: <b>${tot.agent.toLocaleString()}</b>${tot.none?` · <span style="color:var(--red)">Not in any target area: <b>${tot.none.toLocaleString()}</b></span>`:''}</div>
-   <div style="margin-top:4px">✂️ Minor split candidates (150 ft+ frontage): <b>${tot.split.toLocaleString()}</b> · 🚰 Sewer by nearby sales: <b>${tot.sewer.toLocaleString()}</b> · inside city limits: <b>${tot.city.toLocaleString()}</b> · 🏠 Possible mobile home: <b>${tot.mh.toLocaleString()}</b></div>
+   <div style="margin-top:4px">✂️ Minor splits (zoning checked, sewer): <b>${tot.split.toLocaleString()}</b> · 🚰 Sewer by nearby sales: <b>${tot.sewer.toLocaleString()}</b> · inside city limits: <b>${tot.city.toLocaleString()}</b> · 🏠 Possible mobile home: <b>${tot.mh.toLocaleString()}</b></div>
    <div style="overflow-x:auto;margin-top:8px"><table class="small"><thead><tr><th style="text-align:left">County</th><th class="right">Lots</th><th class="right">Splits</th><th class="right">Mobile home</th><th style="text-align:left">Why this county</th></tr></thead><tbody>
    ${Object.entries(C).sort((a,b)=>b[1].n-a[1].n).map(([k,c])=>`<tr><td>${esc(k)}</td><td class="right">${c.n.toLocaleString()}</td><td class="right">${c.split.toLocaleString()}</td><td class="right">${c.mh.toLocaleString()}</td><td>${c.tg.map(pill).join('')||'<span style="color:var(--red)">not a target area</span>'}</td></tr>`).join('')}</tbody></table></div>`}
  catch(e){out.textContent='Could not load the breakdown: '+(e.message||e)}}
