@@ -1,0 +1,138 @@
+// DLG HQ - Land Insights import (Dec 2026).
+// Brings a Land Insights "Download Clean Parcels" CSV into DLG HQ: every lot is matched to its property by county + parcel
+// number (or added), its map location is saved, and the Land Insights facts (values, back taxes, frontage, slope, flood,
+// wetlands, zoning, owner flags, links) are kept on the property as fields.li. The property card shows them in one card
+// with a satellite map and the parcel outline (NC statewide parcels / York County SC parcels).
+(function () {
+  const num = v => { const n = parseFloat(String(v ?? '').replace(/[$,%\s]/g, '')); return isFinite(n) ? n : null; };
+  const yes = v => /^(y|yes|true|1)$/i.test(String(v ?? '').trim());
+  const s = v => { const t = String(v ?? '').trim(); return t && !/^(unknown|n\/a|none|null)$/i.test(t) ? t : null; };
+  const cty = v => String(v || '').replace(/\s+county$/i, '').trim();
+  const prune = o => { for (const k in o) { const v = o[k]; if (v == null || v === '' || v === false || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(prune(v)).length) || (Array.isArray(v) && !v.length)) delete o[k]; } return o; };
+  const SLOPE = ['Slope 0-0.5%', 'Slope 0.5-2.5%', 'Slope 2.5-5%', 'Slope 5-7.5%', 'Slope 7.5-10%', 'Slope 10-15%', 'Slope 15-20%', 'Slope 20-25%', 'Slope 25-30%', 'Slope 30-40%', 'Slope 40-50%', 'Slope >50%'];
+
+  // one CSV row -> the compact object saved on the property
+  function pack(r) {
+    const over10 = SLOPE.slice(5).reduce((a, k) => a + (num(r[k]) || 0), 0);
+    const tags = ['Land Locked', 'Wetlands', 'Flood Zone', 'Bad Topography', 'Odd Shape', 'Structure', 'Farmland', 'Subdivide', 'Entitlement'].filter(t => yes(r['Tag:' + t]));
+    return prune({
+      d: new Date().toISOString().slice(0, 10), pid: (String(r['Parcel Link'] || '').match(/parcel=(\d+)/) || [])[1] || null,
+      value: { land: num(r['Land Value']), total: num(r['Total Parcel Value']), mkt_land: num(r['Market Land Value']), mkt_total: num(r['Market Total Parcel Value']), impr_pct: num(r['Improvement Percentage']) },
+      tax: { yearly: num(r['Property Tax']), year: num(r['Tax Year']), delinquent_since: s(r['Taxed Delinquent Since']) || s(r['Tax Delinquent Starting Year']) },
+      sale: { date: s(r['Last Sale Date']), price: num(r['Last Sale Price']), deed: s(r['Deed Type']), prev_owner: s(r['Previous Owner 1']), book: s(r['Deed Book']), page: s(r['Deed Page']) },
+      lot: { frontage_ft: num(r['Road Frontage FT']), avg_slope: num(r['Avg Slope']), max_slope: num(r['Max Slope']), slope_over_10: Math.round(over10 * 10) / 10 || null,
+        flood_pct: num(r['Flood Zone Percent']), wetlands_pct: num(r['Wetlands Percent']), landlocked: yes(r['Land Locked']), sqft: num(r['Parcel Sq Ft']), structures: num(r['Structure Count']), tags },
+      zoning: s(r['Zoning']), land_use: s(r['Land Use Description']), subdivision: s(r['Subdivision']), lot_no: s(r['Lot']), block: s(r['Block']), school: s(r['School District']),
+      owner: { type: s(r['Owner Type']), out_of_state: yes(r['Owner Out Of State']), out_of_county: yes(r['Owner Out Of County']), occupied: yes(r['Owner Occupied']), family_transfer: yes(r['Family Transfer']), hoa: yes(r['In HOA']), li_do_not_mail: yes(r['Do Not Mail']),
+        name: s(r['Owner 1 Full Name']) || s(r['Owner Name(s)']), owner2: s(r['Owner 2 Full Name']), mail: [s(r['Mail Address']), s(r['Mail City']), s(r['Mail State']), s(r['Mail ZIP'])].filter(Boolean).join(', ') || null },
+      mortgage: { amount: num(r['Mortgage Amount']), lender: s(r['Mortgage Lender']), type: s(r['Mortgage Type']) }
+    });
+  }
+
+  // match by county + parcel number (exact, then digits only); add the property when it isn't in DLG HQ yet
+  async function importText(text, log = () => { }) {
+    const rows = Papa.parse(text, { header: true, skipEmptyLines: true }).data.filter(r => r.APN && r.County);
+    if (!rows.length || !('Road Frontage FT' in rows[0])) throw new Error('This does not look like a Land Insights export (no APN / Road Frontage FT columns).');
+    const byC = new Map(); rows.forEach(r => { const c = cty(r.County); if (!byC.has(c)) byC.set(c, []); byC.get(c).push(r); });
+    let upd = 0, add = 0, fail = 0; const dg = v => String(v || '').replace(/\D/g, '');
+    for (const [c, rs] of byC) {
+      const have = new Map();
+      for (let i = 0; i < rs.length; i += 150) {
+        const apns = rs.slice(i, i + 150).map(r => String(r.APN).trim());
+        const q = await sb.from('properties').select('id,apn,lat,lng,acres,address,city,zip,fields').eq('county', c).in('apn', apns);
+        (q.data || []).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
+      }
+      for (const r of rs) {
+        const a = String(r.APN).trim(), p = have.get(a) || (dg(a).length >= 5 ? have.get('d' + dg(a)) : null), li = pack(r);
+        const lat = num(r.Latitude), lng = num(r.Longitude), ac = num(r.Acreage) || num(r['Calculated Acreage']);
+        if (p) {
+          const up = { fields: { ...(p.fields || {}), li }, updated_at: new Date().toISOString() };
+          if (p.lat == null && lat != null) { up.lat = lat; up.lng = lng; } if (p.acres == null && ac) up.acres = ac;
+          // street address: only filled when DLG HQ has none with a house number (never overwrites one)
+          const pa = s(r['Parcel Address']); if (pa && /^\s*\d+[A-Z]?\s+\S/i.test(pa) && !/\d/.test(p.address || '')) { up.address = pa; if (!p.city && s(r.City)) up.city = s(r.City); if (!p.zip && s(r.ZIP)) up.zip = s(r.ZIP); }
+          const { error } = await sb.from('properties').update(up).eq('id', p.id); error ? fail++ : upd++;
+        } else {
+          const st = String(r.State || '').trim().toUpperCase();
+          const ins = { apn: a, address: s(r['Parcel Address']), city: s(r.City), state: st, zip: s(r.ZIP), county: c, county_state: c + ', ' + st, fips: s(r.FIPS), acres: ac, lat, lng, legal: s(r['Legal Description']), source: 'land_insights', fields: { li } };
+          const { error } = await sb.from('properties').insert(ins); error ? fail++ : add++;
+        }
+      }
+      log(`${c}: ${rs.length.toLocaleString()} lots`);
+    }
+    return { rows: rows.length, updated: upd, added: add, failed: fail };
+  }
+
+  // ---- property card ----
+  const yn = b => b ? 'Yes' : 'No';
+  const pct = v => v == null ? '—' : (+v).toFixed(v < 10 && v % 1 ? 1 : 0) + '%';
+  function liCard(p) {
+    const L = (p.fields || {}).li; if (!L) return '';
+    const v = L.value || {}, t = L.tax || {}, sl = L.sale || {}, lt = L.lot || {}, o = L.owner || {}, m = L.mortgage || {};
+    const row = (k, val) => val == null || val === '' ? '' : `<tr><td class="muted" style="padding:2px 10px 2px 0;white-space:nowrap">${k}</td><td style="padding:2px 0">${val}</td></tr>`;
+    const warn = [lt.landlocked ? 'Landlocked' : null, lt.flood_pct ? `${pct(lt.flood_pct)} in a flood zone` : null, lt.wetlands_pct ? `${pct(lt.wetlands_pct)} wetlands` : null,
+      lt.avg_slope != null && lt.avg_slope > 10 ? `Average slope ${pct(lt.avg_slope)}` : null, lt.frontage_ft != null && lt.frontage_ft < 50 ? `Only ${Math.round(lt.frontage_ft)} ft of road frontage` : null,
+      ...(lt.tags || []).filter(x => !/Subdivide|Entitlement|Farmland/.test(x)).map(x => 'Land Insights flag: ' + x), t.delinquent_since ? `Back taxes since ${esc(t.delinquent_since)}` : null].filter(Boolean);
+    const id = 'lim_' + p.id;
+    setTimeout(() => liMap(id, p), 50);
+    return `<div class="card"><div class="row" style="align-items:center"><b style="flex:1">🛰 Land Insights</b><span class="small muted">pulled ${esc(L.d || '')}</span></div>
+      ${warn.length ? `<div class="small" style="margin-top:6px;color:#b45309">⚠️ ${warn.map(esc).join(' · ')}</div>` : `<div class="small" style="margin-top:6px;color:#6d28d9">✅ No flood, wetland, slope or frontage problems flagged</div>`}
+      ${p.lat ? `<div id="${id}" style="height:220px;border-radius:10px;margin-top:8px;background:#eee"></div>` : ''}
+      <div style="display:flex;flex-wrap:wrap;gap:18px;margin-top:8px"><table class="small" style="flex:1;min-width:220px">
+        <tr><td colspan="2"><b>💰 Value & taxes</b></td></tr>
+        ${row('Land value', v.land != null ? money(v.land) : null)}${row('Total value', v.total != null && v.total !== v.land ? money(v.total) : null)}
+        ${row('Market land value', v.mkt_land != null && v.mkt_land !== v.land ? money(v.mkt_land) : null)}${row('Yearly tax', t.yearly != null ? money(t.yearly) : null)}
+        ${row('Back taxes', t.delinquent_since ? '<b style="color:#b45309">Delinquent since ' + esc(t.delinquent_since) + '</b>' : 'None shown')}
+        ${row('Last sale', sl.date || sl.price ? [sl.date ? esc(sl.date) : null, sl.price ? money(sl.price) : null, sl.deed ? esc(sl.deed) : null].filter(Boolean).join(' · ') : null)}
+        ${row('Deed', sl.book ? `Book ${esc(sl.book)} / Page ${esc(sl.page || '')}` : null)}${row('Mortgage', m.amount ? money(m.amount) + (m.lender ? ' · ' + esc(m.lender) : '') : null)}
+      </table><table class="small" style="flex:1;min-width:220px">
+        <tr><td colspan="2"><b>📐 The lot</b></td></tr>
+        ${row('Road frontage', lt.frontage_ft != null ? Math.round(lt.frontage_ft) + ' ft' : null)}${row('Slope', lt.avg_slope != null ? `avg ${pct(lt.avg_slope)} · max ${pct(lt.max_slope)}${lt.slope_over_10 ? ' · ' + pct(lt.slope_over_10) + ' of lot over 10%' : ''}` : null)}
+        ${row('Flood / wetlands', `${pct(lt.flood_pct || 0)} / ${pct(lt.wetlands_pct || 0)}`)}${row('Size', lt.sqft ? (+lt.sqft).toLocaleString() + ' sq ft' : null)}
+        ${row('Zoning', L.zoning ? esc(L.zoning) : null)}${row('Land use', L.land_use ? esc(L.land_use) : null)}
+        ${row('Subdivision', L.subdivision ? esc(L.subdivision) + (L.lot_no ? ' · lot ' + esc(L.lot_no) : '') + (L.block ? ' · block ' + esc(L.block) : '') : null)}
+        ${row('Flags', (lt.tags || []).length ? lt.tags.map(esc).join(', ') : null)}
+      </table><table class="small" style="flex:1;min-width:220px">
+        <tr><td colspan="2"><b>👤 Owner</b></td></tr>
+        ${row('Owner', o.name ? esc(o.name) + (o.owner2 ? ' & ' + esc(o.owner2) : '') : null)}${row('Mailing', o.mail ? esc(o.mail) : null)}${row('Owner type', o.type ? esc(o.type) : null)}
+        ${row('Out of state', yn(o.out_of_state))}${row('Out of county', yn(o.out_of_county))}${row('Family transfer', o.family_transfer ? 'Yes' : null)}${row('In an HOA', o.hoa ? 'Yes' : null)}
+      </table></div>
+      <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a> · ` : ''}${p.lat ? `<a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Google Maps</a>` : ''}</div></div>`;
+  }
+
+  // satellite map with the pin and, when the county map has it, the parcel outline
+  async function liMap(id, p) {
+    const el = document.getElementById(id); if (!el || !p.lat) return;
+    try {
+      if (!window.L) { await new Promise((ok, no) => { const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(c); const x = document.createElement('script'); x.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; x.onload = ok; x.onerror = no; document.head.appendChild(x); }); }
+      const map = L.map(el, { zoomControl: true, attributionControl: false }).setView([p.lat, p.lng], 18);
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }).addTo(map);
+      L.circleMarker([p.lat, p.lng], { radius: 5, color: '#fff', weight: 2, fillColor: '#6d28d9', fillOpacity: 1 }).addTo(map);
+      const st = String(p.state || '').toUpperCase(), yk = st === 'SC' && /^york$/i.test(p.county || '');
+      const url = st === 'NC' ? 'https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query' : yk ? 'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query' : null;
+      if (!url) return;
+      const q = new URLSearchParams({ geometry: p.lng + ',' + p.lat, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID', returnGeometry: 'true', outSR: '4326', f: 'geojson' });
+      const g = await (await fetch(url + '?' + q)).json();
+      if (g && g.features && g.features.length) { const lyr = L.geoJSON(g.features[0], { style: { color: '#f5c542', weight: 3, fill: false } }).addTo(map); map.fitBounds(lyr.getBounds(), { maxZoom: 19, padding: [20, 20] }); }
+    } catch (e) { /* the map is a convenience; the facts above are what matter */ }
+  }
+
+  // ---- Import page card ----
+  async function liImportFile() {
+    const f = document.getElementById('liFile').files[0], out = document.getElementById('liOut'); if (!f) return;
+    out.textContent = 'Reading the file…';
+    try { const text = await f.text(); const r = await importText(text, m => { out.textContent = m + ' …'; });
+      out.innerHTML = `<b>Done.</b> ${r.rows.toLocaleString()} lots in the file: ${r.updated.toLocaleString()} matched to properties already in DLG HQ, ${r.added.toLocaleString()} added${r.failed ? `, <span style="color:#b45309">${r.failed} could not be saved</span>` : ''}. Open any property to see its Land Insights card.`;
+    } catch (e) { out.textContent = 'Not imported: ' + (e.message || e); }
+  }
+  const liImportCard = () => `<div class="card" id="liImportCard"><b>🛰 Land Insights import</b>
+    <p class="small muted" style="margin:6px 0">Drop a Land Insights export (Download Clean Parcels). Each lot is matched to its property by county and parcel number, or added. Map location, values, back taxes, frontage, slope, flood, wetlands, zoning and owner flags go on the property card. Nothing is mailed from here.</p>
+    <input type="file" id="liFile" accept=".csv" onchange="LI.importFile()"><div id="liOut" class="small" style="margin-top:8px"></div></div>`;
+
+  window.LI = { pack, importText, importFile: liImportFile, card: liCard };
+  window.liCard = liCard;
+  // add the card to the Import page
+  const wrap = () => { if (typeof window.vImport !== 'function' || window.vImport._li) return false; const orig = window.vImport;
+    const w = async function () { const r = await orig.apply(this, arguments); try { const main = document.getElementById('view'); if (main && !document.getElementById('liImportCard')) main.insertAdjacentHTML('afterbegin', liImportCard()); } catch (e) { } return r; };
+    w._li = true; window.vImport = w; if (window.VIEWS) VIEWS.import = w; return true; };
+  if (!wrap()) window.addEventListener('load', wrap);
+})();
