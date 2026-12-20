@@ -96,7 +96,7 @@
         ${row('Owner', o.name ? esc(o.name) + (o.owner2 ? ' & ' + esc(o.owner2) : '') : null)}${row('Mailing', o.mail ? esc(o.mail) : null)}${row('Owner type', o.type ? esc(o.type) : null)}
         ${row('Out of state', yn(o.out_of_state))}${row('Out of county', yn(o.out_of_county))}${row('Family transfer', o.family_transfer ? 'Yes' : null)}${row('In an HOA', o.hoa ? 'Yes' : null)}
       </table></div>
-      <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a>` : ''}</div></div>`;
+      <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a> · ` : ''}${p.lat ? `<a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Google Maps</a>` : ''}</div></div>`;
   }
 
   // satellite map with the pin and, when the county map has it, the parcel outline
