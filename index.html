@@ -987,7 +987,11 @@ async function enroll(leadId,dealId){const p=$('d_plan').value;if(!p)return;
   const {data:ex}=await sb.from('followup_enrollments').select('id').eq('lead_id',leadId).eq('status','active');
   if((ex||[]).length&&!confirm('This contact is already on an active follow-up plan. Stop that plan and start this one?'))return;
   if((ex||[]).length)await sb.from('followup_enrollments').update({status:'stopped',stopped_why:'replaced by another plan'}).eq('lead_id',leadId).eq('status','active');
-  const {error}=await sb.from('followup_enrollments').insert({plan_id:+p,lead_id:leadId,deal_id:dealId});if(error)return toast('Could not enroll: '+error.message);toast('Enrolled');openDeal(dealId)}
+  const {error}=await sb.from('followup_enrollments').insert({plan_id:+p,lead_id:leadId,deal_id:dealId});if(error)return toast('Could not enroll: '+error.message);
+  // the plan is the next step, so the deal drops off the "no next step" list (Dec 20, 2026)
+  try{const [{data:pl},{data:sp},{data:dd}]=await Promise.all([sb.from('followup_plans').select('name').eq('id',+p).single(),sb.from('followup_steps').select('day').eq('plan_id',+p).order('day'),sb.from('deals').select('as_meta').eq('id',dealId).single()]);
+    const nd=((sp||[]).find(x=>x.day>0)||{day:14}).day,dt=new Date(Date.now()+nd*864e5),ymd=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(dt);const m={...(dd?.as_meta||{})};m.lf={...(m.lf||{}),next_step:'🤖 Auto follow-up: '+(pl?.name||'plan')+' (stops when they reply)',next_at:ymd};await sb.from('deals').update({as_meta:m}).eq('id',dealId)}catch(e){}
+  toast('Enrolled');openDeal(dealId)}
 async function stopEnroll(id,dealId){await sb.from('followup_enrollments').update({status:'stopped',stopped_why:'manual'}).eq('id',id);openDeal(dealId)}
 // ---------- contracts: DLG one-page documents (wording verbatim; only blanks get filled) ----------
 let _docxLib=null;
