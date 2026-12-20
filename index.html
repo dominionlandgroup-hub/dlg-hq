@@ -1974,11 +1974,12 @@ const campUnit=c=>/house/i.test((c.template||'')+' '+(c.name||''))?'houses':'lot
 // Start Mailing still does the rest (owner and deed check, zoning, MLS) and tops up from the next campaign.
 async function campReady(cid,md){const el=()=>$('c_ready');const set=h=>{const e=el();if(e)e.innerHTML=h};
   try{const all=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,lead_id,'+OWN_SEL).eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;all.push(...(data||[]));if(!data||data.length<1000)break}
-    const hits=[];for(let i=0;i<all.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:all.slice(i,i+400).map(r=>r.id),md:md||localISO()});if(error)throw error;hits.push(...(data||[]))}
+    let hits=[];for(let i=0;i<all.length;i+=400){const {data,error}=await sb.rpc('mail_guard_ids',{rids:all.slice(i,i+400).map(r=>r.id),md:md||localISO()});if(error)throw error;hits.push(...(data||[]))}
+    const _off=await gapOff([cid]);if(_off)hits=hits.filter(h=>!/90 days/.test(h.reason)); // 90-day rule off for this campaign (Damien, Dec 20 2026)
     const bad=new Set(hits.map(h=>h.record_id)),ok=all.filter(r=>!bad.has(r.id)),why={};hits.forEach(h=>{const k=/90 days/.test(h.reason)?'mailed in the last 90 days':/Due Diligence/.test(h.reason)?'Due Diligence / do-not-mail':h.reason;why[k]=(why[k]||0)+1});
     const n=letterCount(ok),short=MAIL_MIN-n;
     set(`<b>Mail-ready check</b> <span class="small muted">(mail guard, ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})})</span><div style="margin-top:6px"><b style="font-size:18px;color:${short>0?'var(--red)':'var(--green,#2e7d32)'}">${n.toLocaleString()} letters ready to mail</b> <span class="small muted">(${ok.length.toLocaleString()} lots)</span>`+
-      (hits.length?`<br><span class="small">${hits.length.toLocaleString()} records blocked: ${Object.entries(why).map(([k,v])=>`${v.toLocaleString()} ${esc(k)}`).join(' · ')}</span>`:'<br><span class="small">No records blocked.</span>')+
+      (_off?`<br><span class="small">90-day rule is <b>off</b> for this campaign (people mailed in the last 90 days get mailed again). <a href="#" onclick="gapToggle(${cid},false);return false">Turn it back on</a></span>`:`<br><span class="small"><a href="#" onclick="gapToggle(${cid},true);return false">Turn off the 90-day rule for this campaign</a></span>`)+(hits.length?`<br><span class="small">${hits.length.toLocaleString()} records blocked: ${Object.entries(why).map(([k,v])=>`${v.toLocaleString()} ${esc(k)}`).join(' · ')}</span>`:'<br><span class="small">No records blocked.</span>')+
       (short>0?`<br><span class="small">Short ${short.toLocaleString()} of ${MAIL_MIN.toLocaleString()}. Start Mailing removes the blocked records and tops up from the next campaign, then checks owners, deeds, zoning and the MLS before anything is sent.</span>`:'')+`</div>`)}
   catch(e){set(`<b>Mail-ready check</b> <span class="small" style="color:var(--red)">couldn't run: ${esc(e.message)}</span>`)}}
 const lettersLots=c=>`${campLetters(c).toLocaleString()} letters <span class="small muted">(${(c.records||0).toLocaleString()} ${campUnit(c)})</span>`;
@@ -2040,6 +2041,13 @@ async function nearbyBuilders(pid){const out=$('nb_out');out.innerHTML='Looking 
   }catch(e){out.textContent='Could not look up nearby sales: '+(e.message||e)}}
 // MAIL GAP (Nov 22 2026): Damien moved the gap between letters from 90 to 60 days (and the yearly cap to 6, in listbuilder.js).
 const MAIL_GAP=90;
+// 90-DAY RULE OFF per campaign (Dec 20, 2026, Damien: the January 2027 drop mails everyone again, nothing held).
+// The list of campaign ids lives in hub_targets 'mail_gap_off'. When every campaign being mailed is on it, the mail-ready
+// count, Start Mailing's 90-day hold and the mail guard's "mailed within 90 days" hold all skip that rule. Do Not Mail,
+// Due Diligence, seller deals and duplicate owners are still removed.
+async function gapOff(ids){try{const {data}=await sb.from('hub_targets').select('data').eq('key','mail_gap_off').maybeSingle();const s=new Set(((data&&data.data&&data.data.ids)||[]).map(Number));return ids.length>0&&ids.every(i=>s.has(+i))}catch(e){return false}}
+async function gapToggle(cid,off){const {data}=await sb.from('hub_targets').select('data').eq('key','mail_gap_off').maybeSingle();const d=(data&&data.data)||{ids:[]};const s=new Set((d.ids||[]).map(Number));off?s.add(+cid):s.delete(+cid);d.ids=[...s];
+  const {error}=data?await sb.from('hub_targets').update({data:d,updated_at:new Date().toISOString()}).eq('key','mail_gap_off'):await sb.from('hub_targets').insert({key:'mail_gap_off',data:d});if(error)return toast(error.message);toast(off?'90-day rule off for this campaign':'90-day rule back on');const {data:_c}=await sb.from('campaigns').select('drop_date').eq('id',cid).maybeSingle();campReady(cid,_c&&_c.drop_date)}
 // another campaign mailing within 60 days before or after the chosen date (sent or not), makes the campaign with a new
 // offer code prefix and moves the records there (new codes, leads.offer_code updated). Buttons only; nothing runs on its own.
 const POOL_TPL='DLG Neutral Land Letter (Blessings).docx',WEEK_MAX=5000;
@@ -2157,7 +2165,7 @@ async function _buildMailList(idOrIds,opt={}){
   // owner is in another campaign whose mail date is within the 90 days before this campaign's mail date (sent or not),
   // or in a campaign that already went to the mail house with a mail date within 90 days AFTER this one.
   // Held records are left out of this list but stay in the campaign; the message shows the date each one can be mailed.
-  const held=[];if(on){const {data:_d}=await sb.from('campaigns').select('drop_date').in('id',ids);const _md=(_d||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]||localISO();
+  const _gapOff=await gapOff(ids);const held=[];if(on&&!_gapOff){const {data:_d}=await sb.from('campaigns').select('drop_date').in('id',ids);const _md=(_d||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]||localISO();
     const _t=new Date(_md+'T12:00:00'),_lo=new Date(_t.getTime()-MAIL_GAP*864e5).toISOString().slice(0,10),_hi=new Date(_t.getTime()+MAIL_GAP*864e5).toISOString().slice(0,10),last={};
     const _went=c=>c.drop_date<=_md||(c.mail_status&&c.mail_status!=='not_sent');
     const lids=[...new Set(kept0.map(r=>r.lead_id).filter(Boolean))],pids=[...new Set(kept0.map(r=>r.property_id).filter(Boolean))];
@@ -2241,7 +2249,7 @@ async function _buildMailList(idOrIds,opt={}){
       const b=keys.map(k=>bad.get(k)).find(Boolean);if(b&&!hard(b)&&b.full_name!=='open seller deal'){r._chk={status:'guard',reason:`already being worked (${b.full_name||'another copy of this owner'}) — kept in the campaign`};soft.push(r);kept0.splice(i,1);continue}if(b){r._chk={status:'guard',reason:`Do Not Mail / Due Diligence / being worked (${b.full_name||'another copy of this owner'})`};guarded.push(r);kept0.splice(i,1);continue}
       const ba=badA.get('A'+AK(r.properties));if(ba&&ba.id!==r.lead_id){r._chk={status:'guard',reason:`this parcel had an owner marked Do Not Mail / Due Diligence (${ba.full_name||'earlier owner'}) - kept in the campaign, check the current owner`};soft.push(r);kept0.splice(i,1);continue}
       const bh=keys.map(k=>badH.get(k)).find(Boolean);if(bh){r._chk={status:'guard',reason:`same mailing address as ${bh.full_name||'a Do Not Mail owner'} (kept in the campaign, left off this list)`};soft.push(r);kept0.splice(i,1);continue}
-      const c=keys.map(k=>seen.get(k)).filter(Boolean).sort((x,y)=>y.drop_date.localeCompare(x.drop_date))[0];
+      const c=_gapOff?null:keys.map(k=>seen.get(k)).filter(Boolean).sort((x,y)=>y.drop_date.localeCompare(x.drop_date))[0];
       if(c){const ok=new Date(new Date(c.drop_date+'T12:00:00').getTime()+MAIL_GAP*864e5).toISOString().slice(0,10);r._held={n:c.name,d:c.drop_date,ok};held.push(r);kept0.splice(i,1)}}
     if(guarded.length){const gid=guarded.map(r=>r.id);for(let i=0;i<gid.length;i+=200)await sb.from('campaign_records').delete().in('id',gid.slice(i,i+200));for(const i of ids){try{await recountCampaign(i)}catch(e){}}}
   }catch(e){$('m_send').disabled=false;return $('m_msg').innerHTML=`<b style="color:var(--red)">BLOCKED: the mail guard failed (${esc(e.message||String(e))}).</b> Nothing was sent. Try again.`}}
