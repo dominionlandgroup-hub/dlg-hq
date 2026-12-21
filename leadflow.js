@@ -131,7 +131,8 @@
     },
     async offer(id) {
       const lo = +((document.getElementById('lf_ol') || {}).value || 0) || null, hi = +((document.getElementById('lf_oh') || {}).value || 0) || null;
-      if (await write(id, { offer: { low: lo, high: hi, at: ymdET() }, call1: call1Vals() })) { toast('Verbal offer logged'); openDeal(id) }
+      // Dec 21, 2026 (Damien): logging a verbal offer also sets the next step: follow up on the offer in 2 days
+      if (await write(id, { offer: { low: lo, high: hi, at: ymdET() }, call1: call1Vals(), next_step: 'Follow up on offer / send contract', next_at: addDays(2) })) { toast('Verbal offer logged · follow-up set for ' + nice(addDays(2))); openDeal(id) }
     },
     async bookOffer(id) { if (await write(id, { next_step: 'Offer call', next_at: addDays(2), call1: call1Vals() }, 'hot')) { toast('Offer call booked for ' + nice(addDays(2))); openDeal(id) } },
     needsStep, lfOf
