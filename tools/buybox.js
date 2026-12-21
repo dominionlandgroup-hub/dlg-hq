@@ -8,7 +8,8 @@ window.BuyBox = (function () {
     const [{ data: ba }, { data: B }] = await Promise.all([sb.from('hub_targets').select('data').eq('key', 'buyer_areas_2027').single(), sb.from('buyers').select('company,name,lot_sizes').not('bb_submitted_at', 'is', null)]);
     const A = ba.data, CD = new Set(A.closed_deal_towns || []);
     const find = n => B.filter(b => { const k = (b.company || b.name || ''); return k === n || k.startsWith(n) || n.startsWith(k.slice(0, 25)) });
-    const fits = (n, ac) => { const m = find(n); if (!m.length) return true; return m.some(b => { const ls = b.lot_sizes || []; if (!ls.length) return true; return ls.some(s => { const r = BK[s]; return !r || (ac >= r[0] && ac < r[1]) }) }) };
+    const SZ = A.size_by_buyer || {};
+    const fits = (n, ac) => { if (SZ[n]) return ac >= (SZ[n][0] || 0) && ac <= SZ[n][1]; const m = find(n); if (!m.length) return true; return m.some(b => { const ls = b.lot_sizes || []; if (!ls.length) return true; return ls.some(s => { const r = BK[s]; return !r || (ac >= r[0] && ac < r[1]) }) }) };
     return function judge(county, city, acres) {
       const c = norm(county), t = norm(city), ac = Number(acres); if (acres == null || acres === '' || !(ac >= 0)) return { ok: true };
       if (CD.has(c + '/' + t)) return { ok: true, why: 'closed deal' }; if (c === 'moore' && /southern pines|pinehurst/.test(t)) return { ok: true, why: 'your buyers' };
