@@ -69,7 +69,8 @@ window.vSpotCheck=async function(){
    .scflags{font-size:13px;color:#666;margin-top:6px}
   </style>
   <div class="filters" style="align-items:center">
-   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">📅 Week</label><select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}</select>
+   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">📅 Week</label><select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}<option value="thrown">🚫 Lots the checker threw out</option></select>
+   <select id="sc_r" hidden><option value="">All reasons</option></select>
    <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">🔢 How many</label><select id="sc_n"><option value="50">Random 50</option><option value="100">Random 100</option><option value="0">All lots</option><option value="left">Only not checked yet</option></select>
    <button class="btn" style="flex:0" onclick="scLoad()">Start</button>
    <span id="sc_prog" class="small"></span>
@@ -80,11 +81,12 @@ window.vSpotCheck=async function(){
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(SC.map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(SC.map);
   document.onkeydown=e=>{if(!$('scinfo')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
-    if(e.key==='ArrowRight'||e.key==='g')scMark('ok');else if(e.key==='ArrowLeft')scGo(-1);else if(e.key==='x')scMark('bad')};
-  $('sc_c').onchange=scLoad;$('sc_n').onchange=scLoad;if(camps&&camps.length)scLoad();
+    if(e.key==='ArrowLeft')scGo(-1);else if(SC.thrown){if(e.key==='ArrowRight')scMarkT('ok');else if(e.key==='b')scMarkT('back')}else if(e.key==='ArrowRight'||e.key==='g')scMark('ok');else if(e.key==='x')scMark('bad')};
+  $('sc_c').onchange=()=>{$('sc_r').value='';scLoad()};$('sc_n').onchange=scLoad;$('sc_r').onchange=scLoad;if(camps&&camps.length)scLoad();
 };
 
 window.scLoad=async function(){
+  if($('sc_c').value==='thrown')return scLoadThrown();$('sc_r').hidden=true;SC.thrown=false;
   const cid=Number($('sc_c').value),n=$('sc_n').value;SC.cid=cid;$('scinfo').textContent='Loading…';
   let rows=[],f=0;for(;;){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code').eq('campaign_id',cid).order('id').range(f,f+999);if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data);if(data.length<1000)break;f+=1000}
   const all=await getHT('spotcheck');SC.marks=all[cid]||{};
@@ -96,9 +98,63 @@ window.scLoad=async function(){
   await scWhyLoad();SC.recs=rows.map(r=>({...r,p:P[r.property_id]||{},l:Ld[r.lead_id]||{}}));SC.i=0;SC.total=rows.length;scShow();
 };
 
+
+// Thrown-out lots (Dec 20, 2026, Damien): the lots the 2027 checker failed, same card, so he can double check them.
+// Answers live in hub_targets 'spotcheck_thrown' {part|apn:'ok'|'back'} (never in pool2027_res_*, which the running checker owns).
+// "Put it back" imports the lot into the POOL (296) the same way the checker does; autoBuild then uses it for the weeks.
+const rGroup=f=>{f=String(f||'').replace(/^f:/,'').toLowerCase();if(/land use/.test(f))return 'Land use: '+f.replace(/^land use\s*/,'');if(/frontage|road|access|landlock/.test(f))return 'Road / frontage';if(/shape|narrow|strip|triangle|odd/.test(f))return 'Shape';if(/structure|house|building/.test(f))return 'Building on lot';if(/error/.test(f))return 'Check error';return f.split(/[:(,]/)[0].trim()||'Other'};
+const rNice=f=>String(f||'').replace(/^f:/,'');
+const T_BIZ=/\b(LLC|INC|PLLC|CORP|COMPANY|FARMS?|CHURCH|PROPERTIES|HOLDINGS|PARTNERS\w*|ENTERPRISES?|GROUP|INVESTMENTS?|DEVELOPMENT|LP|LTD|BANK|TRUST|ESTATE)\b/i;
+function tName(x){let n=([x.f,x.l].filter(Boolean).join(' ')||x.on||'').trim().replace(/\s+/g,' ');if(!T_BIZ.test(n))n=n.split(/\s*(?:&|\/|;| and )\s*/i)[0];return n}
+window.scLoadThrown=async function(){
+  SC.thrown=true;SC.cid='thrown';const n=$('sc_n').value,rf=$('sc_r').value;$('scinfo').textContent='Loading the thrown-out lots…';
+  const {data:idx}=await sb.from('hub_targets').select('data').eq('key','pool2027_index').single();const keys=Object.keys((idx&&idx.data&&idx.data.parts)||{});
+  const out=[];await Promise.all(keys.map(async key=>{const part=key.replace('pool2027_cand_','');
+    const [{data:c},{data:r}]=await Promise.all([sb.from('hub_targets').select('data').eq('key',key).single(),sb.from('hub_targets').select('data').eq('key','pool2027_res_'+part).maybeSingle()]);
+    const res=(r&&r.data)||{};((c&&c.data&&c.data.rows)||[]).forEach(x=>{const v=res[x.a];if(v&&v!=='p')out.push({id:part+'|'+x.a,part,x,why:v})})}));
+  SC.marks=await getHT('spotcheck_thrown');
+  const groups={};out.forEach(o=>{const g=rGroup(o.why);groups[g]=(groups[g]||0)+1});
+  const sel=$('sc_r');sel.hidden=false;sel.innerHTML=`<option value="">All reasons (${out.length.toLocaleString()})</option>`+Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,k])=>`<option value="${esc2(g)}">${esc2(g)} (${k.toLocaleString()})</option>`).join('');sel.value=rf;
+  let rows=rf?out.filter(o=>rGroup(o.why)===rf):out;if(n==='left')rows=rows.filter(o=>!SC.marks[o.id]);
+  shuffle(rows);if(n!=='0'&&n!=='left')rows=rows.slice(0,Number(n));
+  await scWhyLoad();
+  SC.recs=rows.map(o=>{const x=o.x;return {...o,p:{apn:x.a,address:x.ad,city:x.ci,state:x.s,zip:x.z,county:String(x.c||'').replace(/ county$/i,''),acres:x.ac,lat:x.la,lng:x.lo},l:{full_name:tName(x),mail_address:x.ma,mail_city:x.mc,mail_state:x.ms,mail_zip:x.mz}}});
+  SC.i=0;scShow();
+};
+function scShowThrown(){
+  const r=SC.recs[SC.i];const done=SC.recs.filter(x=>SC.marks[x.id]).length,back=SC.recs.filter(x=>SC.marks[x.id]==='back').length;
+  $('sc_prog').innerHTML=`Lot ${Math.min(SC.i+1,SC.recs.length)} of ${SC.recs.length} · checked ${done} · put back ${back}`;
+  if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} thrown-out lots and put ${back} back.</div>`;return}
+  const p=r.p,l=r.l,m=SC.marks[r.id];const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
+  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}
+  const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
+  $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">👍 You agreed: keep it out</span>':m==='back'?'<span class="scpill scok">↩️ Put back in the pool</span>':'<span class="scpill scnew">👀 Waiting on your review</span>'}</div>
+   <h3>${esc2(addr||'No street address')}</h3>
+   <div class="scrow" style="background:#fde8ea;padding:6px 8px;border-radius:8px">🚫 <b>Thrown out because:</b> ${esc2(rNice(r.why))}</div>
+   <div class="scrow" style="background:#fff6da;padding:6px 8px;border-radius:8px">🎯 <b>Area:</b> ${scWhy(p)}</div>
+   <div class="scrow"><b>📍 County:</b> ${esc2(p.county)} ${esc2(p.state)}</div>
+   <div class="scrow"><b>🔢 Parcel:</b> ${esc2(p.apn)} <a href="#" class="small" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc2(p.apn)}').catch(()=>{});return false">copy</a></div>
+   <div class="scrow"><b>📐 Acres:</b> ${p.acres!=null&&p.acres!==''?Number(p.acres).toFixed(2):'?'}</div>
+   <div class="scrow"><b>👤 Owner:</b> ${esc2(l.full_name)}</div>
+   <div class="scrow"><b>📬 Mails to:</b> ${esc2([l.mail_address,l.mail_city,l.mail_state,l.mail_zip].filter(Boolean).join(', '))}</div>
+   <div id="sc_par" style="margin:8px 0;padding:8px;background:#faf7fd;border-radius:8px"></div>
+   <div class="scrow"><a href="${gm}" target="_blank" rel="noopener">🗺️ Open in Google Maps</a>${p.lat?'':' · <span class="scno scpill">no map pin</span>'}</div>
+   <div class="scbtns"><button class="btn ghost" onclick="scGo(-1)">← Back</button><button class="btn scgood" onclick="scMarkT('ok')">👍 Right call, keep out → Next</button><button class="btn scbad" style="color:#5b2a86!important;border-color:#5b2a86!important" onclick="scMarkT('back')">↩️ It's good, put it back</button><button class="btn ghost" onclick="scGo(1)">Skip →</button></div>
+   <div class="small" style="margin-top:8px">Not a lead yet, so there's no lead card. Putting it back adds it to the pool, and the weeks get filled from the pool. Keys: → keep out · ← back · B put back.</div>`;
+  SC.tok=(SC.tok||0)+1;scParcel(p,SC.tok);
+}
+window.scMarkT=async function(v){
+  const r=SC.recs[SC.i];if(!r)return;const prev=SC.marks[r.id];
+  if(v==='back'&&prev!=='back'){const x=r.x;const p=r.p;const nm=r.l.full_name;const w=nm.split(' ');const biz=T_BIZ.test(nm);
+    const {error}=await sb.rpc('import_campaign_list',{cid:296,rows:[{full_name:nm,first_name:biz?null:w[0],last_name:biz?null:(w.length>1?w[w.length-1]:null),mail_address:x.ma,mail_city:x.mc,mail_state:x.ms,mail_zip:x.mz,apn:p.apn,address:p.address,city:p.city,state:p.state,zip:p.zip,county:p.county,acres:p.acres,lat:p.lat,lng:p.lng}],src:'hq',tag:'li-2027-putback',skip_dnm:true,skip_ni:true,skip_days:0});
+    if(error){toast('Could not put it back: '+error.message);return}}
+  const cur=await getHT('spotcheck_thrown');cur[r.id]=v;SC.marks=cur;await putHT('spotcheck_thrown',cur);SC.i++;scShow();
+};
+
 function flagsFor(p){try{const R=window.PROC&&PROC.RCres;if(!R)return '';const k=((p.county||'').replace(/ county$/i,'')+'|'+(p.state||'')+'|'+p.apn).toUpperCase();const r=R[k];return r&&r.flags?r.flags.map(esc2).join('<br>'):''}catch(e){return ''}}
 
 function scShow(){
+  if(SC.thrown)return scShowThrown();
   const r=SC.recs[SC.i];const done=SC.recs.filter(x=>SC.marks[x.id]).length,bad=SC.recs.filter(x=>SC.marks[x.id]==='bad').length;
   $('sc_prog').innerHTML=`Lot ${Math.min(SC.i+1,SC.recs.length)} of ${SC.recs.length} · checked ${done} · removed ${bad}`;
   if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} lots and removed ${bad}.</div>`;return}
