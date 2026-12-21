@@ -102,7 +102,7 @@ window.scLoad=async function(){
 // Thrown-out lots (Dec 20, 2026, Damien): the lots the 2027 checker failed, same card, so he can double check them.
 // Answers live in hub_targets 'spotcheck_thrown' {part|apn:'ok'|'back'} (never in pool2027_res_*, which the running checker owns).
 // "Put it back" imports the lot into the POOL (296) the same way the checker does; autoBuild then uses it for the weeks.
-const rGroup=f=>{f=String(f||'').replace(/^f:/,'').toLowerCase();if(/land use/.test(f))return 'Land use: '+f.replace(/^land use\s*/,'');if(/frontage|road|access|landlock/.test(f))return 'Road / frontage';if(/shape|narrow|strip|triangle|odd/.test(f))return 'Shape';if(/structure|house|building/.test(f))return 'Building on lot';if(/error/.test(f))return 'Check error';return f.split(/[:(,]/)[0].trim()||'Other'};
+const rGroup=f=>{f=String(f||'').replace(/^f:/,'').toLowerCase();if(/land use/.test(f))return 'Land use: '+f.replace(/^land use\s*/,'');if(/frontage|road|access|landlock/.test(f))return 'Road / frontage';if(/shape|narrow|strip|triangle|odd/.test(f))return 'Shape';if(/structure|house|building/.test(f))return 'Building on lot';if(/error/.test(f))return 'Not checked yet (map timed out, going back through the checker)';return f.split(/[:(,]/)[0].trim()||'Other'};
 const rNice=f=>String(f||'').replace(/^f:/,'');
 const T_BIZ=/\b(LLC|INC|PLLC|CORP|COMPANY|FARMS?|CHURCH|PROPERTIES|HOLDINGS|PARTNERS\w*|ENTERPRISES?|GROUP|INVESTMENTS?|DEVELOPMENT|LP|LTD|BANK|TRUST|ESTATE)\b/i;
 function tName(x){let n=([x.f,x.l].filter(Boolean).join(' ')||x.on||'').trim().replace(/\s+/g,' ');if(!T_BIZ.test(n))n=n.split(/\s*(?:&|\/|;| and )\s*/i)[0];return n}
@@ -112,7 +112,7 @@ window.scLoadThrown=async function(){
   const {data:rk}=await sb.from('hub_targets').select('data').eq('key','pool2027_recheck').maybeSingle();const RK=(rk&&rk.data)||{};
   const out=[];await Promise.all(keys.map(async key=>{const part=key.replace('pool2027_cand_','');
     const [{data:c},{data:r}]=await Promise.all([sb.from('hub_targets').select('data').eq('key',key).single(),sb.from('hub_targets').select('data').eq('key','pool2027_res_'+part).maybeSingle()]);
-    const res=(r&&r.data)||{};((c&&c.data&&c.data.rows)||[]).forEach(x=>{let v=res[x.a];if(v==='f:check error'&&RK[part+'|'+x.a])v=RK[part+'|'+x.a];if(v&&v!=='p'&&v!=='f:check error')out.push({id:part+'|'+x.a,part,x,why:v})})}));
+    const res=(r&&r.data)||{};((c&&c.data&&c.data.rows)||[]).forEach(x=>{let v=res[x.a];if(v==='f:check error'&&RK[part+'|'+x.a])v=RK[part+'|'+x.a];if(v&&v!=='p')out.push({id:part+'|'+x.a,part,x,why:v})})}));
   SC.marks=await getHT('spotcheck_thrown');
   const groups={};out.forEach(o=>{const g=rGroup(o.why);groups[g]=(groups[g]||0)+1});
   const sel=$('sc_r');sel.hidden=false;sel.innerHTML=`<option value="">All reasons (${out.length.toLocaleString()})</option>`+Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,k])=>`<option value="${esc2(g)}">${esc2(g)} (${k.toLocaleString()})</option>`).join('');sel.value=rf;
