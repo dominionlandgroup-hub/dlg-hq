@@ -41,5 +41,26 @@ window.BuyBox = (function () {
       const keep = c.data.rows.filter(x => res[x.a] || judge(x.c, x.ci, x.ac).ok); if (keep.length < c.data.rows.length) { drop += c.data.rows.length - keep.length; await sb.from('hub_targets').upsert({ key: k, data: { ...c.data, rows: keep }, updated_at: new Date().toISOString() }, { onConflict: 'key' }) } }
     return drop;
   }
-  return { load, sweep, trimQueue };
+  // Dec 21, 2026 (Damien): every buy box that comes in feeds the mail lists on its own.
+  // Clean towns/counties from the form go into buyer_areas_2027 under the buyer's company (or name); lot sizes come from the form.
+  // Sentences or blanket answers ("Charlotte area", "lots in the Southport area...") can't be read safely, so they are listed
+  // in buyer_areas_2027.form_needs_cleanup for Claude to fix by hand. Each buyer is synced once (form_synced: id -> submitted time).
+  async function syncForms() {
+    const { data: row } = await sb.from('hub_targets').select('data').eq('key', 'buyer_areas_2027').single(); const A = row.data;
+    A.form_synced = A.form_synced || {}; A.form_needs_cleanup = A.form_needs_cleanup || {};
+    const { data: B } = await sb.from('buyers').select('id,company,name,cities,counties,bb_submitted_at,bb_status').not('bb_submitted_at', 'is', null);
+    const clean = x => /^[a-z][a-z .'-]{2,30}$/i.test(String(x || '').trim()) && !/\b(area|areas|hour|all|any|lots?|near|within|around|zip|and|too many)\b/i.test(x);
+    let added = 0;
+    for (const b of B || []) {
+      if (/bounced|removed|stopped/i.test(b.bb_status || '') || A.form_synced[b.id] === b.bb_submitted_at) continue;
+      const who = (b.company || b.name || '').trim(); if (!who) continue; const bad = [];
+      for (const t of [].concat(b.cities || [])) { if (!clean(t)) { if (String(t || '').trim()) bad.push(t); continue } const k = norm(t); A.towns[k] = [...new Set([...[].concat(A.towns[k] || []), who])]; added++ }
+      for (const c of [].concat(b.counties || [])) { if (!clean(c)) { if (String(c || '').trim()) bad.push(c); continue } const k = norm(c); A.counties[k] = [...new Set([...[].concat(A.counties[k] || []), who])]; added++ }
+      if (bad.length) A.form_needs_cleanup[b.id] = { who, bad }; else delete A.form_needs_cleanup[b.id];
+      A.form_synced[b.id] = b.bb_submitted_at;
+    }
+    await sb.from('hub_targets').update({ data: A, updated_at: new Date().toISOString() }).eq('key', 'buyer_areas_2027');
+    return added;
+  }
+  return { load, sweep, trimQueue, syncForms };
 })();
