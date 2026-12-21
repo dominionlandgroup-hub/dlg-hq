@@ -54,8 +54,11 @@ window.BuyBox = (function () {
     for (const b of B || []) {
       if (/bounced|removed|stopped/i.test(b.bb_status || '') || A.form_synced[b.id] === b.bb_submitted_at) continue;
       const who = (b.company || b.name || '').trim(); if (!who) continue; const bad = [];
-      for (const t of [].concat(b.cities || [])) { if (!clean(t)) { if (String(t || '').trim()) bad.push(t); continue } const k = norm(t); A.towns[k] = [...new Set([...[].concat(A.towns[k] || []), who])]; added++ }
-      for (const c of [].concat(b.counties || [])) { if (!clean(c)) { if (String(c || '').trim()) bad.push(c); continue } const k = norm(c); A.counties[k] = [...new Set([...[].concat(A.counties[k] || []), who])]; added++ }
+      // Dec 21, 2026: a town or county only goes in when DLG HQ already has lots there under that exact name
+      // (stops misheard names like 'Sphery'); anything else is flagged for Claude to fix by hand
+      const known = async (col, v) => { const { count } = await sb.from('properties').select('id', { count: 'exact', head: true }).ilike(col, col === 'county' ? v.trim() + '%' : v.trim()).limit(1); return (count || 0) > 0 };
+      for (const t of [].concat(b.cities || [])) { if (!clean(t) || !(await known('city', t))) { if (String(t || '').trim()) bad.push(t); continue } const k = norm(t); A.towns[k] = [...new Set([...[].concat(A.towns[k] || []), who])]; added++ }
+      for (const c of [].concat(b.counties || [])) { if (!clean(c) || !(await known('county', norm(c)))) { if (String(c || '').trim()) bad.push(c); continue } const k = norm(c); A.counties[k] = [...new Set([...[].concat(A.counties[k] || []), who])]; added++ }
       if (bad.length) A.form_needs_cleanup[b.id] = { who, bad }; else delete A.form_needs_cleanup[b.id];
       A.form_synced[b.id] = b.bb_submitted_at;
     }
