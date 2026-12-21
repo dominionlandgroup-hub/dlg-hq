@@ -109,9 +109,10 @@ function tName(x){let n=([x.f,x.l].filter(Boolean).join(' ')||x.on||'').trim().r
 window.scLoadThrown=async function(){
   SC.thrown=true;SC.cid='thrown';const n=$('sc_n').value,rf=$('sc_r').value;$('scinfo').textContent='Loading the thrown-out lots…';
   const {data:idx}=await sb.from('hub_targets').select('data').eq('key','pool2027_index').single();const keys=Object.keys((idx&&idx.data&&idx.data.parts)||{});
+  const {data:rk}=await sb.from('hub_targets').select('data').eq('key','pool2027_recheck').maybeSingle();const RK=(rk&&rk.data)||{};
   const out=[];await Promise.all(keys.map(async key=>{const part=key.replace('pool2027_cand_','');
     const [{data:c},{data:r}]=await Promise.all([sb.from('hub_targets').select('data').eq('key',key).single(),sb.from('hub_targets').select('data').eq('key','pool2027_res_'+part).maybeSingle()]);
-    const res=(r&&r.data)||{};((c&&c.data&&c.data.rows)||[]).forEach(x=>{const v=res[x.a];if(v&&v!=='p')out.push({id:part+'|'+x.a,part,x,why:v})})}));
+    const res=(r&&r.data)||{};((c&&c.data&&c.data.rows)||[]).forEach(x=>{let v=res[x.a];if(v==='f:check error'&&RK[part+'|'+x.a])v=RK[part+'|'+x.a];if(v&&v!=='p'&&v!=='f:check error')out.push({id:part+'|'+x.a,part,x,why:v})})}));
   SC.marks=await getHT('spotcheck_thrown');
   const groups={};out.forEach(o=>{const g=rGroup(o.why);groups[g]=(groups[g]||0)+1});
   const sel=$('sc_r');sel.hidden=false;sel.innerHTML=`<option value="">All reasons (${out.length.toLocaleString()})</option>`+Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([g,k])=>`<option value="${esc2(g)}">${esc2(g)} (${k.toLocaleString()})</option>`).join('');sel.value=rf;
