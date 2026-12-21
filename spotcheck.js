@@ -71,7 +71,7 @@ window.vSpotCheck=async function(){
    .scflags{font-size:13px;color:#666;margin-top:6px}
   </style>
   <div class="filters" style="align-items:center">
-   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">📅 Week</label><select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}<option value="thrown">🚫 Lots the checker threw out</option></select>
+   <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">📅 Week</label><select id="sc_c">${(camps||[]).map(c=>`<option value="${c.id}">${esc2(c.name)}</option>`).join('')}<option value="sccoast">🌴 SC coast lots (Horry &amp; Georgetown)</option><option value="thrown">🚫 Lots the checker threw out</option></select>
    <select id="sc_r" hidden><option value="">All reasons</option></select>
    <label class="small" style="flex:0 0 auto;min-width:0;font-weight:700">🔢 How many</label><select id="sc_n"><option value="50">Random 50</option><option value="100">Random 100</option><option value="0">All lots</option><option value="left">Only not checked yet</option></select>
    <button class="btn" style="flex:0" onclick="scLoad()">Start</button>
@@ -90,8 +90,13 @@ window.vSpotCheck=async function(){
 window.scLoad=async function(){
   if($('sc_c').value==='thrown')return scLoadThrown();$('sc_r').hidden=true;SC.thrown=false;
   const cid=Number($('sc_c').value),n=$('sc_n').value;SC.cid=cid;$('scinfo').textContent='Loading…';
-  let rows=[],f=0;for(;;){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code').eq('campaign_id',cid).order('id').range(f,f+999);if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data);if(data.length<1000)break;f+=1000}
-  const all=await getHT('spotcheck');SC.marks=all[cid]||{};
+  let rows=[];
+  if($('sc_c').value==='sccoast'){SC.cid='sccoast';
+    // Dec 21, 2026 (Damien): spot check the SC coast lots (Horry/Georgetown) across Weeks 4-5 and the Pool in one place.
+    let ids=[],g=0;for(;;){const {data,error}=await sb.from('properties').select('id').or('county.ilike.horry,county.ilike.georgetown').order('id').range(g,g+999);if(error){$('scinfo').textContent=error.message;return}ids=ids.concat(data.map(x=>x.id));if(data.length<1000)break;g+=1000}
+    for(let i=0;i<ids.length;i+=300){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code,campaign_id').in('campaign_id',[294,297,301,302,303,296]).in('property_id',ids.slice(i,i+300));if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data)}
+  }else{let f=0;for(;;){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code,campaign_id').eq('campaign_id',cid).order('id').range(f,f+999);if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data);if(data.length<1000)break;f+=1000}}
+  const all=await getHT('spotcheck');SC.marks=all[SC.cid]||{};
   if(n==='left')rows=rows.filter(r=>!SC.marks[r.id]);
   shuffle(rows);if(n!=='0'&&n!=='left')rows=rows.slice(0,Number(n));
   const pids=[...new Set(rows.map(r=>r.property_id))],lids=[...new Set(rows.map(r=>r.lead_id))];const P={},Ld={};
@@ -186,7 +191,7 @@ window.scGo=d=>{SC.i=Math.max(0,Math.min(SC.recs.length,SC.i+d));scShow()};
 
 window.scMark=async function(v){
   const r=SC.recs[SC.i];if(!r)return;const prev=SC.marks[r.id];SC.marks[r.id]=v;
-  if(v==='bad'&&prev!=='bad'){const rm=await getHT('spotcheck_removed');(rm[SC.cid]=rm[SC.cid]||[]).push({id:r.id,campaign_id:SC.cid,lead_id:r.lead_id,property_id:r.property_id,offer_code:r.offer_code,at:new Date().toISOString()});await putHT('spotcheck_removed',rm);await sb.from('campaign_records').delete().eq('id',r.id)}
+  if(v==='bad'&&prev!=='bad'){const rm=await getHT('spotcheck_removed');(rm[SC.cid]=rm[SC.cid]||[]).push({id:r.id,campaign_id:r.campaign_id||SC.cid,lead_id:r.lead_id,property_id:r.property_id,offer_code:r.offer_code,at:new Date().toISOString()});await putHT('spotcheck_removed',rm);await sb.from('campaign_records').delete().eq('id',r.id)}
   const all=await getHT('spotcheck');all[SC.cid]=SC.marks;await putHT('spotcheck',all);
   SC.i++;scShow();
 };
