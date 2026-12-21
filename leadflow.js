@@ -162,6 +162,9 @@
       const nm = d => esc((d.leads && (d.leads.full_name || [d.leads.first_name, d.leads.last_name].filter(Boolean).join(' '))) || d.property_label || 'Deal');
       const list = (arr, extra) => arr.slice(0, 12).map(d => `<tr><td><a href="#" data-deal="${d.id}">${nm(d)}</a></td><td class="small muted">${esc((stOf(d) || {}).name || d.stage || '')}</td><td class="small">${extra(d)}</td></tr>`).join('') + (arr.length > 12 ? `<tr><td colspan="3" class="small muted">+ ${arr.length - 12} more</td></tr>` : '');
       const sec = (title, arr, extra) => arr.length ? `<div style="margin-top:10px"><b>${title} (${arr.length})</b><table style="margin-top:4px">${list(arr, extra)}</table></div>` : '';
+      // Dec 21, 2026 (Damien): only show on the Dashboard / 2027 Plan, never on a page he moved to while it was loading (e.g. Spot Check)
+      if (typeof CUR !== 'undefined' && !['dashboard', 'plan'].includes(CUR)) return;
+      if (document.getElementById('lfDash')) return;
       const card = document.createElement('div'); card.id = 'lfDash'; card.className = 'card'; card.style.cssText = 'border-left:4px solid #5C2977;margin-bottom:12px';
       card.innerHTML = `<h3 style="margin:0 0 6px">🧭 Lead follow-up</h3><div class="small muted">Every open seller lead should have a next step with a date (LIA: a lead with no next step is a dead lead).</div>
         ${sp ? `<div class="small" style="margin-top:8px">⚡ Speed to lead: ${sp}</div>` : ''}
