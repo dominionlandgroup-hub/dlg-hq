@@ -83,7 +83,7 @@
   }
   function liLinks(p) {
     const L = (p.fields || {}).li || {}, ap = liApn(p);
-    const li = L.pid ? `https://app.landinsights.co/comping?parcel=${encodeURIComponent(L.pid)}` : p.lat ? `https://app.landinsights.co/data#18/${p.lat}/${p.lng}` : 'https://app.landinsights.co/comping';
+    const li = L.pid ? `https://app.landinsights.co/data?parcel=${encodeURIComponent(L.pid)}` : p.lat ? `https://app.landinsights.co/data#18/${p.lat}/${p.lng}` : 'https://app.landinsights.co/comping';
     const sv = p.lat ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.address, p.city, p.state, p.zip].filter(Boolean).join(', '))}`;
     return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><a class="btn sm" target="_blank" href="${li}">🛰 Land Insights</a><a class="btn ghost sm" target="_blank" href="${sv}">📍 Street View</a>`
       + (ap ? `<span class="small">APN for Land Insights: <b>${esc(ap)}</b> <a href="#" onclick="navigator.clipboard&&navigator.clipboard.writeText(${esc(JSON.stringify(ap))});this.textContent='copied ✓';return false">copy</a></span>` : '') + `</div>`;
