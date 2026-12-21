@@ -20,8 +20,13 @@ async function scParcel(p,tok){
   if(!p.lat||!p.lng){box.innerHTML='<span class="small">No map pin for this lot.</span>';return}
   const sc=(p.state||'').toUpperCase()==='SC',cn=(p.county||'').replace(/ county$/i,'');
   const url=sc?SC_SRV[cn]:ST_URL;if(!url){box.innerHTML='<span class="small">No county map for this county yet.</span>';return}
-  try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({geometry:p.lng+','+p.lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1})});
-   const j=await r.json();if(tok!==SC.tok)return;const f=j.features&&j.features[0];if(!f){box.innerHTML='<span class="small">County map has no parcel at this pin.</span>';return}
+  try{
+   // GET is steadier than POST; try the pin, then 40 m around it (Land Insights pins sometimes sit on the road), and if that misses too, say so.
+   const base={geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1};
+   const q=async o=>{for(let t=0;t<3;t++){try{const r=await fetch(url+'?'+new URLSearchParams({...base,...o}));const j=await r.json();if(j&&!j.error)return j}catch(e){}await new Promise(r=>setTimeout(r,800))}return {}};
+   let j=await q({geometry:p.lng+','+p.lat});
+   if(!(j.features&&j.features.length))j=await q({geometry:p.lng+','+p.lat,distance:40,units:'esriSRUnit_Meter'});
+   if(tok!==SC.tok)return;const f=j.features&&j.features[0];if(!f){box.innerHTML='<span class="small">County map has no parcel at this pin.</span>';return}
    const rings=(f.geometry&&f.geometry.rings||[]).map(rg=>rg.map(([x,y])=>[y,x]));
    if(rings.length){SC.poly=L.polygon(rings,{color:'#d4a017',weight:3,fillOpacity:0.08}).addTo(SC.map);SC.map.fitBounds(SC.poly.getBounds(),{maxZoom:19,padding:[40,40]})}
    const a=f.attributes||{};const g=k=>{for(const x of Object.keys(a))if(x.toLowerCase()===k)return a[x];return null};
@@ -38,19 +43,16 @@ async function scParcel(p,tok){
 
 
 // why a lot is on the list: buyer buy-box towns, buyers who take a whole county, closed-deal towns (last 2 years)
-async function scWhyLoad(){if(SC.why)return SC.why;const norm=x=>String(x||'').toLowerCase().replace(/county|counties|\./g,'').replace(/iredall/,'iredell').replace(/\b(nc|sc)\b/g,'').replace(/,/g,'').trim();
-  const BL=/too many|all of|anywhere|entire|whole|everywhere|^any/i,COUNTYNAMES=/^(pender|duplin|onslow)$/;const T={},C={},D={};
-  const {data:b}=await sb.from('buyers').select('company,name,counties,cities,bb_status').not('bb_submitted_at','is',null);
-  (b||[]).filter(x=>!/bounced|removed|stopped/.test(x.bb_status||'')).forEach(x=>{const nm=x.company||x.name||'buyer';const towns=[];(x.cities||[]).forEach(t=>String(t).split(/,|\//).forEach(tt=>{const k=norm(tt);if(k)towns.push(k)}));
-    const blanket=!towns.length||towns.some(t=>BL.test(t));towns.filter(t=>!BL.test(t)).forEach(t=>{(COUNTYNAMES.test(t)?C:T)[t]=(COUNTYNAMES.test(t)?C:T)[t]||new Set();(COUNTYNAMES.test(t)?C:T)[t].add(nm)});
-    if(blanket)(x.counties||[]).forEach(c=>{const k=norm(c);if(k)(C[k]=C[k]||new Set()).add(nm)})});
-  const since=new Date(Date.now()-730*864e5).toISOString().slice(0,10);const {data:tx}=await sb.from('transactions').select('property_id').gte('tx_date',since);
-  const ids=[...new Set((tx||[]).map(t=>t.property_id).filter(Boolean))];for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('properties').select('county,city').in('id',ids.slice(i,i+300));(data||[]).forEach(p=>{D[norm(p.county).replace('mecklengburg','mecklenburg')+'/'+norm(p.city)]=1})}
-  SC.why={T,C,D,norm};return SC.why}
-function scWhy(p){const W=SC.why;if(!W)return '';const c=W.norm(p.county),t=W.norm(p.city);
-  if(W.T[t])return `🤝 <b>Buyer buy box</b> (town ${esc2(p.city)}): ${esc2([...W.T[t]].join(', '))}`;
-  if(W.C[c])return `🤝 <b>Buyer buy box</b> (all of ${esc2(p.county)} County): ${esc2([...W.C[c]].join(', '))}`;
-  if(W.D[c+'/'+t])return `🏆 <b>Closed deal</b> in ${esc2(p.city)} (last 2 years)`;
+// why a lot is on the list: read the same saved buyer areas the list was built from (hub_targets 'buyer_areas_2027')
+async function scWhyLoad(){if(SC.why)return SC.why;const norm=x=>String(x||'').toLowerCase().replace(/ county$|county|\./g,'').replace(/\b(nc|sc)\b/g,'').replace(/,/g,'').trim();
+  const d=await getHT('buyer_areas_2027');SC.why={T:d.towns||{},C:d.counties||{},D:new Set(d.closed_deal_towns||[]),A:d.agent_areas||[],norm};return SC.why}
+function scWhy(p){const W=SC.why;if(!W)return '';const c=W.norm(p.county),t=W.norm(p.city),ac=Number(p.acres);const nm=v=>esc2([].concat(v).join(', '));
+  if(t&&W.T[t])return `🤝 <b>Buyer buy box</b> (town ${esc2(p.city)}): ${nm(W.T[t])}`;
+  if(W.C[c])return `🤝 <b>Buyer buy box</b> (all of ${esc2(p.county)} County): ${nm(W.C[c])}`;
+  if(W.D.has(c+'/'+t))return `🏆 <b>Closed deal</b> in ${esc2(p.city)} (last 2 years)`;
+  if(c==='moore'&&/southern pines|pinehurst/.test(t))return `🤝 <b>Your buyers</b> in ${esc2(p.city)}`;
+  const ag=W.A.filter(x=>W.norm(x.county)===c);if(ag.length){const fit=ag.filter(x=>!(ac>=0)||((x.min==null||ac>=x.min)&&(x.max==null||ac<=x.max)));
+    return fit.length?`📞 <b>Agent buy box</b> (Mary's agents, ${esc2(p.county)} County): ${nm(fit.map(x=>x.who))}`:`<span class="scpill scno">⚠️ Agent area, but lot size doesn't fit</span>`}
   return `<span class="scpill scno">⚠️ Not in a buyer area</span>`}
 
 window.vSpotCheck=async function(){
