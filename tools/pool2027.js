@@ -26,6 +26,7 @@
     if (r && r.fail && !/hold: no parcel map|parcel not found/i.test(r.fail)) return 'f:' + r.fail;
     const u = await landUse(x); if (u && KILL.test(u) && !/manufactured|modular/i.test(u)) return 'f:land use ' + u;
     return 'p' }
+  S.checkOne = checkOne; S.row = row;
   async function save() { for (const part of [...S.dirty]) { S.dirty.delete(part); await sb.from('hub_targets').upsert({ key: 'pool2027_res_' + part, data: S.res[part] }, { onConflict: 'key' }) } }
   async function importNow() { while (S.toImport.length) { const ch = S.toImport.splice(0, 100); const { data, error } = await sb.rpc('import_campaign_list', { cid: POOL, rows: ch.map(row), src: 'hq', tag: 'li-2027-pool', skip_dnm: true, skip_ni: true, skip_days: 0 }); if (error) { S.err = error.message; S.toImport.unshift(...ch); return } S.imported += (data && data.records) || 0 } }
   window.pool27Start = async function () {
