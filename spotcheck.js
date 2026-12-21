@@ -94,7 +94,8 @@ window.scLoad=async function(){
   if($('sc_c').value==='sccoast'){SC.cid='sccoast';
     // Dec 21, 2026 (Damien): spot check the SC coast lots (Horry/Georgetown) across Weeks 4-5 and the Pool in one place.
     let ids=[],g=0;for(;;){const {data,error}=await sb.from('properties').select('id').or('county.ilike.horry,county.ilike.georgetown').order('id').range(g,g+999);if(error){$('scinfo').textContent=error.message;return}ids=ids.concat(data.map(x=>x.id));if(data.length<1000)break;g+=1000}
-    for(let i=0;i<ids.length;i+=300){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code,campaign_id').in('campaign_id',[294,297,301,302,303,296]).in('property_id',ids.slice(i,i+300));if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data)}
+    const {data:wk}=await sb.from('campaigns').select('id').eq('channel','mail').gte('drop_date',new Date().toISOString().slice(0,10));const cids=[...new Set([...(wk||[]).map(x=>x.id),296])];
+    for(let i=0;i<ids.length;i+=300){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code,campaign_id').in('campaign_id',cids).in('property_id',ids.slice(i,i+300));if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data)}
   }else{let f=0;for(;;){const {data,error}=await sb.from('campaign_records').select('id,lead_id,property_id,offer_code,campaign_id').eq('campaign_id',cid).order('id').range(f,f+999);if(error){$('scinfo').textContent=error.message;return}rows=rows.concat(data);if(data.length<1000)break;f+=1000}}
   const all=await getHT('spotcheck');SC.marks=all[SC.cid]||{};
   if(n==='left')rows=rows.filter(r=>!SC.marks[r.id]);
