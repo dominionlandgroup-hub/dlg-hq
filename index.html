@@ -910,12 +910,11 @@ async function openDealForm(d){
      <div id="d_files" class="small" style="margin-top:10px">Loading…</div>
      <div class="row" style="margin-top:10px"><input type="file" id="d_up" multiple><button class="btn ghost" style="flex:0" onclick="uploadDealFiles(${d.id},${d.property_id||'null'})">Upload</button></div></div>`:''}
    </div><div>
-   ${d.id?`<div class="card"><h3 class="sec" style="margin-top:0">Tasks</h3>${(tasks||[]).map(t=>`<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" style="width:auto" ${t.status==='done'?'checked':''} onchange="toggleTask(${t.id},this.checked)"><span style="flex:1;${t.status==='done'?'text-decoration:line-through;color:var(--muted)':''}">${esc(t.title)}</span><span class="small muted">${t.due_at?fmtDate(t.due_at):''}</span>${t.due_at?`<a class="ico" title="Add to Google Calendar" target="_blank" href="${gcalLink(t.title,t.due_at,leadName(l))}">📅</a>`:''}</div>`).join('')||'<div class="muted small" style="margin-top:6px">No tasks.</div>'}
-     <div class="row" style="margin-top:10px"><input id="d_task" placeholder="New task"><input id="d_taskdue" type="date" style="flex:0 0 150px"><button class="btn ghost" style="flex:0" onclick="addTask(${d.id},${d.lead_id||'null'})">Add</button></div></div>
+   ${d.id?`
    <div class="card"><h3 class="sec" style="margin-top:0;display:flex;align-items:center;gap:8px">Notes </h3><textarea id="d_newnote" placeholder="Add a note" style="min-height:70px"></textarea>
      <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn" style="flex:0" onclick="addDealNote(${d.id})">Save note</button></div>
      <div id="d_notes_list">${notes.map((n,i)=>`<div class="note"><div class="row" style="align-items:baseline"><b>${esc(n.who||'Note')}</b><span class="small muted" style="margin-left:8px">${esc(n.when||'')}</span><button class="ico" style="margin-left:auto" title="Edit note" onclick="editDealNote(${d.id},${i})">✏️</button><button class="ico" title="Delete note" onclick="delDealNote(${d.id},${i})">🗑</button></div><div class="nb" id="dn_${i}">${linkify(esc(n.body))}</div></div>`).join('')||'<div class="muted small" style="margin-top:8px">No notes yet.</div>'}</div></div>`
-   :`<div class="card muted small">Save the deal first, then add tasks, notes and contracts.</div>`}
+   :`<div class="card muted small">Save the deal first, then add notes and contracts.</div>`}
    </div></div>`);
   if(d.id)loadDealFiles(d.id);
   if(d.buyer_id)dealBuyBoxFrom(d.buyer_id);
