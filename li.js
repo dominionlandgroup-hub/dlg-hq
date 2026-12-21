@@ -18,6 +18,7 @@
     return prune({
       d: new Date().toISOString().slice(0, 10), pid: (String(r['Parcel Link'] || '').match(/parcel=(\d+)/) || [])[1] || null,
       value: { land: num(r['Land Value']), total: num(r['Total Parcel Value']), mkt_land: num(r['Market Land Value']), mkt_total: num(r['Market Total Parcel Value']), impr_pct: num(r['Improvement Percentage']), ai: num(r['Market Value Estimate']), ai_comps: num(r['Market Value Estimate Comp Count']), ai_conf: num(r['Market Value Estimate Confidence']) },
+      est: num(r['Market Value Estimate']) != null ? { v: num(r['Market Value Estimate']), conf: num(r['Market Value Estimate Confidence']), comps: num(r['Market Value Estimate Comp Count']), d: new Date().toISOString().slice(0, 10) } : null,
       tax: { yearly: num(r['Property Tax']), year: num(r['Tax Year']), delinquent_since: s(r['Taxed Delinquent Since']) || s(r['Tax Delinquent Starting Year']) },
       sale: { date: s(r['Last Sale Date']), price: num(r['Last Sale Price']), deed: s(r['Deed Type']), prev_owner: s(r['Previous Owner 1']), book: s(r['Deed Book']), page: s(r['Deed Page']) },
       lot: { frontage_ft: num(r['Road Frontage FT']), avg_slope: num(r['Avg Slope']), max_slope: num(r['Max Slope']), slope_over_10: Math.round(over10 * 10) / 10 || null,
@@ -71,7 +72,8 @@
   const zon = z => { const t = String(z || '').trim(); const fix = { RESIDENTIA: 'Residential', AGRICULTUR: 'Agricultural', COMMERCIAL: 'Commercial', INDUSTRIAL: 'Industrial' }; return fix[t.toUpperCase()] || t; };
   function liCard(p) {
     const L = (p.fields || {}).li; if (!L) return '';
-    const v = L.value || {}, t = L.tax || {}, sl = L.sale || {}, lt = L.lot || {}, o = L.owner || {}, m = L.mortgage || {};
+    const v = Object.assign({}, L.value || {}), t = L.tax || {}, sl = L.sale || {}, lt = L.lot || {}, o = L.owner || {}, m = L.mortgage || {};
+    if (v.ai == null && L.est && L.est.v != null) { v.ai = L.est.v; v.ai_conf = L.est.conf; v.ai_comps = L.est.comps; } // estimate attached Dec 21, 2026
     const row = (k, val) => val == null || val === '' ? '' : `<tr><td class="muted" style="padding:2px 10px 2px 0;white-space:nowrap">${k}</td><td style="padding:2px 0">${val}</td></tr>`;
     const warn = [lt.landlocked ? 'Landlocked' : null, lt.flood_pct ? `${pct(lt.flood_pct)} in a flood zone` : null, lt.wetlands_pct ? `${pct(lt.wetlands_pct)} wetlands` : null,
       lt.avg_slope != null && lt.avg_slope > 10 ? `Average slope ${pct(lt.avg_slope)}` : null, lt.frontage_ft != null && lt.frontage_ft < 50 ? `Only ${Math.round(lt.frontage_ft)} ft of road frontage` : null,
