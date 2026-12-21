@@ -28,7 +28,7 @@
 
 // Every 10 minutes any open DLG HQ tab pulls lots that fit no buy box (town/county AND lot size) out of the Pool and the coming weeks.
 (function () {
-  const run = async () => { try { if (!window.BuyBox) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/buybox.js?v=' + Date.now(); s.onload = ok; s.onerror = no; document.head.appendChild(s) }); await BuyBox.sweep() } catch (e) { console.warn('buybox sweep', e) } };
+  const run = async () => { try { if (!window.BuyBox) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/buybox.js?v=' + Date.now(); s.onload = ok; s.onerror = no; document.head.appendChild(s) }); await BuyBox.syncForms(); await BuyBox.sweep() } catch (e) { console.warn('buybox sweep', e) } };
   const go = () => { if (typeof sb === 'undefined') return setTimeout(go, 3000); sb.auth.getSession().then(({ data }) => { if (data && data.session) { run(); setInterval(run, 600000) } else setTimeout(go, 10000) }) };
   setTimeout(go, 15000);
 })();
