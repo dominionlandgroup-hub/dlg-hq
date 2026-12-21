@@ -70,6 +70,25 @@
   // 2026-12-20 -> 12/20/2026 (Damien); county zoning text Land Insights cuts at 10 letters (RESIDENTIA -> Residential)
   const usd = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${m[2]}/${m[3]}/${m[1]}` : String(d || ''); };
   const zon = z => { const t = String(z || '').trim(); const fix = { RESIDENTIA: 'Residential', AGRICULTUR: 'Agricultural', COMMERCIAL: 'Commercial', INDUSTRIAL: 'Industrial' }; return fix[t.toUpperCase()] || t; };
+  // Dec 21, 2026 (Damien): Land Insights button on every seller deal, with the parcel number in Land Insights' own format.
+  // Formats learned from his Land Insights exports (counties where 90%+ of parcels share one shape, plus Davidson).
+  const LI_FMT = { 'wilson|NC': '4-2-4.3', 'transylvania|NC': '4-2-4-3', 'chester|SC': '3-2-2-3-3', 'davidson|NC': '2-3-1-3-4', 'catawba|NC': '4-2-2-4', 'pender|NC': '4-2-4-4',
+    'buncombe|NC': '4-2-4-5', 'mecklenburg|NC': '3-3-2', 'iredell|NC': '4-2-4.3', 'rowan|NC': '3 3', 'cabarrus|NC': '4 2 4', 'york|SC': '3-2-2-3', 'moore|NC': '4-2-2-4' };
+  function liApn(p) {
+    const st = String(p.state || p.county_state || '').toUpperCase().slice(-2), k = String(p.county || '').replace(/ county$/i, '').trim().toLowerCase() + '|' + st;
+    const raw = String(p.apn || '').trim(), f = LI_FMT[k]; if (!f || /[-. ]/.test(raw)) return raw;
+    const a = raw.replace(/[^0-9a-z]/gi, ''), parts = f.split(/([-. ])/); let need = 0; for (let i = 0; i < parts.length; i += 2) need += +parts[i];
+    if (a.length !== need) return raw; let o = '', at = 0;
+    for (let i = 0; i < parts.length; i += 2) { o += a.slice(at, at + +parts[i]) + (parts[i + 1] || ''); at += +parts[i]; } return o;
+  }
+  function liLinks(p) {
+    const L = (p.fields || {}).li || {}, ap = liApn(p);
+    const li = L.pid ? `https://app.landinsights.co/comping?parcel=${encodeURIComponent(L.pid)}` : p.lat ? `https://app.landinsights.co/data#18/${p.lat}/${p.lng}` : 'https://app.landinsights.co/comping';
+    const sv = p.lat ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.address, p.city, p.state, p.zip].filter(Boolean).join(', '))}`;
+    return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><a class="btn sm" target="_blank" href="${li}">🛰 Land Insights</a><a class="btn ghost sm" target="_blank" href="${sv}">📍 Street View</a>`
+      + (ap ? `<span class="small">APN for Land Insights: <b>${esc(ap)}</b> <a href="#" onclick="navigator.clipboard&&navigator.clipboard.writeText(${esc(JSON.stringify(ap))});this.textContent='copied ✓';return false">copy</a></span>` : '') + `</div>`;
+  }
+  window.liLinks = liLinks; window.liApn = liApn;
   function liCard(p) {
     const L = (p.fields || {}).li; if (!L) return '';
     const v = Object.assign({}, L.value || {}), t = L.tax || {}, sl = L.sale || {}, lt = L.lot || {}, o = L.owner || {}, m = L.mortgage || {};
