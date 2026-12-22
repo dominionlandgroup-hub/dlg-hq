@@ -26,9 +26,9 @@
   go();
 })();
 
-// Every 10 minutes any open DLG HQ tab pulls lots that fit no buy box (town/county AND lot size) out of the Pool and the coming weeks.
+// Every 10 minutes any open DLG HQ tab syncs new buy box forms. (The sweep that pulled lots that fit no buy box out of the Pool was turned off Dec 22, 2026.)
 (function () {
-  const run = async () => { try { if (!window.BuyBox) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/buybox.js?v=' + Date.now(); s.onload = ok; s.onerror = no; document.head.appendChild(s) }); await BuyBox.syncForms(); await BuyBox.sweep() } catch (e) { console.warn('buybox sweep', e) } };
+  const run = async () => { try { if (!window.BuyBox) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/buybox.js?v=' + Date.now(); s.onload = ok; s.onerror = no; document.head.appendChild(s) }); await BuyBox.syncForms() /* Dec 22, 2026 (Damien: "turn it off"): the buy box sweep no longer pulls lots out of the Pool or the weeks; only new buy box forms are synced */ } catch (e) { console.warn('buybox sweep', e) } };
   const go = () => { if (typeof sb === 'undefined') return setTimeout(go, 3000); sb.auth.getSession().then(({ data }) => { if (data && data.session) { run(); setInterval(run, 600000) } else setTimeout(go, 10000) }) };
   setTimeout(go, 15000);
 })();
