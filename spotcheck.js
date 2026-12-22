@@ -14,6 +14,21 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()
 const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
 const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query',Greenville:'https://services.arcgis.com/zTM0LZtJeE1HzO09/arcgis/rest/services/kx_greenville_county_sc_tax_parcel_SHP/FeatureServer/0/query'};
 const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
+
+// Dec 22, 2026 (Damien: "show the other lot lines ... so she can see the sizes"): neighbor lot lines from the county
+// parcel map, drawn thin and white around the gold lot, for whatever area is on screen (zoomed in). Hover shows acres.
+function nbMake(st){return {layer:null,tok:0,timer:null,load(map,p,url){if(!map||!window.L)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(map,p,url),350)},
+  async run(map,p,url){const tok=++this.tok;if(!this.layer)this.layer=L.layerGroup().addTo(map);
+    if(!url||map.getZoom()<16){this.layer.clearLayers();return}
+    const b=map.getBounds();const q=new URLSearchParams({geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:600});
+    let j=null;try{j=await (await fetch(url+'?'+q)).json()}catch(e){}if(tok!==this.tok||!j||!j.features)return;
+    this.layer.clearLayers();
+    for(const f of j.features){const rings=(f.geometry&&f.geometry.rings||[]).map(rg=>rg.map(([x,y])=>[y,x]));if(!rings.length)continue;
+      const a=f.attributes||{};let ac=null;for(const k of Object.keys(a)){if(/^(gisacres|calcacres|acres|acreage|deedacres|gis_acres|calc_acre)$/i.test(k)&&+a[k]>0){ac=+a[k];break}}
+      const pl=L.polygon(rings,{color:'#ffffff',weight:1.2,opacity:.9,fill:true,fillOpacity:0,interactive:true});
+      if(ac)pl.bindTooltip(ac.toFixed(2)+' ac',{sticky:true});pl.addTo(this.layer)}
+    if(st&&st.poly)st.poly.bringToFront()}}}
+const SCNB=nbMake(SC);
 async function scParcel(p,tok){
   const box=$('sc_par');if(!box)return;box.innerHTML='<span class="small">Loading lot outline…</span>';
   if(SC.poly){SC.poly.remove();SC.poly=null}
@@ -87,6 +102,8 @@ window.vSpotCheck=async function(){
   <div class="scw" style="margin-top:12px"><div id="scmap" class="scmap"></div><div id="scinfo" class="scinfo">Loading…</div></div>`;
   if(SC.map){SC.map.remove();SC.map=null}
   SC.map=L.map('scmap',{zoomControl:true}).setView([35.2,-80.8],9);
+  SCNB.layer=null;
+  SC.map.on('moveend',()=>{const r=SC.recs[SC.i];const p=r&&(r.p||r);if(!p)return;const sc=String(p.state||'').toUpperCase()==='SC',cn=String(p.county||'').replace(/ county$/i,'');SCNB.load(SC.map,p,sc?SC_SRV[cn]:ST_URL)});
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(SC.map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(SC.map);
   document.onkeydown=e=>{if(!$('scinfo')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
