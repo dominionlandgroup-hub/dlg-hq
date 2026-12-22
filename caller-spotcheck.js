@@ -10,7 +10,7 @@ const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/
 const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query'};
 
 const WHY=['Too small','House or building on it','Driveway easement','Power lines across building area','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
-const PV=typeof PREVIEW!=='undefined'&&PREVIEW,PVM={caller_sc_camps:'owner_preview_sc_camps',caller_sc_recs:'owner_preview_sc_recs',sc_removed:'owner_preview_sc_removed'};
+const PV=typeof PREVIEW!=='undefined'&&PREVIEW,PVM={caller_sc_camps:'owner_preview_sc_camps',caller_sc_recs:'owner_preview_sc_recs',sc_removed:'owner_preview_sc_removed',caller_sc_feedback:'owner_preview_sc_feedback'};
 
 // Dec 22, 2026 (Damien: "show the other lot lines ... so she can see the sizes"): neighbor lot lines from the county
 // parcel map, drawn thin and white around the gold lot, for whatever area is on screen (zoomed in). Hover shows acres.
@@ -49,7 +49,7 @@ function ensureView(){if($('scView'))return;
   v.innerHTML=`<div class="scbar"><b style="color:#5b2a86">🔍 Spot Check</b>${typeof PREVIEW!=='undefined'&&PREVIEW?'<span class="small">(preview: you see what she sees; marks only save when she clicks)</span>':''}
     <select id="scC" aria-label="List"></select>
     <select id="scN" aria-label="How many"><option value="left">Only lots not checked yet</option><option value="50">Random 50</option><option value="100">Random 100</option><option value="all">All lots</option></select>
-    <button class="btn" type="button" id="scGo">Start</button>${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.removed()">🚫 Removed lots</button>':''}${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.pace()">⏱ Pace &amp; idle time</button>':''}<span class="small" id="scProg"></span><span id="scIdle" class="scidle"></span>
+    <button class="btn" type="button" id="scGo">Start</button>${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.removed()">🚫 Removed lots</button>':''}${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.pace()">⏱ Pace &amp; idle time</button>':''}<button class="btn ghost" type="button" id="scFb" onclick="SCK.feedback()">📝 Damien put back</button><span class="small" id="scProg"></span><span id="scIdle" class="scidle"></span>
     <button class="btn ghost" type="button" id="scBack" style="margin-left:auto">✖ Back to calling</button></div>
    <div class="scw"><div id="scMap" class="scmap"></div><div id="scInfo" class="scinfo">Loading…</div></div>`;
   document.querySelector('#app .wrap').after(v);
@@ -58,7 +58,7 @@ function ensureView(){if($('scView'))return;
     if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')why()})}
 
 async function open(){
-  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;window.scrollTo(0,0);idleStart();
+  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;window.scrollTo(0,0);idleStart();fbCheck();
   try{await leaflet()}catch(err){$('scInfo').textContent=err.message;return}
   if(!S.map){S.map=L.map('scMap',{zoomControl:true}).setView([35.2,-80.8],9);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(S.map);
@@ -151,13 +151,25 @@ async function removed(){const box=$('scInfo');box.innerHTML='Loading…';
   let L=[];try{L=await rpc('sc_removed',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
   const cnt={};L.forEach(x=>{const k=x.why||'No reason given';cnt[k]=(cnt[k]||0)+1});
   box.innerHTML=`<h3>🚫 Removed lots (${L.length})</h3><div class="scrow">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="scpill scno" style="margin:2px">${e(k)}: ${n}</span>`).join(' ')}</div>
-   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span></div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
+   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span>${x.verdict==='ok'?'<div><span class="scpill scok">👍 You said right call</span></div>':`<div class="scbtns" style="margin-top:6px"><input id="rvn_${x.rid}" placeholder="Note for her (optional)" style="flex:1 1 180px;padding:6px;border:1px solid #ccc;border-radius:8px"><button class="btn sm" type="button" onclick="SCK.rv(${x.cid},${x.rid},'ok')">👍 Right call</button><button class="btn sm scgood" type="button" onclick="SCK.rv(${x.cid},${x.rid},'back')">↩️ Put back</button></div>`}</div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
    <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`}
+async function rv(cid,rid,verdict){const n=($('rvn_'+rid)||{}).value||null;
+  const {error}=await sb.rpc('owner_sc_review',{cid,rid,verdict,note:n});if(error){toast('Not saved: '+error.message);return}
+  toast(verdict==='back'?'Put back in the POOL - she will see it':'Saved: right call');removed()}
+async function feedback(){const box=$('scInfo');box.innerHTML='Loading…';let L=[];try{L=await rpc('caller_sc_feedback',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
+  try{localStorage.setItem('scFbSeen',String(L.length?L[0].at:''))}catch(_){}fbBtn(L,true);
+  box.innerHTML=`<h3>📝 Lots Damien put back (${L.length})</h3><div class="scrow small">These were removed, but Damien says they are good lots. Look at why, so you can keep lots like these next time.</div>
+   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px">${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="scpill scno">Removed for: ${e(x.why||'no reason')}</span>${x.note?`<div style="margin-top:4px"><b>Damien:</b> ${e(x.note)}</div>`:''}<br><span class="small">${PV?e(x.who||'')+' · ':''}${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}</span></div>`).join('')||'<div class="scrow">Nothing put back. Keep it up!</div>'}</div>
+   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`}
+function fbBtn(L,seen){const b=$('scFb');if(!b)return;let last='';try{last=localStorage.getItem('scFbSeen')||''}catch(_){}
+  const nw=seen?0:L.filter(x=>!last||x.at>last).length;b.textContent='📝 Damien put back ('+L.length+')'+(nw?' · '+nw+' new':'');b.style.borderColor=nw?'#b00020':'';
+  if(nw&&!PV)toast('Damien put back '+nw+' lot'+(nw>1?'s':'')+' you removed. Tap 📝 to see why.')}
+async function fbCheck(){try{fbBtn(await rpc('caller_sc_feedback',{})||[],false)}catch(_){}}
 function go(d){S.i=Math.max(0,Math.min(S.recs.length,S.i+d));show()}
 async function mark(v,w){const r=S.recs[S.i];if(!r||S.busy)return;if(PV){toast('Preview only - nothing was saved');S.i++;show();return}S.busy=true;
   try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.last=Date.now();S.hourN++;idleDraw();S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
 async function undo(){const r=S.recs[S.i];if(!r)return;try{await rpc('caller_sc_undo',{cid:S.cid,rid:r.id});r.mark=null;show()}catch(err){toast('Not saved: '+err.message)}}
 
-window.SCK={open,close,go,mark,undo,why,rm,removed,pace};
+window.SCK={open,close,go,mark,undo,why,rm,removed,pace,rv,feedback};
 const btn=$('scBtn');if(btn)btn.onclick=open;
 })();
