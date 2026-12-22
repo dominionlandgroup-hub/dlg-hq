@@ -9,7 +9,10 @@ const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
 const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
 const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query'};
 
-async function rpc(fn,args){const {data,error}=await sb.rpc(fn,{tok:TOK,...args});if(error){if(/sign in again/i.test(error.message||''))signOut(true);throw error}return data}
+const WHY=['Too small','Too big','House or building on it','Driveway easement','Power lines across building area','Too steep','Creek, wetland or flood','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
+const PV=typeof PREVIEW!=='undefined'&&PREVIEW,PVM={caller_sc_camps:'owner_preview_sc_camps',caller_sc_recs:'owner_preview_sc_recs',sc_removed:'owner_preview_sc_removed'};
+async function rpc(fn,args){if(PV&&!PVM[fn]){toast('Preview only - nothing was saved');throw new Error('Preview only - nothing was saved')}
+  const {data,error}=PV?await sb.rpc(PVM[fn],args):await sb.rpc(fn,{tok:TOK,...args});if(error){if(/sign in again/i.test(error.message||''))signOut(true);throw error}return data}
 async function leaflet(){if(window.L)return;await new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
   const x=document.createElement('script');x.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';x.onload=ok;x.onerror=()=>no(new Error('The map did not load'));document.head.appendChild(x)})}
 
@@ -26,19 +29,18 @@ function ensureView(){if($('scView'))return;
    .scok{background:#efe6f8;color:#5b2a86}.scno{background:#fde8ea;color:#b00020}.scnew{background:#fff6da;color:#8a6500}`;
   document.head.appendChild(st);
   const v=document.createElement('section');v.id='scView';v.hidden=true;
-  v.innerHTML=`<div class="scbar"><b style="color:#5b2a86">🔍 Spot Check</b>
+  v.innerHTML=`<div class="scbar"><b style="color:#5b2a86">🔍 Spot Check</b>${typeof PREVIEW!=='undefined'&&PREVIEW?'<span class="small">(preview: you see what she sees; marks only save when she clicks)</span>':''}
     <select id="scC" aria-label="List"></select>
     <select id="scN" aria-label="How many"><option value="left">Only lots not checked yet</option><option value="50">Random 50</option><option value="100">Random 100</option><option value="all">All lots</option></select>
-    <button class="btn" type="button" id="scGo">Start</button><span class="small" id="scProg"></span>
+    <button class="btn" type="button" id="scGo">Start</button>${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.removed()">🚫 Removed lots</button>':''}<span class="small" id="scProg"></span>
     <button class="btn ghost" type="button" id="scBack" style="margin-left:auto">✖ Back to calling</button></div>
    <div class="scw"><div id="scMap" class="scmap"></div><div id="scInfo" class="scinfo">Loading…</div></div>`;
   document.querySelector('#app .wrap').after(v);
   $('scGo').onclick=load;$('scC').onchange=load;$('scN').onchange=load;$('scBack').onclick=close;
   document.addEventListener('keydown',ev=>{if($('scView').hidden||/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)||document.querySelector('dialog[open]'))return;
-    if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')mark('bad')})}
+    if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')why()})}
 
 async function open(){
-  if(typeof PREVIEW!=='undefined'&&PREVIEW){toast('Spot Check works when she is signed in (not in preview)');return}
   ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;
   try{await leaflet()}catch(err){$('scInfo').textContent=err.message;return}
   if(!S.map){S.map=L.map('scMap',{zoomControl:true}).setView([35.2,-80.8],9);
@@ -63,7 +65,7 @@ function show(){const r=S.recs[S.i];const done=S.recs.filter(x=>x.mark).length,b
   if(S.mk){S.mk.remove();S.mk=null}if(r.lat&&r.lng){S.map.setView([r.lat,r.lng],18);S.mk=L.circleMarker([r.lat,r.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(S.map)}
   const gm=r.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${r.lat},${r.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   const E=r.est||{};
-  $('scInfo').innerHTML=`<div style="margin-bottom:8px">${r.mark==='ok'?'<span class="scpill scok">✅ Good</span>':r.mark==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">👀 Waiting on your review</span>'}</div>
+  $('scInfo').innerHTML=`<div style="margin-bottom:8px">${r.mark==='ok'?'<span class="scpill scok">✅ Good</span>':r.mark==='bad'?'<span class="scpill scno">🚫 Removed'+(r.why?': '+e(r.why):'')+'</span>':'<span class="scpill scnew">👀 Waiting on your review</span>'}</div>
    <h3>${e(addr||'No street address')}</h3>
    <div class="scrow"><b>📍 County:</b> ${e(r.county)} ${e(r.state)}</div>
    <div class="scrow"><b>🔢 Parcel:</b> ${e(r.apn)}</div>
@@ -72,7 +74,7 @@ function show(){const r=S.recs[S.i];const done=S.recs.filter(x=>x.mark).length,b
    <div class="scrow"><b>👤 Owner:</b> ${e(r.owner)}</div>
    <div id="scPar" style="margin:8px 0;padding:8px;background:#faf7fd;border-radius:8px"></div>
    <div class="scrow"><a href="${gm}" target="_blank" rel="noopener">🗺️ Open in Google Maps</a>${r.lat?'':' · <span class="scno scpill">no map pin</span>'}</div>
-   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(-1)">← Back</button><button class="btn scgood" type="button" onclick="SCK.mark('ok')">✅ Good → Next</button><button class="btn scbad" type="button" onclick="SCK.mark('bad')">🚫 Remove</button><button class="btn ghost" type="button" onclick="SCK.go(1)">Skip →</button></div>
+   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(-1)">← Back</button><button class="btn scgood" type="button" onclick="SCK.mark('ok')">✅ Good → Next</button><button class="btn scbad" type="button" onclick="SCK.why()">🚫 Remove</button><button class="btn ghost" type="button" onclick="SCK.go(1)">Skip →</button></div>
    <div class="small" style="margin-top:8px">Keys: → good · ← back · X remove.</div>
    ${r.mark==='bad'?`<div style="margin-top:10px"><button class="btn ghost" type="button" onclick="SCK.undo()">↩️ Put this lot back</button></div>`:''}`;
   S.tok++;parcel(r,S.tok)}
@@ -93,11 +95,22 @@ async function parcel(p,tok){const box=$('scPar');if(!box)return;box.innerHTML='
     box.innerHTML=`<div class="scrow"><b>🏷️ Land use:</b> ${use?e(use):'not listed'}</div><div class="scrow"><b>🏠 Building value:</b> ${money(bld)}${yr&&+yr>0?' (built '+e(yr)+')':''} · <b>🌳 Land:</b> ${money(land)}</div><div class="small">🟡 Gold line = the lot's boundary from the county map.</div>`;
   }catch(x){if(tok===S.tok)box.innerHTML='<span class="small">Could not load the county map right now.</span>'}}
 
+function why(){const b=document.querySelector('#scInfo .scbtns');if(!b)return;
+  b.innerHTML='<div style="width:100%"><b>Why remove it?</b></div>'+WHY.map((t,k)=>`<button class="btn scbad" type="button" onclick="SCK.rm(${k})">${e(t)}</button>`).join('')+
+   '<input id="scWhy" placeholder="Other reason…" style="flex:1 1 180px;padding:8px;border:1px solid #ccc;border-radius:8px"><button class="btn scbad" type="button" onclick="SCK.rm(-1)">Remove</button><button class="btn ghost" type="button" onclick="SCK.go(0)">Cancel</button>'}
+function rm(k){const w=k>=0?WHY[k]:($('scWhy')?.value||'').trim();if(!w){toast('Pick a reason or type one');return}mark('bad',w)}
+async function removed(){const box=$('scInfo');box.innerHTML='Loading…';
+  if(!PV){box.innerHTML='<h3>🚫 Removed lots</h3><div class="scrow">Damien sees the full removed list from his preview.</div>';return}
+  let L=[];try{L=await rpc('sc_removed',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
+  const cnt={};L.forEach(x=>{const k=x.why||'No reason given';cnt[k]=(cnt[k]||0)+1});
+  box.innerHTML=`<h3>🚫 Removed lots (${L.length})</h3><div class="scrow">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="scpill scno" style="margin:2px">${e(k)}: ${n}</span>`).join(' ')}</div>
+   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span></div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
+   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`}
 function go(d){S.i=Math.max(0,Math.min(S.recs.length,S.i+d));show()}
-async function mark(v){const r=S.recs[S.i];if(!r||S.busy)return;S.busy=true;
-  try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v});r.mark=v;S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
+async function mark(v,w){const r=S.recs[S.i];if(!r||S.busy)return;if(PV){toast('Preview only - nothing was saved');S.i++;show();return}S.busy=true;
+  try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
 async function undo(){const r=S.recs[S.i];if(!r)return;try{await rpc('caller_sc_undo',{cid:S.cid,rid:r.id});r.mark=null;show()}catch(err){toast('Not saved: '+err.message)}}
 
-window.SCK={open,close,go,mark,undo};
+window.SCK={open,close,go,mark,undo,why,rm,removed};
 const btn=$('scBtn');if(btn)btn.onclick=open;
 })();
