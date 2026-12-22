@@ -128,6 +128,7 @@ dialog::backdrop{background:rgba(35,27,48,.45)}
     <div class="kpis" id="kpis" aria-label="Today"></div>
     <button class="hbtn" id="bbBadge" type="button" title="Buy boxes this week" hidden>💰 Buy boxes</button>
     <span class="clock" id="clock" aria-label="Time clock"></span>
+    <button class="hbtn" id="scBtn" type="button" title="Spot check lots on the mail lists">🔍 Spot Check</button>
     <button class="hbtn" id="guideBtn" type="button">📘 Guide</button>
     <button class="hbtn hot" id="textBtn" type="button">💬 Text Damien</button>
     <button class="btn ghost" id="outBtn" type="button">Sign out</button>
@@ -465,5 +466,6 @@ async function startPreview(){const {data:{session}}=await sb.auth.getSession();
   start()}
 if(PREVIEW)startPreview();else if(TOK&&!invite)start().catch(()=>showGate());else showGate();
 </script>
+<script src="caller-spotcheck.js?v=1"></script>
 </body>
 </html>
