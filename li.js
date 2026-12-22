@@ -50,7 +50,7 @@
         if (p) {
           const up = { fields: { ...(p.fields || {}), li }, updated_at: new Date().toISOString() };
           // Dec 22, 2026 (Damien: "this is fresh data with long and latitude"): Land Insights' map point and acres replace older ones
-          if (lat != null && lng != null) { up.lat = lat; up.lng = lng; } if (ac) up.acres = ac; if (!p.state && cst) up.state = cst; up.source = 'Land Insights';
+          if (lat != null && lng != null) { up.lat = lat; up.lng = lng; } if (ac) up.acres = ac; const lg = s(r['Legal Description']); if (lg) up.legal = lg; if (!p.state && cst) up.state = cst; up.source = 'Land Insights';
           // street address: only filled when DLG HQ has none with a house number (never overwrites one)
           const pa = s(r['Parcel Address']); if (pa && /^\s*\d+[A-Z]?\s+\S/i.test(pa) && !/\d/.test(p.address || '')) { up.address = pa; if (!p.city && s(r.City)) up.city = s(r.City); if (!p.zip && s(r.ZIP)) up.zip = s(r.ZIP); }
           const { error } = await sb.from('properties').update(up).eq('id', p.id); error ? fail++ : upd++;
