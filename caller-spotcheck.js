@@ -149,10 +149,13 @@ function rm(k){const w=k>=0?WHY[k]:($('scWhy')?.value||'').trim();if(!w){toast('
 async function removed(){const box=$('scInfo');box.innerHTML='Loading…';
   if(!PV){box.innerHTML='<h3>🚫 Removed lots</h3><div class="scrow">Damien sees the full removed list from his preview.</div>';return}
   let L=[];try{L=await rpc('sc_removed',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
-  const cnt={};L.forEach(x=>{const k=x.why||'No reason given';cnt[k]=(cnt[k]||0)+1});
-  box.innerHTML=`<h3>🚫 Removed lots (${L.length})</h3><div class="scrow">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="scpill scno" style="margin:2px">${e(k)}: ${n}</span>`).join(' ')}</div>
-   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span>${x.verdict==='ok'?'<div><span class="scpill scok">👍 You said right call</span></div>':`<div class="scbtns" style="margin-top:6px"><input id="rvn_${x.rid}" placeholder="Note for her (optional)" style="flex:1 1 180px;padding:6px;border:1px solid #ccc;border-radius:8px"><button class="btn sm" type="button" onclick="SCK.rv(${x.cid},${x.rid},'ok')">👍 Right call</button><button class="btn sm scgood" type="button" onclick="SCK.rv(${x.cid},${x.rid},'back')">↩️ Put back</button></div>`}</div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
+  S.rmL=L;const cnt={};L.forEach(x=>{const k=x.why||'No reason given';cnt[k]=(cnt[k]||0)+1});
+  box.innerHTML=`<h3>🚫 Removed lots (${L.length})</h3><div id="scPar" class="small" style="margin:6px 0;padding:6px;background:#faf7fd;border-radius:8px">Tap 🗺 See it on a lot to show it on the map.</div><div class="scrow">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="scpill scno" style="margin:2px">${e(k)}: ${n}</span>`).join(' ')}</div>
+   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span>${x.verdict==='ok'?'<div><span class="scpill scok">👍 You said right call</span></div>':`<div class="scbtns" style="margin-top:6px"><input id="rvn_${x.rid}" placeholder="Note for her (optional)" style="flex:1 1 180px;padding:6px;border:1px solid #ccc;border-radius:8px"><button class="btn sm ghost" type="button" onclick="SCK.see(${x.rid})">🗺 See it</button><button class="btn sm" type="button" onclick="SCK.rv(${x.cid},${x.rid},'ok')">👍 Right call</button><button class="btn sm scgood" type="button" onclick="SCK.rv(${x.cid},${x.rid},'back')">↩️ Put back</button></div>`}</div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
    <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`}
+function see(rid){const x=(S.rmL||[]).find(z=>z.rid===rid);if(!x||!S.map)return;setTimeout(()=>S.map.invalidateSize(),50);
+  if(S.mk){S.mk.remove();S.mk=null}if(x.lat&&x.lng){S.map.setView([x.lat,x.lng],18);S.mk=L.circleMarker([x.lat,x.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(S.map)}
+  window.scrollTo(0,0);S.tok++;parcel(x,S.tok);NB.load(S.map,x,nbUrl(x))}
 async function rv(cid,rid,verdict){const n=($('rvn_'+rid)||{}).value||null;
   const {error}=await sb.rpc('owner_sc_review',{cid,rid,verdict,note:n});if(error){toast('Not saved: '+error.message);return}
   toast(verdict==='back'?'Put back in the POOL - she will see it':'Saved: right call');removed()}
@@ -170,6 +173,6 @@ async function mark(v,w){const r=S.recs[S.i];if(!r||S.busy)return;if(PV){toast('
   try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.last=Date.now();S.hourN++;idleDraw();S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
 async function undo(){const r=S.recs[S.i];if(!r)return;try{await rpc('caller_sc_undo',{cid:S.cid,rid:r.id});r.mark=null;show()}catch(err){toast('Not saved: '+err.message)}}
 
-window.SCK={open,close,go,mark,undo,why,rm,removed,pace,rv,feedback};
+window.SCK={open,close,go,mark,undo,why,rm,removed,pace,rv,feedback,see};
 const btn=$('scBtn');if(btn)btn.onclick=open;
 })();

@@ -37,7 +37,7 @@ create or replace function public.owner_preview_sc_removed() returns json
 language sql stable security definer set search_path = public as $$
   select coalesce(json_agg(x order by x.at desc nulls last), '[]'::json) from (
     select (e ->> 'at')::timestamptz as at, e ->> 'by' as who, e ->> 'why' as why, c.name as list,
-           p.address, p.city, p.state, p.zip, p.county, p.apn, p.acres,
+           p.address, p.city, p.state, p.zip, p.county, p.apn, p.acres, p.lat, p.lng,
            (e ->> 'id')::bigint as rid, (k.key)::bigint as cid,
            (select r.data -> (e ->> 'id') ->> 'verdict' from hub_targets r where r.key = 'sc_review') as verdict
     from hub_targets h, jsonb_each(h.data) k, jsonb_array_elements(case when jsonb_typeof(k.value) = 'array' then k.value else '[]'::jsonb end) e
