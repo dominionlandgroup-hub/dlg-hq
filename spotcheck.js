@@ -90,7 +90,7 @@ window.vSpotCheck=async function(){
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(SC.map);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(SC.map);
   document.onkeydown=e=>{if(!$('scinfo')||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
-    if(e.key==='ArrowLeft')scGo(-1);else if(SC.thrown){if(e.key==='ArrowRight')scMarkT('ok');else if(e.key==='b')scMarkT('back')}else if(e.key==='ArrowRight'||e.key==='g')scMark('ok');else if(e.key==='x')scMark('bad')};
+    if(e.key==='ArrowLeft')scGo(-1);else if(SC.thrown){if(e.key==='ArrowRight')scMarkT('ok');else if(e.key==='b')scMarkT('back')}else if(e.key==='ArrowRight'||e.key==='g')scMark('ok');else if(e.key==='x')scWhy()};
   $('sc_c').onchange=()=>{$('sc_r').value='';scLoad()};$('sc_n').onchange=scLoad;$('sc_r').onchange=scLoad;if(camps&&camps.length)scLoad();
 };
 
@@ -190,16 +190,23 @@ function scShow(){
    <div id="sc_par" style="margin:8px 0;padding:8px;background:#faf7fd;border-radius:8px"></div>
    ${flagsFor(p)?`<div class="scflags">📝 ${flagsFor(p)}</div>`:''}
    <div class="scrow"><a href="${gm}" target="_blank" rel="noopener">🗺️ Open in Google Maps</a>${p.lat?'':' · <span class="scno scpill">no map pin</span>'}</div>
-   <div class="scbtns"><button class="btn ghost" style="flex-basis:100%" onclick="openLead(${Number(r.lead_id)})">👤 Open full lead</button><button class="btn ghost" onclick="scGo(-1)">← Back</button><button class="btn scgood" onclick="scMark('ok')">✅ Good → Next</button><button class="btn scbad" onclick="scMark('bad')">🚫 Remove</button><button class="btn ghost" onclick="scGo(1)">Skip →</button></div>
+   <div class="scbtns"><button class="btn ghost" style="flex-basis:100%" onclick="openLead(${Number(r.lead_id)})">👤 Open full lead</button><button class="btn ghost" onclick="scGo(-1)">← Back</button><button class="btn scgood" onclick="scMark('ok')">✅ Good → Next</button><button class="btn scbad" onclick="scWhy()">🚫 Remove</button><button class="btn ghost" onclick="scGo(1)">Skip →</button></div>
    <div class="small" style="margin-top:8px">Tap the parcel number to open the full lead. Keys: → good · ← back · X remove. </div>
    ${m==='bad'?`<div style="margin-top:10px"><button class="btn ghost" onclick="scUndo()">↩️ Put this lot back in the campaign</button></div>`:''}`;
   SC.tok=(SC.tok||0)+1;scParcel(p,SC.tok);
 }
 window.scGo=d=>{SC.i=Math.max(0,Math.min(SC.recs.length,SC.i+d));scShow()};
 
-window.scMark=async function(v){
+// Dec 22, 2026 (Damien: "I need a reason why she threw it out"): Remove asks why; the reason is saved with the removed copy.
+const SC_WHY=['Too small','Too big','House or building on it','Driveway easement','Power lines across building area','Too steep','Creek, wetland or flood','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
+window.scWhy=function(){const b=document.querySelector('#scinfo .scbtns');if(!b)return;
+  b.innerHTML='<div style="width:100%"><b>Why remove it?</b></div>'+SC_WHY.map((t,k)=>`<button class="btn scbad" onclick="scRm(${k})">${t}</button>`).join('')+
+   '<input id="scWhyTx" placeholder="Other reason…" style="flex:1 1 180px;padding:8px;border:1px solid #ccc;border-radius:8px"><button class="btn scbad" onclick="scRm(-1)">Remove</button><button class="btn ghost" onclick="scGo(0)">Cancel</button>'};
+window.scRm=function(k){const w=k>=0?SC_WHY[k]:(($('scWhyTx')||{}).value||'').trim();if(!w){toast('Pick a reason or type one');return}scMark('bad',w)};
+window.scMark=async function(v,why){
+  if(v==='bad'&&!why){scWhy();return}
   const r=SC.recs[SC.i];if(!r)return;const prev=SC.marks[r.id];SC.marks[r.id]=v;
-  if(v==='bad'&&prev!=='bad'){const rm=await getHT('spotcheck_removed');(rm[SC.cid]=rm[SC.cid]||[]).push({id:r.id,campaign_id:r.campaign_id||SC.cid,lead_id:r.lead_id,property_id:r.property_id,offer_code:r.offer_code,at:new Date().toISOString()});await putHT('spotcheck_removed',rm);await sb.from('campaign_records').delete().eq('id',r.id)}
+  if(v==='bad'&&prev!=='bad'){const rm=await getHT('spotcheck_removed');(rm[SC.cid]=rm[SC.cid]||[]).push({id:r.id,campaign_id:r.campaign_id||SC.cid,lead_id:r.lead_id,property_id:r.property_id,offer_code:r.offer_code,at:new Date().toISOString(),by:'Damien',why});await putHT('spotcheck_removed',rm);await sb.from('campaign_records').delete().eq('id',r.id)}
   const all=await getHT('spotcheck');all[SC.cid]=SC.marks;await putHT('spotcheck',all);
   SC.i++;scShow();
 };
