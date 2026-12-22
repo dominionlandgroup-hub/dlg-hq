@@ -11,6 +11,22 @@ const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/Open
 
 const WHY=['Too small','House or building on it','Driveway easement','Power lines across building area','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
 const PV=typeof PREVIEW!=='undefined'&&PREVIEW,PVM={caller_sc_camps:'owner_preview_sc_camps',caller_sc_recs:'owner_preview_sc_recs',sc_removed:'owner_preview_sc_removed'};
+
+// Dec 22, 2026 (Damien: "show the other lot lines ... so she can see the sizes"): neighbor lot lines from the county
+// parcel map, drawn thin and white around the gold lot, for whatever area is on screen (zoomed in). Hover shows acres.
+function nbMake(st){return {layer:null,tok:0,timer:null,load(map,p,url){if(!map||!window.L)return;clearTimeout(this.timer);this.timer=setTimeout(()=>this.run(map,p,url),350)},
+  async run(map,p,url){const tok=++this.tok;if(!this.layer)this.layer=L.layerGroup().addTo(map);
+    if(!url||map.getZoom()<16){this.layer.clearLayers();return}
+    const b=map.getBounds();const q=new URLSearchParams({geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:600});
+    let j=null;try{j=await (await fetch(url+'?'+q)).json()}catch(e){}if(tok!==this.tok||!j||!j.features)return;
+    this.layer.clearLayers();
+    for(const f of j.features){const rings=(f.geometry&&f.geometry.rings||[]).map(rg=>rg.map(([x,y])=>[y,x]));if(!rings.length)continue;
+      const a=f.attributes||{};let ac=null;for(const k of Object.keys(a)){if(/^(gisacres|calcacres|acres|acreage|deedacres|gis_acres|calc_acre)$/i.test(k)&&+a[k]>0){ac=+a[k];break}}
+      const pl=L.polygon(rings,{color:'#ffffff',weight:1.2,opacity:.9,fill:true,fillOpacity:0,interactive:true});
+      if(ac)pl.bindTooltip(ac.toFixed(2)+' ac',{sticky:true});pl.addTo(this.layer)}
+    if(st&&st.poly)st.poly.bringToFront()}}}
+const NB=nbMake(S);
+function nbUrl(p){const sc=String(p.state||'').toUpperCase()==='SC',cn=String(p.county||'').replace(/ county$/i,'');return sc?SC_SRV[cn]:ST_URL}
 async function rpc(fn,args){if(PV&&!PVM[fn]){toast('Preview only - nothing was saved');throw new Error('Preview only - nothing was saved')}
   const {data,error}=PV?await sb.rpc(PVM[fn],args):await sb.rpc(fn,{tok:TOK,...args});if(error){if(/sign in again/i.test(error.message||''))signOut(true);throw error}return data}
 async function leaflet(){if(window.L)return;await new Promise((ok,no)=>{const c=document.createElement('link');c.rel='stylesheet';c.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';document.head.appendChild(c);
@@ -45,7 +61,8 @@ async function open(){
   try{await leaflet()}catch(err){$('scInfo').textContent=err.message;return}
   if(!S.map){S.map=L.map('scMap',{zoomControl:true}).setView([35.2,-80.8],9);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(S.map);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(S.map)}
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(S.map);
+    S.map.on('moveend',()=>{const r=S.recs[S.i];if(r)NB.load(S.map,r,nbUrl(r))})}
   setTimeout(()=>S.map.invalidateSize(),60);
   try{S.camps=await rpc('caller_sc_camps',{})||[]}catch(err){$('scInfo').textContent='Could not load the lists: '+err.message;return}
   if(!S.camps.length){$('scC').innerHTML='';$('scInfo').innerHTML='<h3>Nothing to check</h3><div class="scrow">No lists are waiting for a spot check right now.</div>';return}
