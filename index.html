@@ -2358,7 +2358,8 @@ async function _finishMailList(idOrIds){
   const ids=[].concat(idOrIds).map(Number),id=ids[0];
   const st=window._ml;if(!st||st.id!==id||String(st.ids)!==String(ids))return buildMailList(ids);
   const all=st.all;let kept=st.kept.filter(r=>!st.unv.has(r)||$('m_unv')?.checked);
-  if(!kept.length)return $('m_msg').innerHTML+='<br><b style="color:var(--red)">No records left to mail.</b>';
+  // Dec 22, 2026 (Damien): an empty or nearly empty campaign can still fill from the POOL when top-up is on
+  if(!kept.length&&!$('m_tu')?.checked)return $('m_msg').innerHTML+='<br><b style="color:var(--red)">No records left to mail.</b>';
   if($('m_tu')?.checked){window._tuUnv=$('m_unv')?.checked;
     const tpl=$('m_tpl').value,{data:_dd}=await sb.from('campaigns').select('id,name,drop_date').in('id',ids);const me=(_dd||[]).find(x=>x.id===id)||{name:'campaign'};const md=(_dd||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]||localISO();
     const log=window._tuLog=window._tuLog||[];
@@ -2375,9 +2376,16 @@ async function _finishMailList(idOrIds){
       // Dec 22, 2026 (Damien): fill from the POOL first, only lots she marked ✅ Good in Spot Check (any letter; the pool has no letter of its own).
       // Unchecked or removed pool lots never top up a send. Then later campaigns with the same letter, as before (never a pool).
       {const {data:_scm}=await sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle();const SCM=(_scm&&_scm.data)||{};
-       for(const pc of await poolCamps()){const good=SCM[pc.id]||{};if(pick.length>=want)break;
-        for(let f=0;pick.length<want;f+=1000){const {data}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id').eq('campaign_id',pc.id).order('id').range(f,f+999);
-          (data||[]).forEach(r=>{if(pick.length<want&&good[r.id]==='ok'&&!have.has('p'+r.property_id)&&!have.has('l'+r.lead_id)){pick.push(r);have.add('p'+r.property_id);have.add('l'+r.lead_id)}});if(!data||data.length<1000)break}}}
+       // Dec 22, 2026 (Damien): mix the counties evenly. All Good pool lots are grouped by county and taken one county at a time
+       // (round robin), so 5,000 from 8 counties is about 625 each; when a county runs out, the others fill the rest.
+       const cand=[];for(const pc of await poolCamps()){const good=SCM[pc.id]||{};
+        for(let f=0;;f+=1000){const {data}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id').eq('campaign_id',pc.id).order('id').range(f,f+999);
+          (data||[]).forEach(r=>{if(good[r.id]==='ok')cand.push(r)});if(!data||data.length<1000)break}}
+       const cty={},pids=[...new Set(cand.map(r=>r.property_id).filter(Boolean))];
+       for(let i=0;i<pids.length;i+=300){const {data}=await sb.from('properties').select('id,county,state').in('id',pids.slice(i,i+300));(data||[]).forEach(p=>cty[p.id]=(String(p.county||'').replace(/\s+county$/i,'').trim().toLowerCase()||'?')+'|'+String(p.state||'').toUpperCase())}
+       const byC=new Map();cand.forEach(r=>{const k=cty[r.property_id]||'?';if(!byC.has(k))byC.set(k,[]);byC.get(k).push(r)});
+       const Q=[...byC.values()];let added=true;while(pick.length<want&&added){added=false;for(const q of Q){while(q.length){const r=q.shift();if(have.has('p'+r.property_id)||have.has('l'+r.lead_id))continue;pick.push(r);have.add('p'+r.property_id);have.add('l'+r.lead_id);added=true;break}if(pick.length>=want)break}}
+       if(pick.length){const n={};pick.forEach(r=>{const k=(cty[r.property_id]||'?').split('|')[0];n[k]=(n[k]||0)+1});log.push('Mixed from the POOL by county: '+Object.entries(n).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k.replace(/\b\w/g,c=>c.toUpperCase())} ${v.toLocaleString()}`).join(', '))}}
       if(pick.length<want)for(const d of (await laterCampaigns(ids,tpl,md)).filter(c=>!/^Held\b/i.test(c.name||'')&&!isPool(c))){for(let f=0;pick.length<want;f+=1000){const {data}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id').eq('campaign_id',d.id).order('id').range(f,f+999);
           (data||[]).forEach(r=>{if(pick.length<want&&!have.has('p'+r.property_id)&&!have.has('l'+r.lead_id)){pick.push(r);have.add('p'+r.property_id);have.add('l'+r.lead_id)}});if(!data||data.length<1000)break}
         if(pick.length>=want)break}
@@ -2396,6 +2404,7 @@ async function _finishMailList(idOrIds){
       await moveRecords(extra,t.id);const gone=new Set(extra);kept=kept.filter(r=>!gone.has(r));log.push(`${(G.length-MAIL_MAX).toLocaleString()} owners (${extra.length.toLocaleString()} lots) over the ${MAIL_MAX.toLocaleString()}-letter cap moved to "${esc(t.name)}"`)}
     }catch(e){return $('m_msg').innerHTML+=`<br><b style="color:var(--red)">Top-up failed: ${esc(e.message)}</b> Nothing was sent. Try again.`}
     if(log.length)$('m_msg').innerHTML+=`<br><b>Top-up:</b><ul class="small">${log.map(x=>'<li>'+x+'</li>').join('')}</ul>`;window._tuLog=[];window._tuPass=0}
+  if(!kept.length)return $('m_msg').innerHTML+='<br><b style="color:var(--red)">No records left to mail.</b> The POOL has no lots marked ✅ Good yet.';
   const {data:_c0s}=await sb.from('campaigns').select('drop_date').in('id',ids);const _c0={drop_date:(_c0s||[]).map(x=>x.drop_date).filter(Boolean).sort()[0]};const _mdate=new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
   const _expires=(()=>{const d=new Date(new Date(((_c0&&_c0.drop_date)||localISO())+'T12:00:00').getTime()+OFFER_DAYS*864e5);const w=d.getDay();if(w===6)d.setDate(d.getDate()-1);if(w===0)d.setDate(d.getDate()-2);return d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'})})(); // weekend -> the Friday before (Damien, Dec 11)
   // offer for the letter = the owner's lots added together (one letter per owner)
