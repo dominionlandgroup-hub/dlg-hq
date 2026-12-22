@@ -34,6 +34,7 @@ async function leaflet(){if(window.L)return;await new Promise((ok,no)=>{const c=
 
 function ensureView(){if($('scView'))return;
   const st=document.createElement('style');st.textContent=`
+   #app .wrap[hidden],#scView[hidden]{display:none!important}
    #scView{padding:12px 16px}.scbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
    .scbar select{min-width:0;max-width:100%;padding:8px;border:1px solid var(--line);border-radius:8px}
    .scw{display:flex;gap:16px;flex-wrap:wrap}.scmap{flex:1 1 520px;min-width:0;height:560px;max-height:62vh;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
@@ -57,7 +58,7 @@ function ensureView(){if($('scView'))return;
     if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')why()})}
 
 async function open(){
-  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;
+  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;window.scrollTo(0,0);
   try{await leaflet()}catch(err){$('scInfo').textContent=err.message;return}
   if(!S.map){S.map=L.map('scMap',{zoomControl:true}).setView([35.2,-80.8],9);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(S.map);
