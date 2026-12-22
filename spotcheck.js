@@ -222,15 +222,19 @@ window.scWhy=function(){const b=document.querySelector('#scinfo .scbtns');if(!b)
 window.scRm=function(k){const w=k>=0?SC_WHY[k]:(($('scWhyTx')||{}).value||'').trim();if(!w){toast('Pick a reason or type one');return}scMark('bad',w)};
 window.scMark=async function(v,why){
   if(v==='bad'&&!why){scWhy();return}
-  const r=SC.recs[SC.i];if(!r)return;const prev=SC.marks[r.id];SC.marks[r.id]=v;
-  if(v==='bad'&&prev!=='bad'){const rm=await getHT('spotcheck_removed');(rm[SC.cid]=rm[SC.cid]||[]).push({id:r.id,campaign_id:r.campaign_id||SC.cid,lead_id:r.lead_id,property_id:r.property_id,offer_code:r.offer_code,at:new Date().toISOString(),by:'Damien',why});await putHT('spotcheck_removed',rm);await sb.from('campaign_records').delete().eq('id',r.id)}
-  const all=await getHT('spotcheck');all[SC.cid]=SC.marks;await putHT('spotcheck',all);
-  SC.i++;scShow();
+  const r=SC.recs[SC.i];if(!r)return;
+  // save just this one lot on the server (never re-save the whole list, so Murray's marks are never wiped)
+  const {data,error}=await sb.rpc('owner_sc_mark',{cid:SC.cid,rid:r.id,v,why:why||null});
+  if(error){toast('Could not save: '+error.message);return}
+  SC.marks=data||{};SC.marks[r.id]=v;
+  SC.i++;while(SC.i<SC.recs.length&&SC.marks[SC.recs[SC.i].id])SC.i++; // skip lots someone else already checked
+  scShow();
 };
 window.scUndo=async function(){
-  const r=SC.recs[SC.i];const rm=await getHT('spotcheck_removed');const L=rm[SC.cid]||[];const x=L.find(z=>z.id===r.id);
-  if(x){await sb.from('campaign_records').insert({id:x.id,campaign_id:x.campaign_id,lead_id:x.lead_id,property_id:x.property_id,offer_code:x.offer_code,touch:1});rm[SC.cid]=L.filter(z=>z.id!==r.id);await putHT('spotcheck_removed',rm)}
-  delete SC.marks[r.id];const all=await getHT('spotcheck');all[SC.cid]=SC.marks;await putHT('spotcheck',all);scShow();
+  const r=SC.recs[SC.i];if(!r)return;
+  const {data,error}=await sb.rpc('owner_sc_undo',{cid:SC.cid,rid:r.id});
+  if(error){toast('Could not undo: '+error.message);return}
+  SC.marks=data||{};delete SC.marks[r.id];scShow();
 };
 
 if(typeof VIEWS!=='undefined'){VIEWS.spotcheck=()=>vSpotCheck();}
