@@ -79,7 +79,7 @@ begin
 
   if kind = 'daily' then
     if dow between 1 and 5 then
-      if c_today < (t->>'agent_calls_day')::int and c_prev < (t->>'agent_calls_day')::int then
+      if today >= date '2026-12-29' and c_today < (t->>'agent_calls_day')::int and c_prev < (t->>'agent_calls_day')::int then
         lines := lines || format('Agent calls: %s today, %s last workday (target %s).', c_today, c_prev, t->>'agent_calls_day');
       end if;
       if waiting > 0 then
