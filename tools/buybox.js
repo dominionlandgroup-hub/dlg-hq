@@ -20,13 +20,14 @@ window.BuyBox = (function () {
       return { ok: false, why: names.length || ag.length ? 'lot size not in buy box' : 'no buyer for this spot', key: c + ' / ' + t };
     };
   }
-  // pull lots that fit no buy box out of the Pool and the coming weeks; keeps a copy in hub_targets 'buybox_mismatch_removed_2026_12_20'
+  // pull lots that fit no buy box out of the Pool and the coming weeks (Dec 22, 2026, Damien: never pull lots tagged 'Canopy W&S' -
+  // zips with proven cash sales on city water & sewer stay in the Pool even without a buyer there); keeps a copy in hub_targets 'buybox_mismatch_removed_2026_12_20'
   async function sweep() {
     const judge = await load(); const today = new Date().toISOString().slice(0, 10);
     const { data: camps } = await sb.from('campaigns').select('id').eq('channel', 'mail').or(`drop_date.gte.${today},id.eq.296`);
     let bad = [];
-    for (const { id } of camps || []) { let f = 0; for (;;) { const { data } = await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id,offer_code,touch,properties(county,city,acres)').eq('campaign_id', id).order('id').range(f, f + 999); if (!data) break;
-      data.forEach(r => { const p = r.properties || {}; const j = judge(p.county, p.city, p.acres); if (!j.ok) bad.push({ id: r.id, campaign_id: r.campaign_id, lead_id: r.lead_id, property_id: r.property_id, offer_code: r.offer_code, touch: r.touch, county: p.county, city: p.city, acres: p.acres, why: j.why }) }); if (data.length < 1000) break; f += 1000 } }
+    for (const { id } of camps || []) { let f = 0; for (;;) { const { data } = await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id,offer_code,touch,properties(county,city,acres,tags)').eq('campaign_id', id).order('id').range(f, f + 999); if (!data) break;
+      data.forEach(r => { const p = r.properties || {}; if ((p.tags || []).includes('Canopy W&S')) return; const j = judge(p.county, p.city, p.acres); if (!j.ok) bad.push({ id: r.id, campaign_id: r.campaign_id, lead_id: r.lead_id, property_id: r.property_id, offer_code: r.offer_code, touch: r.touch, county: p.county, city: p.city, acres: p.acres, why: j.why }) }); if (data.length < 1000) break; f += 1000 } }
     if (!bad.length) return 0;
     const { data: bk } = await sb.from('hub_targets').select('data').eq('key', 'buybox_mismatch_removed_2026_12_20').maybeSingle();
     const d = (bk && bk.data) || { why: 'Lot size or town not in any buyer/agent buy box (Damien, Dec 20 2026)', rows: [] }; d.rows = (d.rows || []).concat(bad);
