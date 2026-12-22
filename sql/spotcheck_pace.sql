@@ -46,7 +46,7 @@ begin
 end $$;
 grant execute on function public.caller_sc_mark(text, bigint, bigint, text, text) to anon, authenticated;
 
--- pace for one caller on one day (Eastern time): per-hour counts, idle gaps of 5+ min while Spot Check was open
+-- pace for one caller on one day (Eastern time): per-hour counts, idle gaps of 2+ min while Spot Check was open
 create or replace function public.sc_pace_for(p_caller bigint, d date) returns json
 language sql stable security definer set search_path = public as $$
   with ev as (
@@ -64,7 +64,7 @@ language sql stable security definer set search_path = public as $$
         select extract(hour from at at time zone 'America/New_York')::int h, count(*) n
           from ev where kind in ('sc_ok','sc_bad') group by 1) x), '[]'::json),
     'gaps', coalesce((select json_agg(json_build_object('from', pat, 'to', at, 'mins', round(extract(epoch from at - pat) / 60)) order by pat)
-        from ev where pk is not null and pk <> 'sc_close' and kind <> 'sc_open' and at - pat >= interval '5 minutes'), '[]'::json),
+        from ev where pk is not null and pk <> 'sc_close' and kind <> 'sc_open' and at - pat >= interval '2 minutes'), '[]'::json),
     'open_now', coalesce((select kind <> 'sc_close' and at > now() - interval '12 hours' from last_ev), false),
     'idle_since', (select at from last_ev where kind <> 'sc_close'))
 $$;

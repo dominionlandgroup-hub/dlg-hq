@@ -69,7 +69,7 @@ async function open(){
   if(!S.camps.length){$('scC').innerHTML='';$('scInfo').innerHTML='<h3>Nothing to check</h3><div class="scrow">No lists are waiting for a spot check right now.</div>';return}
   const keep=$('scC').value;$('scC').innerHTML=S.camps.map(c=>`<option value="${c.id}">${e(/^POOL/i.test(c.name)?'🏊 '+c.name:c.name)} (${(c.checked||0).toLocaleString()} of ${(c.records||0).toLocaleString()} checked)</option>`).join('');
   if(keep&&S.camps.some(c=>String(c.id)===keep))$('scC').value=keep;load()}
-function close(){$('scView').hidden=true;document.querySelector('#app .wrap').hidden=false;clearInterval(S.tick);S.tick=null;logEv('sc_close')}
+function close(){$('scIdlePop')?.remove();$('scView').hidden=true;document.querySelector('#app .wrap').hidden=false;clearInterval(S.tick);S.tick=null;logEv('sc_close')}
 // Dec 22, 2026 (Damien: "idle timer ... see how many she does an hour"): her screen shows how long since her last click and her count this hour.
 function logEv(k){if(PV||typeof TOK==='undefined'||!TOK)return;sb.rpc('caller_event',{tok:TOK,p_kind:k,p_ref:null}).then(()=>{},()=>{})}
 const hourNow=()=>new Date().getHours();
@@ -78,7 +78,14 @@ async function idleStart(){S.last=Date.now();clearInterval(S.tick);S.tick=setInt
 function idleDraw(){const el=$('scIdle');if(!el)return;if(PV){el.hidden=true;return}
   if(S.hourK!==hourNow()){S.hourK=hourNow();S.hourN=0}
   const sec=Math.floor((Date.now()-S.last)/1000),m=Math.floor(sec/60),ss=String(sec%60).padStart(2,'0');
-  el.textContent=`⏱ Idle ${m}:${ss} · 📊 This hour: ${S.hourN} lots`;el.classList.toggle('late',sec>=300)}
+  el.textContent=`⏱ Idle ${m}:${ss} · 📊 This hour: ${S.hourN} lots`;el.classList.toggle('late',sec>=IDLE_SEC);
+  // Dec 22, 2026 (Damien: "5 minutes is too long ... 2 minutes ... send her an alert"): pop-up after 2 minutes with no Good/Remove click
+  const pop=$('scIdlePop');if(sec>=IDLE_SEC&&!pop&&!$('scView').hidden){const d=document.createElement('div');d.id='scIdlePop';d.setAttribute('role','alert');
+    d.style.cssText='position:fixed;left:50%;top:80px;transform:translateX(-50%);z-index:9999;background:#b42318;color:#fff;border:2px solid #d4a017;border-radius:10px;padding:12px 18px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:12px;align-items:center';
+    d.innerHTML='<span>⏱ No Spot Check click in 2 minutes. Keep going, or start a break if you\'re stepping away.</span><button type="button" class="btn ghost" style="background:#fff">On it</button>';
+    d.querySelector('button').onclick=()=>{S.last=Date.now();d.remove();idleDraw()};document.body.appendChild(d)}
+  if(sec<IDLE_SEC&&pop)pop.remove()}
+const IDLE_SEC=120;
 async function pace(){const box=$('scInfo');box.innerHTML='Loading…';
   const t=v=>v?new Date(v).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'-';
   const hr=h=>((h%12)||12)+(h<12?' am':' pm');
@@ -86,10 +93,10 @@ async function pace(){const box=$('scInfo');box.innerHTML='Loading…';
   if(!L.length){box.innerHTML='<h3>⏱ Pace &amp; idle time</h3><div class="scrow">No Spot Check clicks yet today.</div><button class="btn ghost" onclick="SCK.go(0)">← Back to lots</button>';return}
   box.innerHTML='<h3>⏱ Pace &amp; idle time (today)</h3>'+L.map(c=>{const p=c.pace||{};const idle=p.open_now&&p.idle_since?Math.round((Date.now()-new Date(p.idle_since))/60000):null;
     const gm=(p.gaps||[]).reduce((a,g)=>a+(+g.mins||0),0);
-    return `<div class="scrow" style="margin-top:8px"><b>${e(c.who)}</b> · ✅ ${p.checked||0} checked · 🚫 ${p.removed||0} removed · first ${t(p.first)} · last ${t(p.last)}</div>
-     ${idle!==null?`<div class="scrow">${idle>=5?'🔴':'🟢'} Spot Check open now · idle ${idle} min</div>`:'<div class="scrow">⚪ Not in Spot Check right now</div>'}
+    return `<div class="scrow" style="margin-top:8px"><b>${e(c.who)}</b> · ${p.checked||0} checked: ✅ ${(p.checked||0)-(p.removed||0)} good · 🚫 ${p.removed||0} removed · first ${t(p.first)} · last ${t(p.last)}</div>
+     ${idle!==null?`<div class="scrow">${idle>=2?'🔴':'🟢'} Spot Check open now · idle ${idle} min</div>`:'<div class="scrow">⚪ Not in Spot Check right now</div>'}
      <table class="scpace"><tr><th>Hour</th><th>Lots</th></tr>${(p.hours||[]).map(h=>`<tr><td>${hr(h.h)}</td><td>${h.n}</td></tr>`).join('')}</table>
-     <div class="scrow" style="margin-top:6px"><b>Idle 5+ min:</b> ${(p.gaps||[]).length?`${(p.gaps||[]).length} times, ${gm} min total`:'none'}</div>
+     <div class="scrow" style="margin-top:6px"><b>Idle 2+ min:</b> ${(p.gaps||[]).length?`${(p.gaps||[]).length} times, ${gm} min total`:'none'}</div>
      ${(p.gaps||[]).map(g=>`<div class="scrow small">${t(g.from)} → ${t(g.to)} · ${g.mins} min</div>`).join('')}`}).join('')+
    '<div style="margin-top:10px"><button class="btn ghost" onclick="SCK.pace()">↻ Refresh</button> <button class="btn ghost" onclick="SCK.go(0)">← Back to lots</button></div>'}
 
