@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DLG HQ - Land Insights hand-off</title>
+<style>body{font:15px system-ui,sans-serif;background:#fff;color:#2b1840;padding:24px}b{color:#5b2a86}</style></head>
+<body><b>DLG HQ</b> · Land Insights hand-off<p id="m">Waiting for the export…</p>
+<script>
+// Dec 22, 2026 (Damien: export Land Insights lists into DLG HQ, never through Downloads).
+// Opened by Claude from the Land Insights tab. It takes the export CSV (only from app.landinsights.co) and keeps it in
+// this browser for DLG HQ's Import List to pick up. It saves nothing to the database and nothing to the computer's files.
+const OK_FROM='https://app.landinsights.co';
+function db(){return new Promise((ok,no)=>{const r=indexedDB.open('dlg-li',1);r.onupgradeneeded=()=>r.result.createObjectStore('exports',{keyPath:'name'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+addEventListener('message',async ev=>{
+  if(ev.origin!==OK_FROM||!ev.data||ev.data.type!=='li-export')return;
+  const {name,csv}=ev.data;if(typeof name!=='string'||typeof csv!=='string'||!name||csv.length>60e6)return;
+  const d=await db();await new Promise((ok,no)=>{const t=d.transaction('exports','readwrite');t.objectStore('exports').put({name,csv,at:new Date().toISOString(),rows:csv.split('\n').length-1});t.oncomplete=ok;t.onerror=()=>no(t.error)});
+  document.getElementById('m').textContent='Saved "'+name+'" for Import List. This window will close.';
+  ev.source&&ev.source.postMessage({type:'li-export-saved',name},OK_FROM);setTimeout(()=>window.close(),800)});
+if(window.opener)window.opener.postMessage({type:'li-bridge-ready'},OK_FROM);
+</script></body></html>
