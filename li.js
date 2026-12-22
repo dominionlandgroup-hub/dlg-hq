@@ -41,7 +41,7 @@
       const have = new Map();
       for (let i = 0; i < rs.length; i += 150) {
         const apns = rs.slice(i, i + 150).map(r => String(r.APN).trim());
-        const q = await sb.from('properties').select('id,apn,state,lat,lng,acres,address,city,zip,fields').eq('county', c).in('apn', apns);
+        const q = await sb.from('properties').select('id,apn,state,lat,lng,acres,address,city,zip,fields,tags').eq('county', c).in('apn', apns);
         (q.data || []).filter(p => !cst || !p.state || String(p.state).toUpperCase() === cst).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
       }
       for (const r of rs) {
@@ -50,13 +50,13 @@
         if (p) {
           const up = { fields: { ...(p.fields || {}), li }, updated_at: new Date().toISOString() };
           // Dec 22, 2026 (Damien: "this is fresh data with long and latitude"): Land Insights' map point and acres replace older ones
-          if (lat != null && lng != null) { up.lat = lat; up.lng = lng; } if (ac) up.acres = ac; const lg = s(r['Legal Description']); if (lg) up.legal = lg; if (!p.state && cst) up.state = cst; up.source = 'Land Insights';
+          if (lat != null && lng != null) { up.lat = lat; up.lng = lng; } if (ac) up.acres = ac; const lg = s(r['Legal Description']); if (lg) up.legal = lg; if (li.tax && li.tax.delinquent_since) { const tg = new Set(p.tags || []); tg.add('Tax Delinquent'); up.tags = [...tg]; } if (!p.state && cst) up.state = cst; up.source = 'Land Insights';
           // street address: only filled when DLG HQ has none with a house number (never overwrites one)
           const pa = s(r['Parcel Address']); if (pa && /^\s*\d+[A-Z]?\s+\S/i.test(pa) && !/\d/.test(p.address || '')) { up.address = pa; if (!p.city && s(r.City)) up.city = s(r.City); if (!p.zip && s(r.ZIP)) up.zip = s(r.ZIP); }
           const { error } = await sb.from('properties').update(up).eq('id', p.id); error ? fail++ : upd++;
         } else {
           const st = String(r.State || '').trim().toUpperCase();
-          const ins = { apn: a, address: s(r['Parcel Address']), city: s(r.City), state: st, zip: s(r.ZIP), county: c, county_state: c + ', ' + st, fips: s(r.FIPS), acres: ac, lat, lng, legal: s(r['Legal Description']), source: 'Land Insights', fields: { li } };
+          const ins = { apn: a, address: s(r['Parcel Address']), city: s(r.City), state: st, zip: s(r.ZIP), county: c, county_state: c + ', ' + st, fips: s(r.FIPS), acres: ac, lat, lng, legal: s(r['Legal Description']), source: 'Land Insights', fields: { li }, tags: li.tax && li.tax.delinquent_since ? ['Tax Delinquent'] : [] };
           const { error } = await sb.from('properties').insert(ins); error ? fail++ : add++;
         }
       }
@@ -110,7 +110,7 @@
         ${row('Market land value', v.mkt_land != null && v.mkt_land !== v.land ? money(v.mkt_land) : null)}${row('Yearly tax', t.yearly != null ? money(t.yearly) : null)}
         ${row('Back taxes', t.delinquent_since ? '<b style="color:#b45309">Delinquent since ' + esc(t.delinquent_since) + '</b>' : 'None shown')}
         ${row('Last sale', sl.date || sl.price ? [sl.date ? esc(sl.date) : null, sl.price ? money(sl.price) : null, sl.deed ? esc(sl.deed) : null].filter(Boolean).join(' · ') : null)}
-        ${row('Deed', sl.book ? `Book ${esc(sl.book)} / Page ${esc(sl.page || '')}` : null)}${row('Mortgage', m.amount ? money(m.amount) + (m.lender ? ' · ' + esc(m.lender) : '') : null)}
+        ${row('Deed', sl.book ? `Book ${esc(sl.book)} / Page ${esc(sl.page || '')}` : null)}${row('Legal description', p.legal ? esc(p.legal) : null)}${row('Latitude / longitude', p.lat != null ? `${(+p.lat).toFixed(6)}, ${(+p.lng).toFixed(6)}` : null)}${row('Mortgage', m.amount ? money(m.amount) + (m.lender ? ' · ' + esc(m.lender) : '') : null)}
       </table><table class="small" style="flex:1;min-width:220px">
         <tr><td colspan="2"><b>📐 The lot</b></td></tr>${row('County', p.county ? esc(p.county + ' County, ' + (p.state || '')) : null)}${row('Parcel (APN)', p.apn ? esc(p.apn) : null)}${row('Acres', p.acres != null ? (+p.acres).toFixed(2) : null)}
         ${row('Road frontage', lt.frontage_ft != null ? Math.round(lt.frontage_ft) + ' ft' : null)}${row('Slope', lt.avg_slope != null ? `avg ${pct(lt.avg_slope)} · max ${pct(lt.max_slope)}${lt.slope_over_10 ? ' · ' + pct(lt.slope_over_10) + ' of lot over 10%' : ''}` : null)}
