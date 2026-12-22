@@ -43,7 +43,8 @@ language sql stable security definer set search_path = public as $$
     from hub_targets h, jsonb_each(h.data) k, jsonb_array_elements(case when jsonb_typeof(k.value) = 'array' then k.value else '[]'::jsonb end) e
     left join properties p on p.id = (e ->> 'property_id')::bigint
     left join campaigns c on c.id = (e ->> 'campaign_id')::bigint
-    where h.key = 'spotcheck_removed') x $$;
+    where h.key = 'spotcheck_removed' and (e ->> 'at')::timestamptz >= timestamptz '2026-12-22 00:00 America/New_York'
+      and coalesce(e ->> 'by', '') <> 'Damien') x $$;  -- only the caller's removals from Dec 22 on; older ones stay saved
 revoke all on function public.owner_preview_sc_removed() from public, anon;
 grant execute on function public.owner_preview_sc_removed() to authenticated;
 
