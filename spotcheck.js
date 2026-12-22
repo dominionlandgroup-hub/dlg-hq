@@ -17,15 +17,22 @@ const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
 async function scParcel(p,tok){
   const box=$('sc_par');if(!box)return;box.innerHTML='<span class="small">Loading lot outline…</span>';
   if(SC.poly){SC.poly.remove();SC.poly=null}
-  if(!p.lat||!p.lng){box.innerHTML='<span class="small">No map pin for this lot.</span>';return}
   const sc=(p.state||'').toUpperCase()==='SC',cn=(p.county||'').replace(/ county$/i,'');
   const url=sc?SC_SRV[cn]:ST_URL;if(!url){box.innerHTML='<span class="small">No county map for this county yet.</span>';return}
   try{
-   // GET is steadier than POST; try the pin, then 40 m around it (Land Insights pins sometimes sit on the road), and if that misses too, say so.
-   const base={geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1};
+   // GET is steadier than POST; try the pin, then 40 m around it (Land Insights pins sometimes sit on the road).
+   // Dec 21 (Damien): Week 1 lots (older data) often have no pin or a pin off the lot, so NC lots also look the parcel up
+   // by county + parcel number in the statewide map, and the outline still shows.
+   const base={outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1};
+   const pt={geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects'};
    const q=async o=>{for(let t=0;t<3;t++){try{const r=await fetch(url+'?'+new URLSearchParams({...base,...o}));const j=await r.json();if(j&&!j.error)return j}catch(e){}await new Promise(r=>setTimeout(r,800))}return {}};
-   let j=await q({geometry:p.lng+','+p.lat});
-   if(!(j.features&&j.features.length))j=await q({geometry:p.lng+','+p.lat,distance:40,units:'esriSRUnit_Meter'});
+   let j={};
+   if(p.lat&&p.lng){j=await q({...pt,geometry:p.lng+','+p.lat});
+     if(!(j.features&&j.features.length))j=await q({...pt,geometry:p.lng+','+p.lat,distance:40,units:'esriSRUnit_Meter'})}
+   if(!(j.features&&j.features.length)&&!sc&&p.apn&&cn){const a=String(p.apn).trim().replace(/'/g,"''"),c=cn.replace(/'/g,"''");
+     j=await q({where:`cntyname='${c}' AND (parno='${a}' OR altparno='${a}')`})}
+   if(tok!==SC.tok)return;
+   if(!(j.features&&j.features.length)&&!(p.lat&&p.lng)){box.innerHTML='<span class="small">No map pin and the county map has no match for this parcel number.</span>';return}
    if(tok!==SC.tok)return;const f=j.features&&j.features[0];if(!f){box.innerHTML='<span class="small">County map has no parcel at this pin.</span>';return}
    const rings=(f.geometry&&f.geometry.rings||[]).map(rg=>rg.map(([x,y])=>[y,x]));
    if(rings.length){SC.poly=L.polygon(rings,{color:'#d4a017',weight:3,fillOpacity:0.08}).addTo(SC.map);SC.map.fitBounds(SC.poly.getBounds(),{maxZoom:19,padding:[40,40]})}
@@ -135,7 +142,7 @@ function scShowThrown(){
   $('sc_prog').innerHTML=`Lot ${Math.min(SC.i+1,SC.recs.length)} of ${SC.recs.length} · checked ${done} · put back ${back}`;
   if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} thrown-out lots and put ${back} back.</div>`;return}
   const p=r.p,l=r.l,m=SC.marks[r.id];const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
-  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}
+  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}else if(SC.mk){SC.mk.remove();SC.mk=null}
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">👍 You agreed: keep it out</span>':m==='back'?'<span class="scpill scok">↩️ Put back in the pool</span>':'<span class="scpill scnew">👀 Waiting on your review</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
@@ -169,7 +176,7 @@ function scShow(){
   if(!r){$('scinfo').innerHTML=`<h3>✅ Done</h3><div class="scrow">You checked ${done} lots and removed ${bad}.</div>`;return}
   const p=r.p,l=r.l,m=SC.marks[r.id];
   const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ');
-  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}
+  setTimeout(()=>SC.map&&SC.map.invalidateSize(),50);if(p.lat&&p.lng){SC.map.setView([p.lat,p.lng],18);if(SC.mk)SC.mk.remove();SC.mk=L.circleMarker([p.lat,p.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(SC.map)}else if(SC.mk){SC.mk.remove();SC.mk=null}
   const gm=p.lat?`https://www.google.com/maps/@?api=1&map_action=map&center=${p.lat},${p.lng}&zoom=19&basemap=satellite`:`https://www.google.com/maps/search/${encodeURIComponent(addr)}`;
   $('scinfo').innerHTML=`<div style="margin-bottom:8px">${m==='ok'?'<span class="scpill scok">✅ Good</span>':m==='bad'?'<span class="scpill scno">🚫 Removed</span>':'<span class="scpill scnew">👀 Waiting on your review</span> <span class="scpill scok">✅ Passed the lot checks</span>'}</div>
    <h3>${esc2(addr||'No street address')}</h3>
