@@ -30,7 +30,7 @@ async function scParcel(p,tok){
    if(p.lat&&p.lng){j=await q({...pt,geometry:p.lng+','+p.lat});
      if(!(j.features&&j.features.length))j=await q({...pt,geometry:p.lng+','+p.lat,distance:40,units:'esriSRUnit_Meter'})}
    if(!(j.features&&j.features.length)&&!sc&&p.apn&&cn){const a=String(p.apn).trim().replace(/'/g,"''"),c=cn.replace(/'/g,"''");
-     j=await q({where:`cntyname='${c}' AND (parno='${a}' OR altparno='${a}')`})}
+     const d=a.replace(/[^0-9A-Za-z]/g,'');j=await q({where:`cntyname='${c}' AND (parno='${a}' OR altparno='${a}' OR parno='${d}' OR altparno='${d}')`})}
    if(tok!==SC.tok)return;
    if(!(j.features&&j.features.length)&&!(p.lat&&p.lng)){box.innerHTML='<span class="small">No map pin and the county map has no match for this parcel number.</span>';return}
    if(tok!==SC.tok)return;const f=j.features&&j.features[0];if(!f){box.innerHTML='<span class="small">County map has no parcel at this pin.</span>';return}
