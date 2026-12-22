@@ -3,7 +3,7 @@
 // Same answers as Spot Check in DLG HQ: ✅ Good keeps the lot, 🚫 Remove takes the letter out of the campaign (can be put back).
 // Reads and saves through caller_sc_* (sql/caller_spotcheck.sql), signed in with her caller token.
 (function(){
-const S={camps:[],recs:[],i:0,cid:null,map:null,mk:null,poly:null,tok:0};
+const S={camps:[],recs:[],i:0,cid:null,map:null,mk:null,poly:null,tok:0,last:0,hourN:0,hourK:-1,tick:null};
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
 const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
@@ -35,7 +35,7 @@ async function leaflet(){if(window.L)return;await new Promise((ok,no)=>{const c=
 function ensureView(){if($('scView'))return;
   const st=document.createElement('style');st.textContent=`
    #app .wrap[hidden],#scView[hidden]{display:none!important}
-   #scView{padding:12px 16px}.scbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+   #scView{padding:12px 16px}.scidle{font-weight:700;color:#5b2a86;background:#f4effa;border:1px solid #d9c8ee;border-radius:8px;padding:4px 10px}.scidle.late{color:#fff;background:#b42318;border-color:#b42318}.scpace td,.scpace th{padding:3px 10px;border-bottom:1px solid #eee;text-align:left}.scbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
    .scbar select{min-width:0;max-width:100%;padding:8px;border:1px solid var(--line);border-radius:8px}
    .scw{display:flex;gap:16px;flex-wrap:wrap}.scmap{flex:1 1 520px;min-width:0;height:560px;max-height:62vh;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
    .scinfo{flex:1 1 320px;min-width:0;background:#fff;border:1px solid #e5def0;border-radius:12px;padding:16px}
@@ -49,7 +49,7 @@ function ensureView(){if($('scView'))return;
   v.innerHTML=`<div class="scbar"><b style="color:#5b2a86">🔍 Spot Check</b>${typeof PREVIEW!=='undefined'&&PREVIEW?'<span class="small">(preview: you see what she sees; marks only save when she clicks)</span>':''}
     <select id="scC" aria-label="List"></select>
     <select id="scN" aria-label="How many"><option value="left">Only lots not checked yet</option><option value="50">Random 50</option><option value="100">Random 100</option><option value="all">All lots</option></select>
-    <button class="btn" type="button" id="scGo">Start</button>${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.removed()">🚫 Removed lots</button>':''}<span class="small" id="scProg"></span>
+    <button class="btn" type="button" id="scGo">Start</button>${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.removed()">🚫 Removed lots</button>':''}${typeof PREVIEW!=='undefined'&&PREVIEW?'<button class="btn ghost" type="button" onclick="SCK.pace()">⏱ Pace &amp; idle time</button>':''}<span class="small" id="scProg"></span><span id="scIdle" class="scidle"></span>
     <button class="btn ghost" type="button" id="scBack" style="margin-left:auto">✖ Back to calling</button></div>
    <div class="scw"><div id="scMap" class="scmap"></div><div id="scInfo" class="scinfo">Loading…</div></div>`;
   document.querySelector('#app .wrap').after(v);
@@ -58,7 +58,7 @@ function ensureView(){if($('scView'))return;
     if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')why()})}
 
 async function open(){
-  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;window.scrollTo(0,0);
+  ensureView();document.querySelector('#app .wrap').hidden=true;$('scView').hidden=false;window.scrollTo(0,0);idleStart();
   try{await leaflet()}catch(err){$('scInfo').textContent=err.message;return}
   if(!S.map){S.map=L.map('scMap',{zoomControl:true}).setView([35.2,-80.8],9);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(S.map);
@@ -69,7 +69,29 @@ async function open(){
   if(!S.camps.length){$('scC').innerHTML='';$('scInfo').innerHTML='<h3>Nothing to check</h3><div class="scrow">No lists are waiting for a spot check right now.</div>';return}
   const keep=$('scC').value;$('scC').innerHTML=S.camps.map(c=>`<option value="${c.id}">${e(/^POOL/i.test(c.name)?'🏊 '+c.name:c.name)} (${(c.checked||0).toLocaleString()} of ${(c.records||0).toLocaleString()} checked)</option>`).join('');
   if(keep&&S.camps.some(c=>String(c.id)===keep))$('scC').value=keep;load()}
-function close(){$('scView').hidden=true;document.querySelector('#app .wrap').hidden=false}
+function close(){$('scView').hidden=true;document.querySelector('#app .wrap').hidden=false;clearInterval(S.tick);S.tick=null;logEv('sc_close')}
+// Dec 22, 2026 (Damien: "idle timer ... see how many she does an hour"): her screen shows how long since her last click and her count this hour.
+function logEv(k){if(PV||typeof TOK==='undefined'||!TOK)return;sb.rpc('caller_event',{tok:TOK,p_kind:k,p_ref:null}).then(()=>{},()=>{})}
+const hourNow=()=>new Date().getHours();
+async function idleStart(){S.last=Date.now();clearInterval(S.tick);S.tick=setInterval(idleDraw,1000);idleDraw();
+  if(PV)return;logEv('sc_open');try{const {data}=await sb.rpc('caller_sc_pace',{tok:TOK});S.hourN=(data&&data.hour)||0;S.hourK=hourNow()}catch(e){}idleDraw()}
+function idleDraw(){const el=$('scIdle');if(!el)return;if(PV){el.hidden=true;return}
+  if(S.hourK!==hourNow()){S.hourK=hourNow();S.hourN=0}
+  const sec=Math.floor((Date.now()-S.last)/1000),m=Math.floor(sec/60),ss=String(sec%60).padStart(2,'0');
+  el.textContent=`⏱ Idle ${m}:${ss} · 📊 This hour: ${S.hourN} lots`;el.classList.toggle('late',sec>=300)}
+async function pace(){const box=$('scInfo');box.innerHTML='Loading…';
+  const t=v=>v?new Date(v).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'-';
+  const hr=h=>((h%12)||12)+(h<12?' am':' pm');
+  let L=[];try{const {data,error}=await sb.rpc('owner_sc_pace',{});if(error)throw error;L=data||[]}catch(err){box.textContent='Could not load: '+err.message;return}
+  if(!L.length){box.innerHTML='<h3>⏱ Pace &amp; idle time</h3><div class="scrow">No Spot Check clicks yet today.</div><button class="btn ghost" onclick="SCK.go(0)">← Back to lots</button>';return}
+  box.innerHTML='<h3>⏱ Pace &amp; idle time (today)</h3>'+L.map(c=>{const p=c.pace||{};const idle=p.open_now&&p.idle_since?Math.round((Date.now()-new Date(p.idle_since))/60000):null;
+    const gm=(p.gaps||[]).reduce((a,g)=>a+(+g.mins||0),0);
+    return `<div class="scrow" style="margin-top:8px"><b>${e(c.who)}</b> · ✅ ${p.checked||0} checked · 🚫 ${p.removed||0} removed · first ${t(p.first)} · last ${t(p.last)}</div>
+     ${idle!==null?`<div class="scrow">${idle>=5?'🔴':'🟢'} Spot Check open now · idle ${idle} min</div>`:'<div class="scrow">⚪ Not in Spot Check right now</div>'}
+     <table class="scpace"><tr><th>Hour</th><th>Lots</th></tr>${(p.hours||[]).map(h=>`<tr><td>${hr(h.h)}</td><td>${h.n}</td></tr>`).join('')}</table>
+     <div class="scrow" style="margin-top:6px"><b>Idle 5+ min:</b> ${(p.gaps||[]).length?`${(p.gaps||[]).length} times, ${gm} min total`:'none'}</div>
+     ${(p.gaps||[]).map(g=>`<div class="scrow small">${t(g.from)} → ${t(g.to)} · ${g.mins} min</div>`).join('')}`}).join('')+
+   '<div style="margin-top:10px"><button class="btn ghost" onclick="SCK.pace()">↻ Refresh</button> <button class="btn ghost" onclick="SCK.go(0)">← Back to lots</button></div>'}
 
 async function load(){const cid=Number($('scC').value),n=$('scN').value;if(!cid)return;S.cid=cid;$('scInfo').textContent='Loading…';
   try{S.recs=await rpc('caller_sc_recs',{cid,only_left:n==='left',lim:n==='left'||n==='all'?10000:Number(n)})||[]}catch(err){$('scInfo').textContent='Could not load the lots: '+err.message;return}
@@ -126,9 +148,9 @@ async function removed(){const box=$('scInfo');box.innerHTML='Loading…';
    <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`}
 function go(d){S.i=Math.max(0,Math.min(S.recs.length,S.i+d));show()}
 async function mark(v,w){const r=S.recs[S.i];if(!r||S.busy)return;if(PV){toast('Preview only - nothing was saved');S.i++;show();return}S.busy=true;
-  try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
+  try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.last=Date.now();S.hourN++;idleDraw();S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
 async function undo(){const r=S.recs[S.i];if(!r)return;try{await rpc('caller_sc_undo',{cid:S.cid,rid:r.id});r.mark=null;show()}catch(err){toast('Not saved: '+err.message)}}
 
-window.SCK={open,close,go,mark,undo,why,rm,removed};
+window.SCK={open,close,go,mark,undo,why,rm,removed,pace};
 const btn=$('scBtn');if(btn)btn.onclick=open;
 })();
