@@ -2801,7 +2801,7 @@ async function editPropertyDetails(pid,dealId){
 async function savePropertyDetails(pid,dealId){
   const g=k=>($('pe_'+k)?.value||'').trim();const apn=g('apn');
   if(/^[A-Za-z]{2}$/.test(apn))return toast('That APN is a state code. Enter the parcel number.');
-  const {error}=await sb.from('properties').update({address:g('address')||null,city:g('city')||null,state:g('state')||null,zip:g('zip')||null,county:g('county')||null,apn:apn||null,acres:g('acres')===''?null:+g('acres'),legal:g('legal')||null,updated_at:new Date().toISOString()}).eq('id',pid);
+  const {error}=await sb.from('properties').update({address:g('address')||null,city:g('city')||null,state:g('state')?g('state').toUpperCase():null,...(g('state')?{county_state:g('state').toUpperCase()}:{}),zip:g('zip')||null,county:g('county')||null,apn:apn||null,acres:g('acres')===''?null:+g('acres'),legal:g('legal')||null,updated_at:new Date().toISOString()}).eq('id',pid);
   if(error)return toast(error.message);
   toast('Property saved');if(dealId)openDeal(dealId);else closeDrawer()}
 // Edit the contact's name fields directly (first, last, full name)
