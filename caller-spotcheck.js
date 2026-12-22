@@ -9,7 +9,7 @@ const money=v=>v>0?'$'+Math.round(v).toLocaleString():'$0';
 const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
 const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query'};
 
-const WHY=['Too small','Too big','House or building on it','Driveway easement','Power lines across building area','Too steep','Creek, wetland or flood','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
+const WHY=['Too small','House or building on it','Driveway easement','Power lines across building area','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
 const PV=typeof PREVIEW!=='undefined'&&PREVIEW,PVM={caller_sc_camps:'owner_preview_sc_camps',caller_sc_recs:'owner_preview_sc_recs',sc_removed:'owner_preview_sc_removed'};
 async function rpc(fn,args){if(PV&&!PVM[fn]){toast('Preview only - nothing was saved');throw new Error('Preview only - nothing was saved')}
   const {data,error}=PV?await sb.rpc(PVM[fn],args):await sb.rpc(fn,{tok:TOK,...args});if(error){if(/sign in again/i.test(error.message||''))signOut(true);throw error}return data}

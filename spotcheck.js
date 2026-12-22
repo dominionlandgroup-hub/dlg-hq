@@ -198,7 +198,7 @@ function scShow(){
 window.scGo=d=>{SC.i=Math.max(0,Math.min(SC.recs.length,SC.i+d));scShow()};
 
 // Dec 22, 2026 (Damien: "I need a reason why she threw it out"): Remove asks why; the reason is saved with the removed copy.
-const SC_WHY=['Too small','Too big','House or building on it','Driveway easement','Power lines across building area','Too steep','Creek, wetland or flood','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
+const SC_WHY=['Too small','House or building on it','Driveway easement','Power lines across building area','No road / landlocked','Dirt road','Odd shape / strip','Not vacant land (yard, common area)'];
 window.scWhy=function(){const b=document.querySelector('#scinfo .scbtns');if(!b)return;
   b.innerHTML='<div style="width:100%"><b>Why remove it?</b></div>'+SC_WHY.map((t,k)=>`<button class="btn scbad" onclick="scRm(${k})">${t}</button>`).join('')+
    '<input id="scWhyTx" placeholder="Other reason…" style="flex:1 1 180px;padding:8px;border:1px solid #ccc;border-radius:8px"><button class="btn scbad" onclick="scRm(-1)">Remove</button><button class="btn ghost" onclick="scGo(0)">Cancel</button>'};
