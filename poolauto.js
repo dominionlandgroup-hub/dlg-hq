@@ -71,6 +71,11 @@ async function run(force){
       if(!cand.length)break;
       const ids=cand.flatMap(x=>x.g.map(r=>r.id)),bad=new Set();for(let k=0;k<ids.length;k+=400){const {data,error:ge}=await sb.rpc('mail_guard_ids',{rids:ids.slice(k,k+400),md});if(ge)throw ge;(data||[]).forEach(h=>bad.add(h.record_id))}
       cand.forEach(x=>{if(!x.g.some(r=>bad.has(r.id))&&(TOP.has(x.c)||(cnt.get(x.c)||0)<CAP)){pick.push(x);cnt.set(x.c,(cnt.get(x.c)||0)+1)}})}
+    // SOFT CAP (Dec 23, 2026, Damien said yes): if the week still can't reach 5,000 letters with the 400 cap, fill the rest
+    // from the other counties (same spread order) so the mail house always gets a full 5,000 when the pool has them.
+    if(pick.length<need){const took=new Set(pick);let j=0;while(pick.length<need&&j<ordered.length){const cand=[];for(;j<ordered.length&&pick.length+cand.length<need;j++){const x=ordered[j];if(!took.has(x))cand.push(x)}
+      if(!cand.length)break;const ids=cand.flatMap(x=>x.g.map(r=>r.id)),bad=new Set();for(let k=0;k<ids.length;k+=400){const {data,error:ge}=await sb.rpc('mail_guard_ids',{rids:ids.slice(k,k+400),md});if(ge)throw ge;(data||[]).forEach(h=>bad.add(h.record_id))}
+      cand.forEach(x=>{if(!x.g.some(r=>bad.has(r.id))){pick.push(x);took.add(x)}})}}
     if(!pick.length)return unlock(L,'nothing ready for '+md);
     // 4. make the week if needed, move the owners in
     if(!target){const n=1+Math.max(0,...(wk||[]).map(num));const {data:nc,error:ne}=await sb.from('campaigns').insert({name:`Week ${n} - ${md} - Buyer areas`,drop_date:md,mail_status:'not_sent',channel:'mail',template:(last&&last.template)||pools[0].template||null,cost:0,records:0}).select('id,name,drop_date').single();if(ne)throw ne;target=nc;have={recs:[],n:0}}
