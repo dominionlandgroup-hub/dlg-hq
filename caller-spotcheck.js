@@ -55,6 +55,7 @@ function ensureView(){if($('scView'))return;
   document.querySelector('#app .wrap').after(v);
   $('scGo').onclick=load;$('scC').onchange=load;$('scN').onchange=load;$('scBack').onclick=close;
   document.addEventListener('keydown',ev=>{if($('scView').hidden||/INPUT|SELECT|TEXTAREA/.test(ev.target.tagName)||document.querySelector('dialog[open]'))return;
+    if(S.rmMode){const x=(S.rmQ||[])[S.rmI];if(ev.key==='ArrowLeft')rmGo(-1);else if(x&&(ev.key==='ArrowRight'||ev.key==='g'))rv(x.cid,x.rid,'ok');else if(x&&ev.key==='b')rv(x.cid,x.rid,'back');return}
     if(ev.key==='ArrowLeft')go(-1);else if(ev.key==='ArrowRight'||ev.key==='g')mark('ok');else if(ev.key==='x')why()})}
 
 async function open(){
@@ -149,18 +150,33 @@ function rm(k){const w=k>=0?WHY[k]:($('scWhy')?.value||'').trim();if(!w){toast('
 async function removed(){const box=$('scInfo');box.innerHTML='Loading…';
   if(!PV){box.innerHTML='<h3>🚫 Removed lots</h3><div class="scrow">Damien sees the full removed list from his preview.</div>';return}
   let L=[];try{L=await rpc('sc_removed',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
-  S.rmL=L;const cnt={};L.forEach(x=>{const k=x.why||'No reason given';cnt[k]=(cnt[k]||0)+1});
-  box.innerHTML=`<h3>🚫 Removed lots (${L.length})</h3><div id="rmOn" class="scrow" style="background:#fff6da;border-radius:8px;padding:6px">Tap 🗺 See it on any lot below and it shows on the map, outlined in gold.</div><div id="scPar" class="small" style="margin:6px 0;padding:6px;background:#faf7fd;border-radius:8px"></div><div class="scrow">${Object.entries(cnt).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<span class="scpill scno" style="margin:2px">${e(k)}: ${n}</span>`).join(' ')}</div>
-   <div style="max-height:420px;overflow:auto;margin-top:8px">${L.map(x=>`<div class="scrow rmrow" id="rmrow_${x.rid}" style="border-top:1px solid #eee;padding-top:6px"><b>${e(x.why||'No reason given')}</b> · ${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')} · parcel ${e(x.apn)} · ${x.acres!=null?Number(x.acres).toFixed(2)+' ac':''}<br><span class="small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</span>${x.verdict==='ok'?'<div><span class="scpill scok">👍 You said right call</span></div>':`<div class="scbtns" style="margin-top:6px"><input id="rvn_${x.rid}" placeholder="Note for her (optional)" style="flex:1 1 180px;padding:6px;border:1px solid #ccc;border-radius:8px"><button class="btn sm ghost" type="button" onclick="SCK.see(${x.rid})">🗺 See it</button><button class="btn sm" type="button" onclick="SCK.rv(${x.cid},${x.rid},'ok')">👍 Right call</button><button class="btn sm scgood" type="button" onclick="SCK.rv(${x.cid},${x.rid},'back')">↩️ Put back</button></div>`}</div>`).join('')||'<div class="scrow">Nothing removed yet.</div>'}</div>
-   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`;if(PV&&L.length)see(L[0].rid)}
+  // Dec 23, 2026 (Damien): review her removals one lot at a time like the main checker - map jumps to the lot,
+  // Right call / Put back saves and moves to the next one. Only lots he hasn't reviewed yet are shown.
+  S.rmL=L;S.rmQ=L.filter(x=>x.verdict!=='ok'&&x.verdict!=='back');S.rmI=0;S.rmDone=0;S.rmBack=0;S.rmMode=true;rmShow()}
+function rmShow(){const box=$('scInfo');const Q=S.rmQ||[],x=Q[S.rmI];
+  $('scProg').textContent=`Removed lot ${Math.min(S.rmI+1,Q.length)} of ${Q.length} · reviewed ${S.rmDone} · put back ${S.rmBack}`;
+  if(!x){S.rmMode=false;box.innerHTML=`<h3>✅ Done</h3><div class="scrow">You reviewed ${S.rmDone} removed lots and put ${S.rmBack} back in the POOL.</div><div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.go(0)">← Back to checking</button></div>`;return}
+  box.innerHTML=`<div style="margin-bottom:8px"><span class="scpill scno">🚫 She removed it: ${e(x.why||'No reason given')}</span></div>
+   <h3>${e([x.address,x.city,x.state,x.zip].filter(Boolean).join(', ')||'No street address')}</h3>
+   <div class="scrow"><b>Parcel:</b> ${e(x.apn||'')}${x.acres!=null?' · <b>Acres:</b> '+Number(x.acres).toFixed(2):''}</div>
+   <div class="scrow small">${e(x.who||'')} · ${x.at?new Date(x.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''} · ${e(x.list||'')}</div>
+   <div id="scPar" class="small" style="margin:6px 0;padding:6px;background:#faf7fd;border-radius:8px"></div>
+   <input id="rvn_${x.rid}" placeholder="Note for her (optional)" style="width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:8px;margin-top:6px">
+   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.rmGo(-1)">← Back</button><button class="btn scgood" type="button" onclick="SCK.rv(${x.cid},${x.rid},'ok')">👍 Right call → Next</button><button class="btn" type="button" style="background:#d4a017;color:#fff" onclick="SCK.rv(${x.cid},${x.rid},'back')">↩️ Put back → Next</button></div>
+   <div class="small muted" style="margin-top:8px">Keys: → or G = right call · B = put back · ← = back</div>
+   <div class="scbtns"><button class="btn ghost" type="button" onclick="SCK.rmExit()">✖ Stop reviewing</button></div>`;
+  see(x.rid)}
+function rmGo(d){S.rmI=Math.max(0,Math.min((S.rmQ||[]).length,S.rmI+d));rmShow()}
+function rmExit(){S.rmMode=false;go(0)}
 function see(rid){const x=(S.rmL||[]).find(z=>z.rid===rid);if(!x||!S.map)return;setTimeout(()=>S.map.invalidateSize(),50);
   if(S.mk){S.mk.remove();S.mk=null}if(x.lat&&x.lng){S.map.setView([x.lat,x.lng],18);S.mk=L.circleMarker([x.lat,x.lng],{radius:4,color:'#d4a017',weight:2,fillOpacity:1}).addTo(S.map)}
   document.querySelectorAll('.rmrow').forEach(d=>d.style.background='');const row=document.getElementById('rmrow_'+rid);if(row)row.style.background='#fff6da';
   const hd=document.getElementById('rmOn');if(hd)hd.innerHTML='🗺 <b>On the map now:</b> '+e([x.address,x.city].filter(Boolean).join(', ')||'parcel '+x.apn)+' · parcel '+e(x.apn)+'<br><span class="scpill scno">She removed it for: '+e(x.why||'no reason')+'</span>';
   window.scrollTo(0,0);S.tok++;parcel(x,S.tok);NB.load(S.map,x,nbUrl(x))}
-async function rv(cid,rid,verdict){const n=($('rvn_'+rid)||{}).value||null;
-  const {error}=await sb.rpc('owner_sc_review',{cid,rid,verdict,note:n});if(error){toast('Not saved: '+error.message);return}
-  toast(verdict==='back'?'Put back in the POOL - she will see it':'Saved: right call');removed()}
+async function rv(cid,rid,verdict){if(S.rvBusy)return;S.rvBusy=true;const n=($('rvn_'+rid)||{}).value||null;
+  try{const {error}=await sb.rpc('owner_sc_review',{cid,rid,verdict,note:n});if(error){toast('Not saved: '+error.message);return}
+  toast(verdict==='back'?'Put back in the POOL - she will see it':'Saved: right call');
+  const x=(S.rmQ||[])[S.rmI];if(x&&x.rid===rid){x.verdict=verdict;S.rmDone++;if(verdict==='back')S.rmBack++;S.rmI++}rmShow()}finally{S.rvBusy=false}}
 async function feedback(){const box=$('scInfo');box.innerHTML='Loading…';let L=[];try{L=await rpc('caller_sc_feedback',{})||[]}catch(err){box.textContent='Could not load: '+err.message;return}
   try{localStorage.setItem('scFbSeen',String(L.length?L[0].at:''))}catch(_){}fbBtn(L,true);
   box.innerHTML=`<h3>📝 Lots Damien put back (${L.length})</h3><div class="scrow small">These were removed, but Damien says they are good lots. Look at why, so you can keep lots like these next time.</div>
@@ -170,11 +186,11 @@ function fbBtn(L,seen){const b=$('scFb');if(!b)return;let last='';try{last=local
   const nw=seen?0:L.filter(x=>!last||x.at>last).length;b.textContent='📝 Damien put back ('+L.length+')'+(nw?' · '+nw+' new':'');b.style.borderColor=nw?'#b00020':'';
   if(nw&&!PV)toast('Damien put back '+nw+' lot'+(nw>1?'s':'')+' you removed. Tap 📝 to see why.')}
 async function fbCheck(){try{fbBtn(await rpc('caller_sc_feedback',{})||[],false)}catch(_){}}
-function go(d){S.i=Math.max(0,Math.min(S.recs.length,S.i+d));show()}
+function go(d){S.rmMode=false;S.i=Math.max(0,Math.min(S.recs.length,S.i+d));show()}
 async function mark(v,w){const r=S.recs[S.i];if(!r||S.busy)return;if(PV){toast('Preview only - nothing was saved');S.i++;show();return}S.busy=true;
   try{await rpc('caller_sc_mark',{cid:S.cid,rid:r.id,v,why:w||null});r.mark=v;r.why=w||null;S.last=Date.now();S.hourN++;idleDraw();S.i++;show()}catch(err){toast('Not saved: '+err.message)}finally{S.busy=false}}
 async function undo(){const r=S.recs[S.i];if(!r)return;try{await rpc('caller_sc_undo',{cid:S.cid,rid:r.id});r.mark=null;show()}catch(err){toast('Not saved: '+err.message)}}
 
-window.SCK={open,close,go,mark,undo,why,rm,removed,pace,rv,feedback,see};
+window.SCK={open,close,go,mark,undo,why,rm,removed,pace,rv,feedback,see,rmGo,rmExit};
 const btn=$('scBtn');if(btn)btn.onclick=open;
 })();
