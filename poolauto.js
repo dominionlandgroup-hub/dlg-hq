@@ -52,7 +52,12 @@ async function run(force){
       for(let k=0;k<ip.length;k+=200){const {data}=await sb.from('properties').select('id,county').in('id',ip.slice(k,k+200));(data||[]).forEach(x=>PC.set(x.id,norm(x.county)))}
       (cd||[]).forEach(x=>{const c=PC.get(x.property_id);if(c)MONEY.set(c,(MONEY.get(c)||0)+(+x.value||0)+0.01)})}
     const rankC=x=>MONEY.has(x.c)?-MONEY.get(x.c):(x.t===2?1:2);
-    const ordered=groups.map((x,j)=>[x,j]).sort((a,b)=>rankC(a[0])-rankC(b[0])||a[0].t-b[0].t||a[1]-b[1]).map(e=>e[0]);
+    // SPREAD EVENLY (Dec 23, 2026, Damien: "spread evenly to all my main campaigns, not heavy in one county"): each county's
+    // owners are spaced out evenly through the whole line, so every week gets its share of every county. When two counties
+    // land on the same spot, the one with more closed-deal money goes first; closed-deal towns go first inside a county.
+    const byC=new Map();groups.map((x,j)=>[x,j]).sort((a,b)=>a[0].t-b[0].t||a[1]-b[1]).forEach(([x])=>{if(!byC.has(x.c))byC.set(x.c,[]);byC.get(x.c).push(x)});
+    byC.forEach(list=>list.forEach((x,k)=>{x.pos=(k+0.5)/list.length}));
+    const ordered=groups.slice().sort((a,b)=>a.pos-b.pos||rankC(a)-rankC(b));
     // 3. take owners that pass the mail guard for this mail date
     const pick=[];let i=0;while(pick.length<need&&i<ordered.length){const cand=[];for(;i<ordered.length&&pick.length+cand.length<need;i++)cand.push(ordered[i]);
       const ids=cand.flatMap(x=>x.g.map(r=>r.id)),bad=new Set();for(let k=0;k<ids.length;k+=400){const {data,error:ge}=await sb.rpc('mail_guard_ids',{rids:ids.slice(k,k+400),md});if(ge)throw ge;(data||[]).forEach(h=>bad.add(h.record_id))}
