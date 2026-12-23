@@ -78,6 +78,8 @@ async function run(force){
     const tot=have.n+pick.length,lots=have.recs.length+rids.length,full=tot>=WMAX;
     const base=String(target.name).replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,'');
     await sb.from('campaigns').update({name:`${base} (${full?'5,000 letters':'building to 5,000'})`,records:lots,cost:+(tot*0.55).toFixed(2)}).eq('id',target.id);
+    // keep the pool counts on the Holding lists screen current (Dec 23, 2026) so Damien can watch the pool
+    for(const pc0 of pools){const {count}=await sb.from('campaign_records').select('id',{count:'exact',head:true}).eq('campaign_id',pc0.id);await sb.from('campaigns').update({records:count||0,cost:0}).eq('id',pc0.id)}
     note=`${target.name}: +${pick.length} letters (now ${tot.toLocaleString()})`;await unlock(L,note);if(typeof toast==='function')toast('📬 Pool top-up: '+note);
     if(full&&!force)setTimeout(()=>{L.last=null;run(true)},2000); // full: start the next week right away
   }catch(e){await unlock(L,'error: '+(e.message||e));console.warn('poolAuto',e)}}
