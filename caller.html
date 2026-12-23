@@ -955,7 +955,7 @@ function pickOut(o){OUT=o;$('heirWrap').classList.toggle('hidden',o!=='appointme
 function showEt(){const v=$('when').value;$('whenEt').textContent=v?`= ${etFmt(new Date(v))} for Damien`:''}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.badb');if(!b||!CUR)return;e.preventDefault();
   const r=[...document.querySelectorAll('input[name=ph]')].find(x=>x.value===b.dataset.bad);if(r)r.checked=true;$('other').value='';
-  pickOut('wrong_number');saveLog({preventDefault(){}})});
+  pickOut('wrong_number');$('talk').value='';$('note').value='Wrong number.';saveLog({preventDefault(){}})});
 // Dec 23, 2026 (Damien: "a way where Mary could call more people faster"): quick bar on top of every seller card.
 // The number to dial is ready, and No answer / Voicemail / Wrong number save in one tap (note filled in) and open the next seller.
 // She still dials every call herself from Quo (no auto-dialer).
@@ -974,7 +974,9 @@ async function quickOut(o){if(!CUR||!$('logForm'))return;const r=document.queryS
   await saveLog({preventDefault(){}});if($('qbar'))$('qbar').querySelectorAll('.qb').forEach(b=>b.disabled=false)}
 document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return;
   if(typeof MODE!=='undefined'&&MODE!=='sellers')return;const k=e.key.toLowerCase(),o=k==='n'?'no_answer':k==='v'?'voicemail':k==='w'?'wrong_number':null;if(o&&$('qbar')){e.preventDefault();quickOut(o)}});
-async function saveLog(e){e.preventDefault();$('logErr').textContent='';
+// Dec 23, 2026: a double click saved the same call twice (9 doubles in one hour) - one save at a time
+async function saveLog(e){e.preventDefault();if(window._saving)return;window._saving=true;try{return await saveLog0()}finally{window._saving=false}}
+async function saveLog0(){$('logErr').textContent='';
   const phone=$('other').value.trim()||(document.querySelector('input[name=ph]:checked')||{}).value||'';
   let note=$('note').value.split('\n').filter(l=>!/^[A-Za-z /]+:\s*$/.test(l)).join('\n').trim();
   if($('texted').checked)note=`Texted: ${phone}\n`+note;
