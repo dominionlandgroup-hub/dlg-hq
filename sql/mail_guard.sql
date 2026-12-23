@@ -83,7 +83,7 @@ begin
       from sib_props s join property_owners po on po.property_id = s.pid join leads l on l.id = po.lead_id where mg_bad_lead(l)
     union all
     select s.id, 'has a seller deal', l.full_name, null::date
-      from sib_leads s join deals d on d.lead_id = s.lid and coalesce(d.board,'seller') = 'seller' join leads l on l.id = s.lid)
+      from sib_leads s join deals d on d.lead_id = s.lid and coalesce(d.board,'seller') = 'seller' and coalesce(d.property_label,'') not like '📞%' join leads l on l.id = s.lid) -- Dec 23 2026: Mary's dialer cards don't hold mail
   select distinct on (x.id) x.id::bigint, x.reason::text, x.name::text, x.drop_date::date from (select * from bad union all select * from recent) x
   order by x.id, (x.reason = 'mailed within 60 days')
   $q$ using cids, md;
@@ -134,7 +134,7 @@ begin
       from sib_props s join property_owners po on po.property_id = s.pid join leads l on l.id = po.lead_id where mg_bad_lead(l)
     union all
     select s.id, 'has a seller deal', l.full_name, null::date
-      from sib_leads s join deals d on d.lead_id = s.lid and coalesce(d.board,'seller') = 'seller' join leads l on l.id = s.lid)
+      from sib_leads s join deals d on d.lead_id = s.lid and coalesce(d.board,'seller') = 'seller' and coalesce(d.property_label,'') not like '📞%' join leads l on l.id = s.lid) -- Dec 23 2026: Mary's dialer cards don't hold mail
   select distinct on (x.id) x.id::bigint, x.reason::text, x.name::text, x.drop_date::date from (select * from bad union all select * from recent) x
   order by x.id, (x.reason = 'mailed within 60 days')
   $q$ using rids, md;
