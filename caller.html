@@ -398,8 +398,8 @@ let CLK=null,CLKAT=0;
 // idle nudge: 15+ min clocked in and working with no call logged and no dial from her Quo line
 const IDLE_NUDGE_MIN=15;let LASTACT=Date.now(),PREVST=null;
 function markActive(){LASTACT=Date.now();const n=document.getElementById('idleNudge');if(n)n.remove()}
-// Dec 22, 2026 (Damien): Murray is spot checking, not calling, this week - no-call nudge paused until Mon Dec 28 (comes back on its own). Her clock/pay is not affected.
-const NUDGE_PAUSE_UNTIL=Date.parse('2026-12-28T05:00:00Z');
+// Dec 23, 2026 (Damien): Mary is back on seller calls - no-call nudge back on now.
+const NUDGE_PAUSE_UNTIL=0;
 function checkIdle(){if(PREVIEW||!CLK||CLK.state!=='working'||Date.now()<NUDGE_PAUSE_UNTIL){const n=document.getElementById('idleNudge');if(n)n.remove();return}
   const m=(Date.now()-LASTACT)/60000;if(m<IDLE_NUDGE_MIN||document.getElementById('idleNudge'))return;
   const d=document.createElement('div');d.id='idleNudge';d.className='nudge';d.setAttribute('role','alert');
