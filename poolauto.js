@@ -6,10 +6,10 @@
 //      fewer than 5,000 letters, and tops it up from the POOL campaigns.
 //   2. If every week is full, makes the next week (mail date one week after the newest) and fills it.
 //   3. Picks whole owners (one letter per owner/household, same counting as the rest of DLG HQ) in this order:
-//      closed-deal towns first, then buy-box areas, then agent areas (hub_targets 'buyer_areas_2027'). Lots outside
-//      those areas stay in the pool. Counties are mixed inside each group so no county gets hit all at once.
+//      counties where he closed deals, most money first (Mecklenburg on top), then buy-box areas, then agent areas
+//      (hub_targets 'buyer_areas_2027'). Lots outside those areas stay in the pool.
 //   4. Every lot goes through the mail guard (sql/mail_guard.sql) for that mail date: 60-day gap, Do Not Mail,
-//      Due Diligence, Not Selling and open seller deals are skipped and stay in the pool.
+//      Due Diligence and Not Selling are skipped and stay in the pool. Mary's dialer cards are NOT held.
 //   5. Lots keep their offer codes. Amount spent = letters x $0.55, only for letters actually in the campaign.
 (function(){
 const LOCK='pool_auto',EVERY=6*3600e3,WMAX=5000,POOLN=/^POOL\b/i;
@@ -45,7 +45,14 @@ async function run(force){
     const all=target&&have?recs.concat(have.recs):recs;ownIndex(all);const taken=new Set(target&&have?have.recs.map(ownKey):[]);
     const G=new Map();recs.forEach(r=>{const k=ownKey(r);if(taken.has(k))return;if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
     const groups=[...G.values()].map(g=>({g,t:Math.min(...g.map(r=>tier(r.property_id))),c:norm((PR.get(g[0].property_id)||{}).county)})).filter(x=>x.t<=3);
-    const ordered=[];for(const t of [1,2,3]){const by=new Map();groups.filter(x=>x.t===t).forEach(x=>{if(!by.has(x.c))by.set(x.c,[]);by.get(x.c).push(x)});const qs=[...by.values()];let more=true;while(more){more=false;for(const q of qs)if(q.length){ordered.push(q.shift());more=true}}}
+    // ORDER (Dec 23, 2026, Damien: "the places I close deals, the most money first, Mecklenburg at the top"):
+    // counties where he closed deals, ranked by total assignment fees (deals.value on closed deals), then buy-box-only
+    // counties, then agent areas. Inside a county, closed-deal towns go first. New lots added to the pool follow the same order.
+    const MONEY=new Map();{const {data:cd}=await sb.from('deals').select('value,property_id').or('stage_id.eq.16,status.eq.won').limit(5000);const ip=[...new Set((cd||[]).map(x=>x.property_id).filter(Boolean))],PC=new Map();
+      for(let k=0;k<ip.length;k+=200){const {data}=await sb.from('properties').select('id,county').in('id',ip.slice(k,k+200));(data||[]).forEach(x=>PC.set(x.id,norm(x.county)))}
+      (cd||[]).forEach(x=>{const c=PC.get(x.property_id);if(c)MONEY.set(c,(MONEY.get(c)||0)+(+x.value||0)+0.01)})}
+    const rankC=x=>MONEY.has(x.c)?-MONEY.get(x.c):(x.t===2?1:2);
+    const ordered=groups.map((x,j)=>[x,j]).sort((a,b)=>rankC(a[0])-rankC(b[0])||a[0].t-b[0].t||a[1]-b[1]).map(e=>e[0]);
     // 3. take owners that pass the mail guard for this mail date
     const pick=[];let i=0;while(pick.length<need&&i<ordered.length){const cand=[];for(;i<ordered.length&&pick.length+cand.length<need;i++)cand.push(ordered[i]);
       const ids=cand.flatMap(x=>x.g.map(r=>r.id)),bad=new Set();for(let k=0;k<ids.length;k+=400){const {data,error:ge}=await sb.rpc('mail_guard_ids',{rids:ids.slice(k,k+400),md});if(ge)throw ge;(data||[]).forEach(h=>bad.add(h.record_id))}
@@ -61,4 +68,11 @@ async function run(force){
     if(full&&!force)setTimeout(()=>{L.last=null;run(true)},2000); // full: start the next week right away
   }catch(e){await unlock(L,'error: '+(e.message||e));console.warn('poolAuto',e)}}
 window.poolAuto=()=>{run(false)};window.poolAutoNow=()=>run(true);
+// Rebuild (Dec 23, 2026): put every not-yet-mailed Week campaign's lots back in the pool, then refill the weeks in order.
+window.poolRebuild=async function(onp){const today=new Date().toISOString().slice(0,10);
+  const {data:wk}=await sb.from('campaigns').select('id,name,drop_date,mail_status').ilike('name','Week %').gte('drop_date',today).lt('drop_date','2099-01-01');
+  const open=(wk||[]).filter(x=>!x.mail_status||x.mail_status==='not_sent');const {data:pc}=await sb.from('campaigns').select('id,name,drop_date').ilike('name','POOL%').gte('drop_date','2099-01-01').order('id');const pool=(pc||[]).find(x=>POOLN.test(x.name));if(!pool)throw new Error('no pool');
+  for(const w of open){for(;;){const {data}=await sb.from('campaign_records').select('id').eq('campaign_id',w.id).limit(1000);if(!data||!data.length)break;const {error}=await sb.from('campaign_records').update({campaign_id:pool.id}).in('id',data.map(x=>x.id));if(error)throw error;onp&&onp('back to pool: '+w.name)}
+    await sb.from('campaigns').update({records:0,cost:0,name:String(w.name).replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,'')+' (building to 5,000)'}).eq('id',w.id)}
+  for(let n=0;n<30;n++){const before=await sb.from('hub_targets').select('data').eq('key',LOCK).maybeSingle();await run(true);const after=await sb.from('hub_targets').select('data').eq('key',LOCK).maybeSingle();const note=after.data&&after.data.data&&after.data.data.note||'';onp&&onp(note);if(/nothing ready|pool empty|error/.test(note))break;if(!/now 5,000|now [5-9],\d{3}/.test(note))break}};
 })();
