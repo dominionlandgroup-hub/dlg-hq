@@ -22,7 +22,7 @@ async function unlock(d,note){d.running=null;d.last=new Date().toISOString();d.n
 async function letters(cid){const recs=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id,'+OWN_SEL).eq('campaign_id',cid).order('id').range(f,f+999);if(error)throw error;recs.push(...(data||[]));if(!data||data.length<1000)break}
   return {recs,n:recs.length?letterCount(recs):0}}
 async function run(force){
-  if(!window.sb||typeof poolRecs!=='function')return;const L=force?{}:await lock();if(!L)return;let note='';
+  if(typeof sb==='undefined'||typeof poolRecs!=='function')return;const L=force?{}:await lock();if(!L)return;let note='';
   try{
     // 1. newest Week campaign not yet at the mail house
     const {data:wk,error}=await sb.from('campaigns').select('id,name,drop_date,mail_status,template').ilike('name','Week %').lt('drop_date','2099-01-01').order('drop_date',{ascending:false}).limit(50);if(error)throw error;
