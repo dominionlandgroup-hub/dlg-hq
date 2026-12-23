@@ -74,7 +74,13 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .hbtn{border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;border-radius:9px;padding:6px 12px;font-weight:700}
 .called{font-size:12px;font-weight:700;color:#1a7f4b;background:#e6f4ec;border-radius:6px;padding:1px 7px;white-space:nowrap}.called:empty{display:none}
 .badb{border:1px solid var(--red);background:#fff;color:var(--red);border-radius:7px;padding:2px 9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
-.callb{background:var(--green);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.qbar{position:sticky;top:0;z-index:6;background:#fff;border:2px solid var(--gold);border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px;box-shadow:0 4px 14px rgba(92,41,119,.12)}
+.qnum{display:flex;flex-direction:column;min-width:150px}.qnum b{font-size:20px;color:var(--brand)}
+.qcall{background:var(--brand);color:#fff;border-radius:10px;padding:10px 18px;font-weight:800;text-decoration:none;font-size:16px}
+.qouts{display:flex;flex-wrap:wrap;gap:8px}.qb{border:1px solid #d9c8ea;background:var(--chip);color:var(--ink);border-radius:9px;padding:9px 12px;font-weight:700;cursor:pointer;font-size:14px}
+.qb:hover{border-color:var(--brand)}.qb kbd{font-size:11px;background:#fff;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;color:var(--muted)}
+.qhint{flex-basis:100%;color:var(--muted)}#qPace{flex-basis:100%;font-weight:700;color:var(--brand)}
+.callb{background:var(--brand);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
 .hbtn.hot{background:var(--gold);border-color:var(--gold);color:#231b30}
 #missed .mc{margin:10px 12px;border:2px solid #c0392b;background:#fdecea;border-radius:10px;padding:10px 12px}#missed h3{margin:0 0 6px;color:#a52a1d;font-size:14px}#missed button{display:block;width:100%;text-align:left;background:#fff;border:1px solid #f0c4bf;border-radius:8px;padding:7px 9px;margin-top:6px;font:inherit;cursor:pointer}#missed small{color:#7a3b34}
 .pv{background:#fbf1d8;color:#6b4a00;border-bottom:1px solid #efe1b8;padding:8px 16px;font-size:13.5px}
@@ -420,6 +426,7 @@ async function clockDo(k){if(k==='out'&&!confirm('Clock out for the day?'))retur
   try{const c=await rpc('caller_clock',{tok:TOK,p_kind:k});await loadClock(c);toast({in:'Clocked in',out:'Clocked out',break_start:'Break started (paid, 15 min)',break_end:'Back from break',lunch_start:'Lunch started (unpaid)',lunch_end:'Back from lunch'}[k])}catch(e){toast(e.message)}}
 setInterval(drawClock,30000);
 async function loadStats(s){try{s=s||await rpc('caller_stats',{tok:TOK})}catch(e){return}
+  window._callsToday=s.calls||0;setTimeout(()=>{try{qPace()}catch(e){}},0);
   window.REVIEWS=s.reviews||[];setTimeout(noteAlert,800);window.MENAME=s.name||'';if(isDamien()&&!window.__agentsOnly){window.__agentsOnly=1;/* Dec 13, 2026 (Damien): his caller login shows only his buyer's-agent dialer; the seller/builder caller and its stats are for Mary */const f=document.createElement('iframe');f.src='dialer.html';f.title='Agents dialer';f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#fff';document.body.appendChild(f);document.body.style.overflow='hidden';[...document.body.children].forEach(c=>{if(c!==f)c.style.visibility='hidden'})}$('meName').textContent=(PREVIEW?'Previewing as ':'')+(s.name||'');window.LINE=(d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):'')(String(s.line||'').replace(/\D/g,'').slice(-10))||'(704) 275-5457';window.CALLNAME=(s.call_name||'').trim()||String(s.name||'').trim().split(/\s+/)[0]||'';
   if(MODE==='agents'){
   // Dec 17, 2026 (Damien): same goals on every screen - agent calls today and buy boxes this week, against the targets
@@ -812,7 +819,7 @@ async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('mai
   let L;try{L=await rpc('caller_lead',{tok:TOK,did:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadQueue();return}
   CUR=L;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=phonesFrom(L);
-  $('main').innerHTML=verseHtml(L.deal_id||id)+`<div class="rules"><b>Before you dial:</b> read the lead card below - call the person under "Call first," mobile first, then every other heir on the card. A lead isn't a miss until every heir's numbers have been tried. Call from your Quo line ${window.LINE||'(704) 275-5457'}. Never give a price or an offer - Damien does that. Book the call with Damien on his booking page.</div>
+  $('main').innerHTML=quickBar(L,P)+verseHtml(L.deal_id||id)+`<div class="rules"><b>Before you dial:</b> read the lead card below - call the person under "Call first," mobile first, then every other heir on the card. A lead isn't a miss until every heir's numbers have been tried. Call from your Quo line ${window.LINE||'(704) 275-5457'}. Never give a price or an offer - Damien does that. Book the call with Damien on his booking page.</div>
   
   <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">say it to the person you're calling</span>
      <span class="ttl"><button type="button" class="tbtn" data-t="Mr." aria-pressed="false">Mr.</button><button type="button" class="tbtn" data-t="Ms." aria-pressed="true">Ms.</button></span>
@@ -862,7 +869,8 @@ async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('mai
   document.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tbtn').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawLine()});
   $('lname').oninput=drawLine;drawLine();
   document.querySelectorAll('.callb').forEach(a=>a.onclick=()=>{const r=a.closest('.ph').querySelector('input[type=radio]');if(r){r.checked=true;syncPerson()}});
-  document.querySelectorAll('input[name=ph]').forEach(r=>r.onchange=syncPerson);syncPerson();
+  document.querySelectorAll('input[name=ph]').forEach(r=>r.onchange=()=>{syncPerson();qSync()});syncPerson();qSync();
+  document.querySelectorAll('.qb').forEach(b=>b.onclick=()=>quickOut(b.dataset.q));qPace();window.scrollTo(0,0);
   $('txSend').onclick=sendText;
   $('txCopy').onclick=async()=>{if(!$('lname').value.trim()){toast('Type their last name first');$('lname').focus();return}
     const r=document.querySelector('input[name=ph]:checked'),ctx=r?r.closest('.ph').querySelector('.ctx').textContent:'';
@@ -948,6 +956,24 @@ function showEt(){const v=$('when').value;$('whenEt').textContent=v?`= ${etFmt(n
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.badb');if(!b||!CUR)return;e.preventDefault();
   const r=[...document.querySelectorAll('input[name=ph]')].find(x=>x.value===b.dataset.bad);if(r)r.checked=true;$('other').value='';
   pickOut('wrong_number');saveLog({preventDefault(){}})});
+// Dec 23, 2026 (Damien: "a way where Mary could call more people faster"): quick bar on top of every seller card.
+// The number to dial is ready, and No answer / Voicemail / Wrong number save in one tap (note filled in) and open the next seller.
+// She still dials every call herself from Quo (no auto-dialer).
+function quickBar(L,P){if(L.stage===SKIP_STAGE)return '';const g=P.find(p=>!p.bad);if(!g)return '';const d=g.fmt.replace(/\D/g,'').slice(-10);
+  return `<div class="qbar" id="qbar"><div class="qnum"><span class="small muted">Dial now</span><b id="qNum">${esc(g.fmt)}</b><span class="small muted" id="qWho"></span></div>
+   <a class="qcall" id="qCall" href="tel:+1${d}">📞 Call</a>
+   <div class="qouts"><button type="button" class="qb" data-q="no_answer">📵 No answer<kbd>N</kbd></button><button type="button" class="qb" data-q="voicemail">📮 Left voicemail<kbd>V</kbd></button><button type="button" class="qb" data-q="wrong_number">❌ Wrong number<kbd>W</kbd></button></div>
+   <div class="small qhint">One tap saves it and opens the next seller. Talked to someone? Use "Log this call" below.</div><div class="small" id="qPace"></div></div>`}
+function qSync(){const r=document.querySelector('input[name=ph]:checked');if(!r||!$('qNum'))return;const d=r.value.replace(/\D/g,'').slice(-10);
+  $('qNum').textContent=r.value;$('qCall').href='tel:+1'+d;const c=r.closest('.ph')&&r.closest('.ph').querySelector('.ctx');$('qWho').textContent=c?whoLabel(c.textContent).split(' · ')[0]:''}
+function qPace(){const el=$('qPace');if(!el)return;const n=+(window._callsToday||0),c=CLK;let mins=c?c.today_minutes||0:0;if(c&&c.state==='working')mins+=(Date.now()-CLKAT)/60000;
+  el.textContent=mins>=15?`📈 ${n} calls today · ${(n/(mins/60)).toFixed(1)} per hour`:`📈 ${n} calls today`}
+async function quickOut(o){if(!CUR||!$('logForm'))return;const r=document.querySelector('input[name=ph]:checked');if(!r)return toast('No good number left on this lead');
+  if($('qbar'))$('qbar').querySelectorAll('.qb').forEach(b=>b.disabled=true);
+  $('other').value='';pickOut(o);$('talk').value='';$('note').value=o==='no_answer'?'No answer.':o==='voicemail'?'Left voicemail.':'Wrong number.';
+  await saveLog({preventDefault(){}});if($('qbar'))$('qbar').querySelectorAll('.qb').forEach(b=>b.disabled=false)}
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable))return;
+  if(typeof MODE!=='undefined'&&MODE!=='sellers')return;const k=e.key.toLowerCase(),o=k==='n'?'no_answer':k==='v'?'voicemail':k==='w'?'wrong_number':null;if(o&&$('qbar')){e.preventDefault();quickOut(o)}});
 async function saveLog(e){e.preventDefault();$('logErr').textContent='';
   const phone=$('other').value.trim()||(document.querySelector('input[name=ph]:checked')||{}).value||'';
   let note=$('note').value.split('\n').filter(l=>!/^[A-Za-z /]+:\s*$/.test(l)).join('\n').trim();
