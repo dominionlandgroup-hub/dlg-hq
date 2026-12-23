@@ -57,16 +57,20 @@ async function run(force){
     // land on the same spot, the one with more closed-deal money goes first; closed-deal towns go first inside a county.
     const byC=new Map();groups.map((x,j)=>[x,j]).sort((a,b)=>a[0].t-b[0].t||a[1]-b[1]).forEach(([x])=>{if(!byC.has(x.c))byC.set(x.c,[]);byC.get(x.c).push(x)});
     byC.forEach(list=>list.forEach((x,k)=>{x.pos=(k+0.5)/list.length+(x.t===3?1:0)})); // agent areas go after closed-deal and buy-box areas
+    // MONEY FIRST (Dec 23, 2026, Damien said yes): the top 10 closed-deal counties by money go first every week, in money
+    // order, with no cap. The rest fills in spread evenly with the 400-per-county cap; agent areas last.
+    const TOP=new Set([...MONEY.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10).map(e=>e[0]));
+    groups.forEach(x=>{if(TOP.has(x.c))x.pos=-1});
     const ordered=groups.slice().sort((a,b)=>a.pos-b.pos||rankC(a)-rankC(b));
     // 3. take owners that pass the mail guard for this mail date
     // COUNTY CAP (Dec 23, 2026, Damien said yes): no more than 400 letters from one county in one week, so no county piles up.
     const CAP=400,cnt=new Map();
     if(have&&have.recs.length){const hp=[...new Set(have.recs.map(r=>r.property_id).filter(Boolean))],HC=new Map();for(let k=0;k<hp.length;k+=300){const {data}=await sb.from('properties').select('id,county').in('id',hp.slice(k,k+300));(data||[]).forEach(x=>HC.set(x.id,norm(x.county)))}
       const seen=new Set();have.recs.forEach(r=>{const k=ownKey(r);if(seen.has(k))return;seen.add(k);const c=HC.get(r.property_id)||'';cnt.set(c,(cnt.get(c)||0)+1)})}
-    const pick=[];let i=0;while(pick.length<need&&i<ordered.length){const cand=[],tent=new Map(cnt);for(;i<ordered.length&&pick.length+cand.length<need;i++){const x=ordered[i];if((tent.get(x.c)||0)>=CAP)continue;tent.set(x.c,(tent.get(x.c)||0)+1);cand.push(x)}
+    const pick=[];let i=0;while(pick.length<need&&i<ordered.length){const cand=[],tent=new Map(cnt);for(;i<ordered.length&&pick.length+cand.length<need;i++){const x=ordered[i];if(!TOP.has(x.c)&&(tent.get(x.c)||0)>=CAP)continue;tent.set(x.c,(tent.get(x.c)||0)+1);cand.push(x)}
       if(!cand.length)break;
       const ids=cand.flatMap(x=>x.g.map(r=>r.id)),bad=new Set();for(let k=0;k<ids.length;k+=400){const {data,error:ge}=await sb.rpc('mail_guard_ids',{rids:ids.slice(k,k+400),md});if(ge)throw ge;(data||[]).forEach(h=>bad.add(h.record_id))}
-      cand.forEach(x=>{if(!x.g.some(r=>bad.has(r.id))&&(cnt.get(x.c)||0)<CAP){pick.push(x);cnt.set(x.c,(cnt.get(x.c)||0)+1)}})}
+      cand.forEach(x=>{if(!x.g.some(r=>bad.has(r.id))&&(TOP.has(x.c)||(cnt.get(x.c)||0)<CAP)){pick.push(x);cnt.set(x.c,(cnt.get(x.c)||0)+1)}})}
     if(!pick.length)return unlock(L,'nothing ready for '+md);
     // 4. make the week if needed, move the owners in
     if(!target){const n=1+Math.max(0,...(wk||[]).map(num));const {data:nc,error:ne}=await sb.from('campaigns').insert({name:`Week ${n} - ${md} - Buyer areas`,drop_date:md,mail_status:'not_sent',channel:'mail',template:(last&&last.template)||pools[0].template||null,cost:0,records:0}).select('id,name,drop_date').single();if(ne)throw ne;target=nc;have={recs:[],n:0}}
