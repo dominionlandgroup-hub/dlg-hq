@@ -56,7 +56,7 @@ async function run(force){
     // owners are spaced out evenly through the whole line, so every week gets its share of every county. When two counties
     // land on the same spot, the one with more closed-deal money goes first; closed-deal towns go first inside a county.
     const byC=new Map();groups.map((x,j)=>[x,j]).sort((a,b)=>a[0].t-b[0].t||a[1]-b[1]).forEach(([x])=>{if(!byC.has(x.c))byC.set(x.c,[]);byC.get(x.c).push(x)});
-    byC.forEach(list=>list.forEach((x,k)=>{x.pos=(k+0.5)/list.length}));
+    byC.forEach(list=>list.forEach((x,k)=>{x.pos=(k+0.5)/list.length+(x.t===3?1:0)})); // agent areas go after closed-deal and buy-box areas
     const ordered=groups.slice().sort((a,b)=>a.pos-b.pos||rankC(a)-rankC(b));
     // 3. take owners that pass the mail guard for this mail date
     const pick=[];let i=0;while(pick.length<need&&i<ordered.length){const cand=[];for(;i<ordered.length&&pick.length+cand.length<need;i++)cand.push(ordered[i]);
