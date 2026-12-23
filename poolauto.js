@@ -14,6 +14,7 @@
 (function(){
 const LOCK='pool_auto',EVERY=6*3600e3,WMAX=5000,POOLN=/^POOL\b/i;
 const norm=x=>String(x||'').toLowerCase().replace(/\s*county\.?$/,'').replace(/[^a-z ]/g,'').trim();
+const usd=d=>{const [y,m,dd]=String(d).split('-');return `${m}/${dd}/${y}`}; // 12/28/2026 (Damien: no backwards dates)
 const addDays=(d,n)=>{const t=new Date(d+'T12:00:00');t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)};
 async function lock(){const {data}=await sb.from('hub_targets').select('data').eq('key',LOCK).maybeSingle();const d=(data&&data.data)||{};
   const now=Date.now();if(d.running&&now-new Date(d.running).getTime()<30*60e3)return null;if(d.last&&now-new Date(d.last).getTime()<EVERY)return null;
@@ -78,16 +79,46 @@ async function run(force){
       cand.forEach(x=>{if(!x.g.some(r=>bad.has(r.id))){pick.push(x);took.add(x)}})}}
     if(!pick.length)return unlock(L,'nothing ready for '+md);
     // 4. make the week if needed, move the owners in
-    if(!target){const n=1+Math.max(0,...(wk||[]).map(num));const {data:nc,error:ne}=await sb.from('campaigns').insert({name:`Week ${n} - ${md} - Buyer areas`,drop_date:md,mail_status:'not_sent',channel:'mail',template:(last&&last.template)||pools[0].template||null,cost:0,records:0}).select('id,name,drop_date').single();if(ne)throw ne;target=nc;have={recs:[],n:0}}
+    if(!target){const n=1+Math.max(0,...(wk||[]).map(num));const {data:nc,error:ne}=await sb.from('campaigns').insert({name:`Week ${n} - ${usd(md)} - Buyer areas`,drop_date:md,mail_status:'not_sent',channel:'mail',template:(last&&last.template)||pools[0].template||null,cost:0,records:0}).select('id,name,drop_date').single();if(ne)throw ne;target=nc;have={recs:[],n:0}}
     const rids=pick.flatMap(x=>x.g.map(r=>r.id));for(let k=0;k<rids.length;k+=300){const {error:ue}=await sb.from('campaign_records').update({campaign_id:target.id}).in('id',rids.slice(k,k+300));if(ue)throw ue}
     const tot=have.n+pick.length,lots=have.recs.length+rids.length,full=tot>=WMAX;
     const base=String(target.name).replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,'');
     await sb.from('campaigns').update({name:`${base} (${full?'5,000 letters':'building to 5,000'})`,records:lots,cost:+(tot*0.55).toFixed(2)}).eq('id',target.id);
     // keep the pool counts on the Holding lists screen current (Dec 23, 2026) so Damien can watch the pool
     for(const pc0 of pools){const {count}=await sb.from('campaign_records').select('id',{count:'exact',head:true}).eq('campaign_id',pc0.id);await sb.from('campaigns').update({records:count||0,cost:0}).eq('id',pc0.id)}
-    note=`${target.name}: +${pick.length} letters (now ${tot.toLocaleString()})`;await unlock(L,note);if(typeof toast==='function')toast('📬 Pool top-up: '+note);
+    note=`${target.name}: +${pick.length} letters (now ${tot.toLocaleString()})`;await unlock(L,note);if(!full)summary().then(()=>window.poolCard&&poolCard());if(typeof toast==='function')toast('📬 Pool top-up: '+note);
     if(full&&!force)setTimeout(()=>{L.last=null;run(true)},2000); // full: start the next week right away
   }catch(e){await unlock(L,'error: '+(e.message||e));console.warn('poolAuto',e)}}
+// POOL SUMMARY (Dec 23, 2026, Damien: "I need to see how many campaigns I got, how much is in the pool and how much is being released").
+// Saved in hub_targets 'pool_summary' after every run and shown as a card at the top of the Campaigns page.
+async function summary(){try{
+  const {data:pc}=await sb.from('campaigns').select('id,name,drop_date').ilike('name','POOL%').gte('drop_date','2099-01-01');const pools=(pc||[]).filter(x=>POOLN.test(x.name));if(!pools.length)return;
+  const {data:wk}=await sb.from('campaigns').select('id,name,drop_date,mail_status').ilike('name','Week %').lt('drop_date','2099-01-01');const today=new Date().toISOString().slice(0,10);
+  const open=(wk||[]).filter(x=>(!x.mail_status||x.mail_status==='not_sent')&&x.drop_date>=today).sort((a,b)=>a.drop_date.localeCompare(b.drop_date));
+  const weeks=[];for(const w of open){const h=await letters(w.id);weeks.push({name:w.name,date:w.drop_date,letters:h.n,lots:h.recs.length})}
+  const last=(wk||[]).map(x=>x.drop_date).sort().pop()||today;const md=addDays(last,7);
+  const recs=await poolRecs(pools.map(p=>p.id));ownIndex(recs);
+  const {data:A}=await sb.from('hub_targets').select('data').eq('key','buyer_areas_2027').maybeSingle();const D=(A&&A.data)||{};
+  const CD=new Set((D.closed_deal_towns||[]).map(x=>String(x).toLowerCase())),BC=new Set(Object.keys(D.counties||{}).map(norm)),BT=new Set(Object.keys(D.towns||{}).map(norm)),AG=new Set((D.agent_areas||[]).map(a=>norm(a.county)));
+  const pids=[...new Set(recs.map(r=>r.property_id).filter(Boolean))],PR=new Map();for(let i=0;i<pids.length;i+=300){const {data}=await sb.from('properties').select('id,county,city').in('id',pids.slice(i,i+300));(data||[]).forEach(x=>PR.set(x.id,x))}
+  const inArea=pid=>{const x=PR.get(pid)||{},c=norm(x.county),t=norm(x.city);return CD.has(c+'/'+t)||BC.has(c)||BT.has(t)||AG.has(c)};
+  const hard=new Set(),rel=new Map();for(let i=0;i<recs.length;i+=400){const {data}=await sb.rpc('mail_guard_ids',{rids:recs.slice(i,i+400).map(r=>r.id),md});(data||[]).forEach(h=>{if(/days/.test(h.reason)){const r0=addDays(h.other_date,61);if(!rel.has(h.record_id)||rel.get(h.record_id)<r0)rel.set(h.record_id,r0)}else hard.add(h.record_id)})}
+  const G=new Map();recs.forEach(r=>{const k=ownKey(r);if(!G.has(k))G.set(k,[]);G.get(k).push(r)});
+  let ready=0,outside=0,blocked=0;const byMonth={};
+  G.forEach(g=>{if(g.every(r=>hard.has(r.id))){blocked++;return}if(!g.some(r=>inArea(r.property_id))){outside++;return}const rd=g.reduce((m,r)=>rel.has(r.id)&&rel.get(r.id)>m?rel.get(r.id):m,'');if(!rd)ready++;else{const k=rd.slice(0,7);byMonth[k]=(byMonth[k]||0)+1}});
+  const S={at:new Date().toISOString(),weeks,poolLots:recs.length,poolLetters:G.size,ready,releasing:byMonth,outside,blocked};
+  await sb.from('hub_targets').upsert({key:'pool_summary',data:S,updated_at:S.at},{onConflict:'key'});return S}catch(e){console.warn('poolSummary',e)}}
+window.poolSummary=summary;
+window.poolCard=async function(){try{const {data}=await sb.from('hub_targets').select('data').eq('key','pool_summary').maybeSingle();const S=data&&data.data;if(!S||!document.getElementById('view'))return;
+  const old=document.getElementById('poolCard');if(old)old.remove();const mn=k=>{const [y,m]=k.split('-');return new Date(+y,+m-1,1).toLocaleString('en-US',{month:'short'})+' '+y};
+  const full=S.weeks.filter(w=>w.letters>=5000).length;
+  const wk=S.weeks.map(w=>`<div>📬 ${esc(w.name.replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,''))} — <b>${w.letters.toLocaleString()}</b> letters ${w.letters>=5000?'✅':'⏳ building'}</div>`).join('');
+  const rl=Object.keys(S.releasing).sort().map(k=>`${mn(k)}: <b>${S.releasing[k].toLocaleString()}</b>`).join(' · ')||'none';
+  document.getElementById('view').insertAdjacentHTML('afterbegin',`<div id="poolCard" class="card" style="border-left:4px solid #5b2a86"><div style="display:flex;flex-wrap:wrap;gap:18px;align-items:baseline"><b style="font-size:16px">📦 Pool & weekly campaigns</b><span class="small muted">updated ${new Date(S.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>
+   <div style="margin:8px 0"><b>${full}</b> full campaigns ready (5,000 letters each)${S.weeks.length>full?`, <b>${S.weeks.length-full}</b> building`:''}</div>${wk}
+   <div style="margin-top:8px">🗂 In the pool: <b>${S.poolLetters.toLocaleString()}</b> letters (${S.poolLots.toLocaleString()} lots)</div>
+   <div>✅ Ready to mail now: <b>${S.ready.toLocaleString()}</b> · 🔓 Freeing up (60-day gap): ${rl}</div>
+   <div class="small muted">Outside your buyer areas: ${S.outside.toLocaleString()} · Do Not Mail / Due Diligence / Not Selling: ${S.blocked.toLocaleString()}</div></div>`)}catch(e){}};
 window.poolAuto=()=>{run(false)};window.poolAutoNow=()=>run(true);
 // Rebuild (Dec 23, 2026): put every not-yet-mailed Week campaign's lots back in the pool, then refill the weeks in order.
 window.poolRebuild=async function(onp){const today=new Date().toISOString().slice(0,10);
