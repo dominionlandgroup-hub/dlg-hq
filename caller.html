@@ -392,7 +392,7 @@ document.addEventListener('click',async e=>{if(!e.target||e.target.id!=='bookCop
 
 // ---------- app ----------
 setInterval(()=>{if(!$('app').classList.contains('hidden'))loadStats()},60000);
-async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}
+async function start(){$('gate').classList.add('hidden');$('app').classList.remove('hidden');await Promise.all([loadStats(),loadQueue(),loadClock()]);if(CLK&&CLK.state==='off'&&!PREVIEW)toast('You are clocked out. Press Clock in to start your shift.');if(MODE==='builders'){if(BQ[0])openBuilder(BQ[0].id);else $('main').innerHTML='<div class="empty"><h2>No builders to call</h2></div>';return}if(MODE==='agents'){if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}const f=Q.find(x=>!x.skip)||Q[0];if(f)openLead(f.deal_id);else renderEmpty()}
 // time clock: clock in / break / clock out. Damien sees hours, pay and activity under Callers in DLG HQ.
 let CLK=null,CLKAT=0;
 // idle nudge: 15+ min clocked in and working with no call logged and no dial from her Quo line
@@ -749,6 +749,230 @@ async function saveALog(e){e.preventDefault();$('aErr').textContent='';
   catch(err){$('aErr').textContent=err.message}finally{const b=$('aSave');if(b)b.disabled=false}}
 function renderEmpty(){$('main').innerHTML='<div class="empty"><h2>All caught up</h2><p>No leads to call right now. Follow-ups come back here on their date.</p></div>'}
 
+// pull every phone number out of the notes, with the words around it, so she picks the exact number she dialed
+function phonesFrom(L){const seen=new Map();const add=(raw,ctx)=>{const d=String(raw).replace(/\D/g,'').slice(-10);if(d.length!==10||seen.has(d))return;
+    const fmt=`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`;const bad=/do not (use|call)|deceased|dead|wrong number|bad number|❌|disconnected/i.test(ctx);seen.set(d,{d,fmt,ctx:ctx.trim().slice(0,140),bad})};
+  // a number belongs to the block it sits in: "Walter Johnson - DECEASED - DO NOT USE" above it marks it bad too
+  // the person is the FIRST line of the block (the name), not the address line right above the numbers
+  let who='',hdr='',lastWho='';const isAddr=s=>/^\d+\s+\S+/.test(s)||/,\s*[A-Z]{2}\s+\d{5}/.test(s);
+  // section headers ("WHO TO CALL (cleaned ...) - call in this order", "FAMILY TREE", ...) start a block but are never the person
+  const HDR=/^\s*(CALL:|WHO TO CALL|FAMILY TREE|FAMILY RESEARCH|SUMMARY|BACK TAXES|RESEARCH STATUS|LIENS|HEIRS AND NUMBERS|CONTACTS?:?\s*$)/i;
+  for(const line of String(L.notes||'').split('\n')){if(!line.trim()||HDR.test(line)){if(who)lastWho=who;who='';hdr='';if(HDR.test(line))lastWho='';continue}
+    // an email line is not a person: numbers under it belong to the person above it (skip-trace notes list email, then more numbers)
+    if(/^\s*\S+@\S+\.\S+\s*$/.test(line)){if(!who)who=lastWho;continue}
+    // links (obituary ids like id=1672154303) and long digit runs (parcel/case numbers) are not phone numbers
+    // a bare 10-digit run with no ( ) - . or space is an Iredell parcel id, not a phone
+    let m=(line.replace(/https?:\/\/\S+|www\.\S+/g,' ').match(/(?<![\dA-Za-z])\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}(?!\d)/g)||[]).filter(x=>!/^\d{10}$/.test(x));if(!m.length)m=null;
+    if(!m){const t=line.trim();if(!who&&!isAddr(t))who=t;else hdr=t;continue}
+    const rest=line.replace(/\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4}/g,'').replace(/^[\s\-:•*]+|[\s\-:•*]+$/g,'');
+    const ctx=[who,(hdr&&hdr!==who&&!isAddr(hdr))?hdr:'',rest].filter(Boolean).join(' - ');
+    m.forEach(p=>add(p,ctx))}
+  (L.phones||[]).forEach(p=>add(p,'On the contact record'));
+  // a number later marked bad in the caller notes is bad everywhere
+  const badLater=new Set([...String(L.notes||'').matchAll(/BAD NUMBER[^\n]*?(\(?\d{3}\)?[\s.\-]?\d{3}[\s.\-]?\d{4})/g)].map(m=>m[1].replace(/\D/g,'').slice(-10)));
+  return [...seen.values()].map(p=>badLater.has(p.d)?{...p,bad:true}:p)}
+
+// CALLER VIEW (Nov 27, 2026, Damien): the caller sees only what she needs for the call - who to call, every heir with
+// numbers, the property, whether the owner passed, and how far behind the taxes are. No comps, prices, values,
+// research steps or internal lines; Damien's full notes stay in DLG HQ.
+function taxYears(L){const t=(String(L.notes||'').match(/BACK TAXES[^\n]*/)||[''])[0];if(!t)return 0;
+  let y=+(t.match(/(\d+) years? (?:past due|delinquent)/)||[])[1]||+(t.match(/on (\d+) past bills/)||[])[1]||0;
+  if(!y){const r=t.match(/((?:19|20)\d\d)\s*-\s*(20\d\d)/);if(r)y=+r[2]-+r[1]+1}return Math.min(y,10)}
+// On heir deals the deal's contact is often the heir (e.g. the estate administrator), not the owner.
+// Show the owner from the deal label ("NEW Rowan - BASINGER AUDREY HILL ESTATE - Gold Knob Rd") so a
+// living heir is never shown as the person who passed away.
+function labelOwner(L){const parts=String(L.label||'').replace(/^[^A-Za-z]+/,'').split(' - ');if(parts.length<3)return '';
+  return parts[1].replace(/\b(HEIRS?|ESTATE( OF)?|EST|ETAL|ET AL)\b/gi,' ').replace(/\s+/g,' ').trim()}
+function ownerShown(L,who,passed){const lo=niceName(labelOwner(L).replace(/,/g,' '));return passed&&lo?lo:niceName(L.owner)}
+function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER NOTES/)[0];
+  const head=String(L.owner||'')+' '+String(L.label||'')+' '+cut.slice(0,2500);
+  // Owner passed only when the tax record says HEIRS/ESTATE/DECD, or the summary says the owner died and does not
+  // say the owner is living ("no obituary or estate file found" must not mark a living owner as passed).
+  const sum=cut.slice(0,700);
+  const passed=/\b(heirs?|estate|est|decd|deceased|hrs)\b/i.test((String(L.owner||'')+' '+String(L.label||'')).replace(/\blife estate\b/ig,' '))||
+    (/\b(deceased|died|passed away)\b/i.test(sum.replace(/no (obituary|death record)[^.\n]*/ig,''))&&!/\bliving owner\b|owner[^\n.]{0,80}\bliving\b|-\s*living\b/i.test(sum));
+  const yrs=taxYears(L),who=callPerson(L);
+  const bad=new Set(P.filter(p=>p.bad).map(p=>p.d));
+  const C=phonesFrom({...L,notes:cut}).filter(p=>!/^On the contact record/.test(p.ctx)||true);
+  const groups=[];C.forEach(p=>{const parts=p.ctx.split(' - '),k=(parts[0]||'Contact').replace(/^\d+\.\s*/,'').trim();let g=groups.find(x=>x.k===k);
+    if(!g){g={k,label:whoLabel(p.ctx).replace(/ · (mobile|landline|type not marked)$/,''),nums:[]};groups.push(g)}
+    const kind=/mobile|wireless|cell/i.test(p.ctx)?'mobile':/landline|land line|home/i.test(p.ctx)?'landline':'';g.nums.push({...p,kind,bad:p.bad||bad.has(p.d)})});
+  const prop=String(L.property||'').trim()||placeOf(L).replace(/^at |^in /,'');
+  return `<div class="facts" style="margin-top:10px">
+     ${who?`<div>Call first</div><div><b>${esc(who)}</b></div>`:''}
+     <div>Owner</div><div>${esc(ownerShown(L,who,passed)||'—')}${passed?' <span class="small muted">(has passed away - you are calling the family)</span>':''}</div>
+     <div>Property</div><div>${esc(prop||'—')}${lotCount(L)>1?` <span class="small muted">(${lotCount(L)} lots)</span>`:''}</div>
+     <div>County</div><div>${esc(L.county||'—')}${L.acres?` · ${esc(L.acres)} ac`:''}</div>
+     ${yrs?`<div>Taxes</div><div>${yrs} years behind on property taxes</div>`:''}</div>
+   <h3 style="font-size:15px;margin:14px 0 6px">Heirs and numbers <span class="small muted">(call in this order)</span></h3>
+   ${groups.length?groups.map(g=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div style="font-weight:600">${esc(g.label)}</div>
+     ${g.nums.map(x=>`<div class="small" style="${x.bad?'text-decoration:line-through;color:var(--red)':''}">${esc(x.fmt)}${x.kind?' · '+x.kind:' · type not marked'}${x.bad?' · bad number':''}</div>`).join('')}</div>`).join('')
+     :'<p class="small muted">No numbers on this lead yet.</p>'}`}
+async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+  let L;try{L=await rpc('caller_lead',{tok:TOK,did:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadQueue();return}
+  CUR=L;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
+  const P=phonesFrom(L);
+  $('main').innerHTML=verseHtml(L.deal_id||id)+`<div class="rules"><b>Before you dial:</b> read the lead card below - call the person under "Call first," mobile first, then every other heir on the card. A lead isn't a miss until every heir's numbers have been tried. Call from your Quo line ${window.LINE||'(704) 275-5457'}. Never give a price or an offer - Damien does that. Book the call with Damien on his booking page.</div>
+  
+  <div class="card script"><p class="small" style="margin:0 0 6px;font-weight:600">(Remember to smile) 😊</p><div class="sh"><b>Opening line</b> <span class="small muted">say it to the person you're calling</span>
+     <span class="ttl"><button type="button" class="tbtn" data-t="Mr." aria-pressed="false">Mr.</button><button type="button" class="tbtn" data-t="Ms." aria-pressed="true">Ms.</button></span>
+     <input id="lname" type="text" aria-label="Last name of the person you are calling" value="${esc(lastName(L))}"></div>
+     <p id="line" class="line"></p>
+     <p class="small" style="margin:6px 0 0;font-weight:700;color:#b42318">✋ STOP and listen. Let them answer - don't keep talking.</p>
+     <p class="small" style="margin:10px 0 0"><b>If they say yes, or they're family and not the owner:</b> Ask: "How are you related to ${esc(niceName(L.owner)||'the owner')}?" and write it in step 2.</p>
+     <p class="small" style="margin:10px 0 0"><b>No answer?</b> Hang up and call right back, up to 3 times in a row. On the 3rd try leave this voicemail, send the text if the number is a mobile, then call the next heir on the card. A lead that misses 3 times in a row comes back in 7 days.</p>
+     <p class="small muted" id="vmLine" style="margin:6px 0 0"></p>
+     <div class="tx"><div class="sh" style="margin-top:10px"><b class="small">Text</b> <span class="small muted">mobile numbers only, after the voicemail</span>
+       <button type="button" class="btn" id="txSend" style="padding:6px 12px;margin-left:auto">Send text</button><button type="button" class="btn ghost" id="txCopy" style="padding:6px 12px">Copy text</button></div>
+       <p class="small" id="txLine" style="margin:6px 0 0;background:#fff;border:1px solid #d9c8ea;border-radius:9px;padding:8px 10px"></p></div>
+     <div class="faqq" aria-label="If the seller asks"><span class="small muted" style="align-self:center">If they ask:</span>${FAQ.map(([q],i)=>`<button type="button" class="fq" data-f="${i}" aria-pressed="false">${esc(q)}</button>`).join('')}</div>
+     <div class="fa hidden" id="faqA" aria-live="polite"></div>
+     <details class="heirq" open><summary>Interested? Ask these, then book the call</summary><ol>${HEIRQ.map(q=>`<li>${esc(q)}</li>`).join('')}</ol></details>
+     <div class="bookrow"><a class="bookbtn" id="bookBtn" href="${BOOK_URL}" target="_blank" rel="noopener">📅 Book the call with Damien</a><button type="button" class="btn ghost" id="bookCopy">Copy booking link</button></div></div>
+  <div class="cols">
+   <div>
+    <div class="card"><h2>${esc(niceName(L.owner)||'Owner')}</h2>${callPerson(L)?`<div class="small"><b>Call:</b> ${esc(callPerson(L))}</div>`:''}<div class="muted small">${esc(String(L.label||'').replace(/^\S+\s+/,''))}</div>
+     <div class="facts"><div>Property</div><div>${esc(L.property||'—')}</div><div>County</div><div>${esc(L.county||'—')}${L.acres?` · ${esc(L.acres)} ac`:''}</div><div>Parcel</div><div>${esc(L.apn||'—')}</div><div>Owner mailing</div><div>${esc(L.mail||'—')}</div><div>Column</div><div>${esc(L.stage.replace('Duet - ',''))}</div></div>
+     ${callCard(L,P)}</div>
+    ${L.calls.length?`<div class="card"><h3 style="font-size:15px;margin-bottom:6px">🕘 Earlier calls</h3>${L.calls.map(c=>`<div class="hist"><b>${esc(LBL[c.outcome]||c.outcome)}</b> · ${esc(etFmt(c.at))} · ${esc(c.by||'')} · ${esc(c.phone||'')}${c.talked_to?` · spoke with ${esc(c.talked_to)}`:''}\n${esc(c.note||'')}${c.next?`\nCall back: ${esc(etFmt(c.next))}`:''}${c.appt?`\nAppointment: ${esc(etFmt(c.appt))}`:''}</div>`).join('')}</div>`:''}
+   </div>
+   <div>
+    ${L.stage===SKIP_STAGE?'<div class="card"><p>This lead is waiting on new numbers from Damien. It comes back to your list when they are added.</p></div>':`<form class="card" id="logForm">
+     <h3 style="font-size:16px">✅ Log this call</h3>
+     <label>1. Which number did you call?</label>
+     ${!P.some(p=>!p.bad)?'<p class="small" style="background:#fbf1d8;border-radius:8px;padding:8px 10px;margin:0 0 6px"><b>No good numbers left.</b> Pick <b>All numbers bad</b> below.</p>':''}<div id="phs">${P.length?P.map((p,i)=>`<label class="ph${p.bad?' bad':''}" style="font-weight:400;margin:0"><input type="radio" name="ph" value="${esc(p.fmt)}" ${p.bad?'disabled':''} ${!p.bad&&!P.slice(0,i).some(x=>!x.bad)?'checked':''}><span class="num">${esc(p.fmt)}</span>${p.bad?'':`<a class="callb" href="tel:+1${p.d}" data-d="${p.d}">Call</a> <button type="button" class="badb" data-bad="${esc(p.fmt)}" aria-label="Mark ${esc(p.fmt)} as a bad number">Bad number</button> <span class="called" data-cd="${p.d}"></span>`}<span class="ctx">${p.bad?'Bad number - ':''}${esc(whoLabel(p.ctx))}</span></label>`).join(''):'<p class="small muted">No phone numbers found on this lead. Tell Damien.</p>'}</div>
+     <input id="other" type="hidden" value="">
+     <label for="talk">2. Who did you talk to? <span class="muted">(name, or leave blank if nobody)</span></label><input id="talk" type="text" placeholder="e.g. Gloria Smith - daughter">
+     <label>3. What happened?</label>
+     <div class="outs">${Object.entries(OUTCOMES).map(([k,[t,s]])=>`<button type="button" class="out${k==='appointment'?' appt':''}" data-o="${k}" aria-pressed="false">${t}<small>${s}</small></button>`).join('')}</div>
+     <div id="whenWrap" class="hidden"><label for="when" id="whenLbl">When?</label><input id="when" type="datetime-local"><div class="when-et" id="whenEt"></div></div>
+     <div id="heirWrap" class="heirbox hidden"><label for="hcCount">Heir check (required) - how many heirs or owners?</label><input id="hcCount" type="text" placeholder="e.g. 4, or only heir">
+      <label for="hcAgree">Do all heirs agree to sell?</label><select id="hcAgree"><option value="">Pick one</option><option>Yes, all agree</option><option>No, not all agree</option><option>Unsure / not asked them yet</option><option>Only heir / only owner</option></select>
+      <label for="hcWho">Who doesn't agree, or hasn't been reached? Why?</label><input id="hcWho" type="text" placeholder="e.g. brother Mike (Atlanta) undecided">
+      <label for="hcEstate">Estate opened? Who is the executor?</label><input id="hcEstate" type="text" placeholder="e.g. no estate / yes, sister Linda is executor">
+      <label for="hcSign">Are they all willing and able to sign?</label><input id="hcSign" type="text" placeholder="e.g. yes / one is in a nursing home">
+      <label for="hcOthers">Other heirs - names and numbers</label><input id="hcOthers" type="text" placeholder="e.g. Mike Dixon (404) 555-0101"></div>
+     <label class="ph" style="font-weight:600;margin:12px 0 0;border:0"><input type="checkbox" id="texted"> I sent the text to this number</label>
+     <label for="note">4. Notes <span class="muted">(fill in the lines)</span></label><textarea id="note">${TEMPLATE}</textarea>
+     <button class="btn wide" type="submit" id="saveBtn">Save and go to next lead</button>
+     <div class="err" id="logErr" role="alert"></div>
+    </form>`}
+   </div>
+  </div>`;
+  document.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tbtn').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));drawLine()});
+  $('lname').oninput=drawLine;drawLine();
+  document.querySelectorAll('.callb').forEach(a=>a.onclick=()=>{const r=a.closest('.ph').querySelector('input[type=radio]');if(r){r.checked=true;syncPerson()}});
+  document.querySelectorAll('input[name=ph]').forEach(r=>r.onchange=syncPerson);syncPerson();
+  $('txSend').onclick=sendText;
+  $('txCopy').onclick=async()=>{if(!$('lname').value.trim()){toast('Type their last name first');$('lname').focus();return}
+    const r=document.querySelector('input[name=ph]:checked'),ctx=r?r.closest('.ph').querySelector('.ctx').textContent:'';
+    try{await navigator.clipboard.writeText($('txLine').textContent);toast(/mobile|wireless|cell/i.test(ctx)||$('other')?.value.trim()?'Copied - paste it in Quo, then tick "I sent the text"':'Copied - only send it if this number is a mobile')}catch(e){toast('Select the text and copy it')}};
+  document.querySelectorAll('.fq').forEach(b=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';document.querySelectorAll('.fq').forEach(x=>x.setAttribute('aria-pressed',String(on&&x===b)));
+    $('faqA').classList.toggle('hidden',!on);$('faqA').textContent=on?FAQ[+b.dataset.f][1]:''});
+  if(L.stage===SKIP_STAGE)return;
+  document.querySelectorAll('#logForm .out').forEach(b=>b.onclick=()=>pickOut(b.dataset.o));
+  markCalled();
+  $('when').oninput=showEt;$('logForm').onsubmit=saveLog}
+// names: county records list LAST FIRST MIDDLE in capitals ("DIXON ELLA MARIE"); show them First Middle Last, and drop Heirs/Estate words
+const NAMEJUNK=/\b(estate of|estate|est|heirs? of|heirs?|hrs|life estate|etal|et al|etux|c\/o|deceased)\b\.?/gi;
+function niceName(s){s=String(s||'').trim();if(!s)return '';
+  if(!/[a-z]/.test(s)){s=s.split(/\s+\/\s+|\s*&\s*|\s+\+\s*|;|\s+%/)[0].replace(NAMEJUNK,' ').replace(/\s+/g,' ').trim();
+    const w=s.split(' ');if(w.length<2)return cap(s);
+    // "DIXON ELLA MARIE R DIXON ELLA" (two names run together): keep the first person only
+    const again=w.indexOf(w[0],1);const one=again>1?w.slice(0,again):w;const sfx=one.filter(x=>/^(JR|SR|II|III|IV)$/.test(x));
+    const rest=one.slice(1).filter(x=>!/^(JR|SR|II|III|IV)$/.test(x));return cap([...rest,one[0]].join(' '))+(sfx.length?' '+cap(sfx.join(' ')):'')}
+  if(s.includes('+')){const lw=s.trim().split(/\s+/).pop();let f=s.split('+')[0].replace(NAMEJUNK,' ').replace(/\s+/g,' ').trim();if(!f.endsWith(lw))f+=' '+lw;return f}
+  return s.replace(NAMEJUNK,' ').replace(/\s+/g,' ').trim()}
+// the person to call, from the "Call: Name (ROLE)" line at the top of the notes
+// short label for a number: just the person, their role/relationship, and mobile/landline - no research text
+function whoLabel(ctx){const seg=String(ctx||'').split(' - ').map(x=>x.trim()).filter(Boolean);if(!seg.length||/^On the contact record/.test(seg[0]))return 'Contact record';
+  const ROLE=/^(HEIR\s*\d*|CO-?OWNER|PR\/EXECUTOR|PR|EXECUTOR|ADMINISTRATOR|TAX BILL CONTACT|POSSIBLE FAMILY|SPOUSE|C\/O)$/i;
+  let name=seg[0],role='';if(ROLE.test(seg[0])&&seg[1]){role=seg[0];name=seg[1]}
+  name=name.replace(/^\d+[.)]\s*/,'');const par=(name.match(/\(([^)]*)\)/)||[])[1]||'';name=name.replace(/\s*\(.*$/,'').trim();
+  const rel=(par.split(',')[0]||'').trim();const relOk=/^(son|daughter|wife|husband|spouse|widow|widower|brother|sister|nephew|niece|grandson|granddaughter|grandchild|cousin|mother|father|child|stepson|stepdaughter|in-law|.*-in-law|main contact)$/i.test(rel);
+  const tc=t=>/[a-z]/.test(t)?t:t.toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
+  const kind=/mobile|wireless|cell/i.test(ctx)?'mobile':/landline|land line/i.test(ctx)?'landline':'';
+  return [tc(name),kind||'type not marked'].join(' · ')}
+function callPerson(L){const m=String(L.notes||'').match(/Call:\s*(?:Mr\.?|Ms\.?|Mrs\.?)?\s*([A-Z][A-Za-z'\-]+(?:\s+(?:[A-Z][A-Za-z'\-]*\.?|"[^"]+"))*)/);
+  const v=m?m[1].trim():'';if(v&&!/^(NO NAMED|NONE|UNKNOWN|TBD|NOT FOUND)/i.test(v))return v;
+  // no usable "Call:" line: call the first person who has numbers on the card
+  const p=phonesFrom({...L,notes:String(L.notes||'').split(/-{5,}\s*CALLER NOTES/)[0]}).find(x=>!x.bad&&!/^On the contact record/.test(x.ctx));
+  if(!p)return '';const nm=whoLabel(p.ctx).split(' · ')[0].replace(/\s*\(.*$/,'').trim();
+  return /^[A-Za-z][A-Za-z'.\- ]+$/.test(nm)&&nm.split(/\s+/).length>=2?nm:''}
+function lastName(L){const cp=callPerson(L).split(/\s+/).filter(x=>!/^(jr|sr|ii|iii|iv)\.?$/i.test(x)&&!/^"/.test(x));if(cp.length>1)return cap(cp[cp.length-1]);
+  const ln=String(L.last_name||'').trim();if(ln)return cap(ln);const w=niceName(L.owner).split(/\s+/);return w[w.length-1]||''}
+// how many lots: "(2 lots)" in the label, or "both parcels" / "2 lots" in the notes
+function lotCount(L){const t=String(L.label||'')+' '+String(L.property||'');let m=t.match(/(\d+)\s*(?:vacant\s+)?(?:lots|parcels)\b/i);if(m)return +m[1];
+  m=String(L.notes||'').slice(0,1500).match(/\b(two|three|four|both|\d)\s+(?:vacant\s+)?(?:lots|parcels)\b/i);if(!m)return 1;
+  const k=m[1].toLowerCase();return k==='both'||k==='two'?2:k==='three'?3:k==='four'?4:+k||1}
+// where the land is: street and city when there's a real street, otherwise "in Cabarrus County"
+function placeOf(L){let st=String(L.street||'').replace(/\([^)]*\)/g,'').trim();if(/^(0\s+)?no street|^n\/?a$|^0$|^none/i.test(st))st='';st=st.replace(/^0\s+/,'');
+  const city=cap(String(L.city||'').trim()),cty=cap(String(L.county||'').trim());
+  if(st)return 'at '+cap(st)+(city?', '+city:(cty?' in '+cty+' County':''));return city?'in '+city+(cty?', '+cty+' County':''):(cty?'in '+cty+' County':'at [property address]')}
+function landOf(L,word){const n=lotCount(L);return n>1?`your ${n} ${word==='land'?'vacant lots':'vacant lots'}`:`your ${word==='land'?'vacant land':'vacant lot'}`}
+// first name for the text: the person the SUMMARY says to call ("Call: Gloria Johnson ..."), else the owner on record
+function firstName(L){const m=String(L.notes||'').match(/Call:\s*(?:Mr\.?|Ms\.?|Mrs\.?)?\s*([A-Z][A-Za-z'\-]+)/);if(m)return cap(m[1]);return /deceased|estate|heirs/i.test(String(L.owner||'')+String(L.notes||'').slice(0,300))?'':cap(String(L.first_name||'').trim().split(/\s+/)[0]||'')}
+// Send text: goes out through Quo from the caller's own line (window.LINE) to the number picked in step 1, and is written on the lead
+async function sendText(){const b=$('txSend');if(!$('lname').value.trim()){toast('Type their last name first');return}
+  const typed=$('other').value.trim(),r=document.querySelector('input[name=ph]:checked');const phone=typed||(r?r.value:'');
+  if(!phone)return toast('Pick the number in step 1 first');
+  const ctx=typed?'':r.closest('.ph').querySelector('.ctx').textContent;
+  if(!typed&&!/mobile|wireless|cell/i.test(ctx))return toast('That number is not marked mobile. Only text mobile numbers.');
+  if(typed&&!confirm('Only text a mobile number. Send to '+typed+'?'))return;
+  if(PREVIEW)return toast('Preview only - no text was sent');
+  b.disabled=true;b.textContent='Sending...';
+  try{const id=await rpc('caller_send_text',{tok:TOK,did:CUR.deal_id,p_phone:phone,p_body:$('txLine').textContent});
+    let st=null;for(let i=0;i<8&&!(st&&(st.sent||st.error));i++){await new Promise(z=>setTimeout(z,1500));st=await rpc('caller_text_status',{tok:TOK,tid:id})}
+    if(st&&st.error){toast('Text failed: '+st.error)}else{toast(st&&st.sent?'Text sent from your Quo line - it is in your Quo inbox':'Text is sending');const t=$('texted');if(t)t.checked=true}}
+  catch(e){toast(e.message)}finally{b.disabled=false;b.textContent='Send text'}}
+function cap(s){return String(s).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase())}
+// the greeting follows the number picked in step 1: Mr./Ms. + that person's last name (Matthew Rinehardt's number -> "Mr. Rinehardt")
+const MALE=new Set('james john robert michael william david richard joseph thomas charles christopher daniel matthew anthony mark donald steven paul andrew joshua kenneth kevin brian george timothy ronald edward jason jeffrey ryan jacob gary nicholas eric jonathan stephen larry justin scott brandon benjamin samuel gregory alexander frank patrick raymond jack dennis jerry tyler aaron jose adam nathan henry douglas zachary peter kyle ethan walter noah jeremy christian keith roger terry gerald harold sean austin carl arthur lawrence dylan jesse jordan bryan billy joe bruce gabriel logan albert willie alan juan wayne elijah randy roy vincent ralph eugene russell bobby mason philip louis harry howard fred earl clarence leroy leon vaughn clayton clifford rodney otis jimmy johnny tony curtis melvin herman calvin marvin lonnie eddie ricky randall travis troy derrick reginald cedric darnell tyrone'.split(' '));
+const FEMALE=new Set('mary patricia jennifer linda elizabeth barbara susan jessica sarah karen lisa nancy betty margaret sandra ashley kimberly emily donna michelle carol amanda dorothy melissa deborah stephanie rebecca sharon laura cynthia kathleen amy angela shirley anna brenda pamela emma nicole helen samantha katherine christine debra rachel carolyn janet catherine maria heather diane ruth julie olivia joyce virginia victoria kelly lauren christina joan evelyn judith megan andrea cheryl hannah jacqueline martha gloria teresa ann sara madison frances kathryn janice jean abigail alice judy sophia grace denise amber doris marilyn danielle beverly isabella theresa diana natalie brittany charlotte marie kayla alexis lori annie anita beatrice bernice carrie ella ethel geneva golda janie lizzie lucy mae mildred myrtle nellie patsy pauline rosa sherry tina vicki vonnie wanda yvonne felicia kathrene katherene adenia elaine roberta rhonda camilla delzora fannie runeda cheyenne ellarweese'.split(' '));
+function syncPerson(){const r=document.querySelector('input[name=ph]:checked');if(!r||!$('lname'))return;
+  const nm=whoLabel(r.closest('.ph').querySelector('.ctx').textContent.replace(/^Bad number - /,'')).split(' · ')[0];if(!nm||nm==='Contact record')return;
+  const w=nm.replace(/"[^"]*"/g,'').split(/\s+/).filter(x=>x&&!/^(jr|sr|ii|iii|iv)\.?$/i.test(x));if(w.length<2)return;
+  $('lname').value=cap(w[w.length-1]);const f=w[0].toLowerCase();const t=MALE.has(f)?'Mr.':FEMALE.has(f)?'Ms.':null;
+  if(t)document.querySelectorAll('.tbtn').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.t===t)));drawLine()}
+function drawLine(){const t=(document.querySelector('.tbtn[aria-pressed=true]')||{}).dataset?.t||'Ms.';const ln=$('lname').value.trim()||'[last name]';
+  const me=window.CALLNAME||'[your name]';
+  const at=placeOf(CUR),lot=landOf(CUR,'lot'),land=landOf(CUR,'land');
+  $('vmLine').textContent=`Voicemail: "Hi ${t} ${ln}, this is ${me} with Dominion Land Group. I was inquiring about ${lot} ${at}. We wanted to see if you had any interest in selling. If so, give us a call back or send a text to ${window.LINE||'(704) 275-5457'}. Thank you."`;
+  if($('txLine'))$('txLine').textContent=`Hi ${t} ${ln}, this is ${me} with Dominion Land Group. I just tried calling about ${lot} ${at}. Do you have any interest in selling? Reply STOP to unsubscribe.`;
+  $('line').textContent=`"Hello, ${t} ${ln}. This is ${me} with Dominion Land Group. I was inquiring if you had any interest in selling ${land} ${at}?"`}
+function pickOut(o){OUT=o;$('heirWrap').classList.toggle('hidden',o!=='appointment');document.querySelectorAll('#logForm .out').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.o===o)));
+  const need=o==='appointment'||o==='follow_up';$('whenWrap').classList.toggle('hidden',!need);
+  $('whenLbl').textContent=o==='appointment'?'Appointment date and time you booked (pick in YOUR time - Damien sees it in Eastern)':'Call back date and time (your time)';
+  if(o==='no_answer'||o==='voicemail'){const n=$('note');if(n.value.trim()===TEMPLATE.trim())n.value=o==='voicemail'?'Left voicemail: ':'No answer. ';}showEt()}
+function showEt(){const v=$('when').value;$('whenEt').textContent=v?`= ${etFmt(new Date(v))} for Damien`:''}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.badb');if(!b||!CUR)return;e.preventDefault();
+  const r=[...document.querySelectorAll('input[name=ph]')].find(x=>x.value===b.dataset.bad);if(r)r.checked=true;$('other').value='';
+  pickOut('wrong_number');saveLog({preventDefault(){}})});
+async function saveLog(e){e.preventDefault();$('logErr').textContent='';
+  const phone=$('other').value.trim()||(document.querySelector('input[name=ph]:checked')||{}).value||'';
+  let note=$('note').value.split('\n').filter(l=>!/^[A-Za-z /]+:\s*$/.test(l)).join('\n').trim();
+  if($('texted').checked)note=`Texted: ${phone}\n`+note;
+  if(!OUT)return $('logErr').textContent='Pick what happened (step 3).';
+  if(OUT==='appointment'){const c=$('hcCount').value.trim(),a=$('hcAgree').value;
+    if(!c||!a)return $('logErr').textContent='Fill in the heir check: how many heirs, and do they all agree.';
+    const parts=[`${c} heir(s)/owner(s)`,a];[['hcWho','not agreed / not reached'],['hcEstate','estate'],['hcSign','willing and able to sign'],['hcOthers','other heirs']].forEach(([id,l])=>{const v=$(id).value.trim();if(v)parts.push(`${l}: ${v}`)});
+    note=`HEIR CHECK: ${parts.join('; ')}\n`+note}
+  let when=null;if(OUT==='appointment'||OUT==='follow_up'){if(!$('when').value)return $('logErr').textContent='Pick the date and time.';when=new Date($('when').value).toISOString()}
+  $('saveBtn').disabled=true;
+  try{const s=await rpc('caller_log',{tok:TOK,did:CUR.deal_id,p_outcome:OUT,p_phone:phone,p_talked_to:$('talk').value,p_note:note||$('note').value,p_when:when});
+    markActive();loadStats(s);toast(OUT==='skip_trace'?'Sent back to research for new numbers':OUT==='appointment'?'Appointment saved - Damien gets a text':OUT==='wrong_number'?'Number marked bad - try the next one':'Saved');
+    const id=CUR.deal_id;await loadQueue();
+    if(OUT==='wrong_number'){
+      // every number on this lead is now bad: send it for a new skip trace on its own
+      try{const L2=await rpc('caller_lead',{tok:TOK,did:id}),P2=phonesFrom(L2);
+        if(!P2.length||P2.every(p=>p.bad)){const s2=await rpc('caller_log',{tok:TOK,did:id,p_outcome:'skip_trace',p_phone:'',p_talked_to:'',p_note:'All numbers on this lead are bad. Sent back to research for new numbers automatically.',p_when:null});
+          loadStats(s2);toast('Every number was bad - sent back to research for new numbers');await loadQueue()}
+        else{const who=x=>whoLabel(x.ctx).replace(/ · (mobile|landline|type not marked)$/,''),me=P2.find(x=>x.fmt===phone);
+          if(me&&P2.filter(x=>who(x)===who(me)).every(x=>x.bad)){try{await rpc('caller_flag_person',{tok:TOK,did:id,p_person:who(me)})}catch(e3){}toast('All of '+who(me)+"'s numbers are bad - Damien gets a task to find new ones. Call the next person.")}}}catch(e2){}
+      if(Q.some(x=>x.deal_id===id&&!x.skip))return openLead(id)}
+    const C=Q.filter(x=>!x.skip),i=C.findIndex(x=>x.deal_id===id),nx=C[i>=0?i+1:0]||C[0]||Q[0];if(nx)openLead(nx.deal_id);else{CUR=null;renderEmpty()}}
+  catch(err){$('logErr').textContent=err.message}finally{const b=$('saveBtn');if(b)b.disabled=false}}
+
 async function startPreview(){const {data:{session}}=await sb.auth.getSession();
   if(!session){document.body.innerHTML='<div class="empty"><h2>Sign in to DLG HQ first</h2><p>Open landiq.land, sign in, then click Preview on the Callers page again.</p></div>';return}
   $('outBtn').textContent='Close preview';$('outBtn').onclick=()=>{window.close();location.href='index.html#callers'};
@@ -756,6 +980,6 @@ async function startPreview(){const {data:{session}}=await sb.auth.getSession();
   start()}
 if(PREVIEW)startPreview();else if(TOK&&!invite)start().catch(()=>showGate());else showGate();
 </script>
-<script src="caller-spotcheck.js?v=10"></script>
+<script src="caller-spotcheck.js?v=11"></script>
 </body>
 </html>
