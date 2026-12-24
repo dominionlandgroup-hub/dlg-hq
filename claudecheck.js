@@ -12,7 +12,7 @@ async function ht(key){const {data}=await sb.from('hub_targets').select('data').
 
 window.vClaudeCheck=async function(){
   $('actions').innerHTML='';
-  const D=await ht('claude_check');CC.lots=D.lots||[];CC.ans=await ht('claude_check_answers');
+  const D=await ht('claude_check');CC.ans=await ht('claude_check_answers');CC.lots=(D.lots||[]).slice().sort((x,y)=>(CC.ans[x.id]?1:0)-(CC.ans[y.id]?1:0)); // not-checked lots first
   CC.i=CC.lots.findIndex(l=>!CC.ans[l.id]);if(CC.i<0)CC.i=0;
   $('view').innerHTML=`<style>
    .ccw{display:flex;gap:16px;flex-wrap:wrap}.ccmap{flex:1 1 520px;min-width:0;height:560px;max-height:60vh;border-radius:12px;overflow:hidden;border:2px solid #5b2a86}
@@ -64,5 +64,6 @@ window.ccAns=async function(v,why){const l=CC.lots[CC.i];if(!l)return;
   CC.ans[l.id]={a:v,why:why||null,at:new Date().toISOString()};
   const {error}=await sb.from('hub_targets').upsert({key:'claude_check_answers',data:CC.ans,updated_at:new Date().toISOString()},{onConflict:'key'});
   if(error){toast('Could not save: '+error.message);return}
-  CC.i++;ccShow()};
+  CC.i++;while(CC.i<CC.lots.length&&CC.ans[CC.lots[CC.i].id])CC.i++; // skip lots already answered
+  ccShow()};
 })();
