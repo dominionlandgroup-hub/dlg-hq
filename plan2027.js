@@ -33,7 +33,19 @@
     ['Statesville', '28625 28677', 'Iredell', '1/2 - 1 ac', 'Wave 1'],
     ['Lincolnton / Denver', '28092 28037', 'Lincoln', '1/2 - 2 ac', 'Wave 1'],
     ['Shelby / Kings Mountain', '28150 28152 28086', 'Cleveland', '1/2 - 2 ac', 'Wave 1'],
-    ['Clover / Rock Hill', '29710 29732', 'York', '1 - 2 ac', 'Wave 1']];
+    ['Clover / Rock Hill', '29710 29732', 'York', '1 - 2 ac', 'Wave 1']
+    // Dec 24, 2026 (Damien): Florida added as Wave 3 (Land Insights Find New Markets + Stellar MLS check, Dec 21, 2026)
+    ['Crystal River', '34428', 'Citrus FL', '1 - 2 ac', 'Wave 3 (Florida) #1'],
+    ['Inverness', '34453', 'Citrus FL', '1/2 - 1 ac', 'Wave 3 (Florida)'],
+    ['Bunnell', '32110', 'Flagler FL', '1 - 2 ac', 'Wave 3 (Florida)'],
+    ['Ocala', '34472', 'Marion FL', '0 - 1/4 ac', 'Wave 3 (Florida)'],
+    ['Hernando', '34442', 'Citrus FL', '1 - 2 ac', 'Wave 3 (Florida)'],
+    ['Hastings', '32145', 'St. Johns FL', '1 - 2 ac', 'Wave 3 (Florida)'],
+    ['Palm Coast', '32164', 'Flagler FL', '0 - 1/4 ac', 'Wave 3 (Florida)'],
+    ['Brooksville / Weeki Wachee', '34614', 'Hernando FL', '1/4 - 1/2 ac', 'Wave 3 (Florida)'],
+    ['Dunnellon', '34432', 'Marion FL', '1 - 2 ac', 'Wave 3 (Florida)'],
+    ['Inglis', '34449', 'Levy FL', '2 - 5 ac', 'Wave 3 (Florida)'],
+  ];
   const VERSE = {
     top: ['Commit thy works unto the LORD, and thy thoughts shall be established.', 'Proverbs 16:3'],
     goals: ['Write the vision, and make it plain upon tables, that he may run that readeth it.', 'Habakkuk 2:2'],
@@ -54,7 +66,7 @@
   // Team plan (Dec 17, 2026, Damien: hire in stages; Mary grows from lead manager to acquisitions + dispositions)
   const TEAM = [
     ['January to March', 'Mary calls agents in the target markets', [
-      'Mary calls buyer\'s agents in the target markets first (the caller list is ordered hottest first): 40 calls a day, 5 good buy boxes a week.',
+      'Mary calls buyer\'s agents in the target markets first (beach towns, wave 1, wave 2, then Florida wave 3): 40 calls a day, 10 good buy boxes a week, 5 per county.',
       'Damien answers every seller call live, logs the lead stage, next step and every verbal offer (course: speed to lead, two-call close).',
       'Damien closes every deal and runs dispositions with Claude.',
       'Course rule: one marketing channel at a time. Master mail first; add cold calling 6 to 12 months later.']],
@@ -74,7 +86,7 @@
   // SOP rebuilt on the Land Investor Accelerator steps (Dec 19, 2026, Damien: "I want everything modeled after LIA")
   const SOP = [
     ['s1', 'Stage 1: Market research (every Monday)', 'Mail where land is selling fast and few investors are mailing. County first, then zip, then acre band.', [
-      'Claude runs the Monday market pull in Land Insights (Market Research, ZIP view, NC + SC) and updates the target markets below. You review it.',
+      'Claude runs the Monday market pull in Land Insights (Market Research, ZIP view, NC + SC + FL) and updates the target markets below. You review it.',
       'Course rules to pass: lots selling as fast as they list (12-month sell-through 100%+, steady 1/3/6-month numbers, no spikes), median $25K to $250K, 25 to 250 lots for sale, enough sales.',
       'Rank by low competition and high seller response. Skip crowded metro markets and anything with 600+ lots for sale.',
       'Cycle every acre band (under 1/4, 1/4-1/2, 1/2-1, 1-2, 2-5) and mail the bands that are selling.',
@@ -376,7 +388,7 @@
       <div class="card"><h3 style="margin-top:0">🎯 Target markets to pull</h3><div class="small muted">From the market research (course rules, low competition first). These replace the old buy box areas pull: mail only where land is selling and ROAS can be strong. Claude refreshes this list every Monday; results by county are on the <a href="#" onclick="go('kpi');return false">KPIs &amp; ROAS</a> page. Pull each one in Land Insights with Saved Filters, "DLG MASTER infill scrub v3", that county and zip, and the acre band shown.</div>
         <div class="tw" style="margin-top:8px"><table><tr><th>Market</th><th>Zips</th><th>County</th><th>Acre band</th><th>Why</th></tr>${P27_TARGETS.map(t => `<tr><td><b>${esc(t[0])}</b></td><td class="small">${esc(t[1])}</td><td>${esc(t[2])}</td><td class="small">${esc(t[3])}</td><td class="small muted">${esc(t[4])}</td></tr>`).join('')}</table></div>
         <div class="small" style="margin-top:8px">Full ranking and every acre band: <a href="https://claude.ai/artifact/QmmVeupL5YgDTGdMWZwtBy" target="_blank" rel="noopener">market research doc</a>.</div></div>
-      <div class="card"><h3 style="margin-top:0">📞 Agents in the target markets</h3><div class="small muted">Mary's agent list is ordered hottest first: agents in the target pockets, then wave 1 counties, then wave 2, and it still skips counties where you already have builders. Agents are being loaded for these markets so her dialer has them.</div></div>
+      <div class="card"><h3 style="margin-top:0">📞 Agents in the target markets</h3><div class="small muted">Mary's agent list is ordered hottest first: the beach-town pockets (Brunswick, Horry, Georgetown), then wave 1, then wave 2, then wave 3 (Florida). A county comes off her list once it has 5 counted buy boxes; counties where you already have buyers still get called. Goal: 10 good buy boxes a week.</div></div>
       <div class="card"><h3 style="margin-top:0">Team plan</h3><div class="small muted">Hire for the work that comes in first; promote on numbers, not hope.</div>${verse('team')}
         ${TEAM.map(([when, who, steps]) => `<details><summary>${esc(when)}: ${esc(who)}</summary><ol style="margin:6px 0 0 18px;padding:0">${steps.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ol></details>`).join('')}
         <details><summary>Pay</summary><ul style="margin:6px 0 0 18px;padding:0">${TEAM_PAY.map(x => `<li style="margin:3px 0">${esc(x)}</li>`).join('')}</ul></details>${verse('t2')}</div>
