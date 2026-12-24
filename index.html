@@ -1874,7 +1874,7 @@ async function vCampaign(id){
      <select id="rtag" style="width:auto"><option value="">Tag: Any</option>${[...new Set(['Due Diligence','Not Selling','Overpriced Offer',...(window._recTags||[])])].sort().map(t=>`<option ${RSTATE.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
      <select id="rboard" style="width:auto"><option value="">Board: Any</option><option value="seller" ${RSTATE.board==='seller'?'selected':''}>Seller Deals</option><option value="buyer" ${RSTATE.board==='buyer'?'selected':''}>Buyer Deals</option></select>
      <select id="rcty" style="width:auto"><option value="">County: Any</option>${RSTATE.cty?`<option selected>${esc(RSTATE.cty)}</option>`:''}</select>
-     <button class="btn ghost sm" onclick="campMap(${id})">🗺 Map</button><button class="btn ghost sm" onclick="campDupes(${id})">🔁 Duplicates</button><button class="btn ghost sm" onclick="campCounty(${id})">📈 By county</button>
+     <button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campMap(${id})">🗺 Map</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campDupes(${id})">🔁 Duplicates</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campCounty(${id})">📈 By county</button>
      <span style="flex:1"></span><div class="menu"><button class="btn ghost" onclick="toggleMenu(this)">Actions ▾</button><div class="mlist"><a href="#" onclick="adjustPrice(${id});return false">Adjust Price</a><a href="#" style="color:var(--red)" onclick="removeSelRecs(${id});return false">Remove selected from campaign</a><a href="#" onclick="exportCampaign(${id});return false">Export</a></div></div></div></div>
    <div id="c_extra"></div><div class="small muted" style="margin:0 2px 6px">⌨️ Spot check keys: ↓ / ↑ move · R remove · Enter open · → / ← next or last page</div>
    <div id="rlist"><div class="muted">Loading…</div></div>`;
@@ -1906,6 +1906,7 @@ async function recMaps(){const els=[...document.querySelectorAll('.rmap[data-pid
   const {data}=await sb.from('properties').select('id,lat,lng,state,county_state,county,li:fields->li').in('id',ids);const m=new Map((data||[]).map(p=>[p.id,p]));
   document.querySelectorAll('.rflags[data-pid]').forEach(f=>{const p=m.get(+f.dataset.pid);if(!p||!p.li)return;const li=p.li,out=[];
     const ds=String((li.tax&&li.tax.delinquent_since)||'').match(/(19|20)\d\d/);if(ds){const y=new Date().getFullYear()-(+ds[0]);out.push(`<span class="rbadge ${y>=3?'rdq3':'rdq'}" title="Taxes delinquent since ${ds[0]}">🧾 ${y>=1?y+' yr'+(y>1?'s':''):'<1 yr'} delinquent</span>`)}
+    const ev=(li.est&&li.est.v)||(li.value&&li.value.ai);if(ev)out.unshift(`<span class="rbadge rofr" title="Land Insights value estimate (not an offer)">📊 LI value $${Math.round(ev).toLocaleString()}</span>`);
     const st=li.lot&&li.lot.structures,ip=li.value&&li.value.impr_pct;if((st&&st>0)||(ip&&ip>0))out.push(`<span class="rbadge rbld" title="Land Insights shows ${st?st+' structure(s)':'improvement value'} on this lot">🏠 Building?</span>`);
     f.innerHTML=out.join('')});
   els.forEach(async e=>{const p=m.get(+e.dataset.pid);if(!p||!p.lat||!p.lng){e.innerHTML='<span>No map</span>';return}
