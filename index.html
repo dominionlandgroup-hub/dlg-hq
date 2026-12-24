@@ -902,7 +902,7 @@ async function openDealForm(d){
      ${!d.id||!p?`<div class="g2">${tf('property_label','Property address')}</div>`:`<input id="d_property_label" type="hidden" value="${esc(d.property_label||'')}">`}
      </div></details><div class="row" style="margin-top:12px;flex-wrap:wrap"><button class="btn" onclick="saveDeal(${d.id||0},'${board}')">Save deal</button>
      ${d.id?(board==='seller'?`<button class="btn" style="background:var(--accent)" onclick="moveToBuyer(${d.id})">Under contract → Buyer Deals</button>`:'')+(board==='buyer'?`<button class="btn ghost" style="margin-left:auto" onclick="moveToSeller(${d.id})">← Back to Seller Deals</button>`:'')+`<button class="btn danger" style="${board==='buyer'?'':'margin-left:auto'}" onclick="delDeal(${d.id},'${board}')">Delete deal</button>`:''}</div></div>
-   ${d.id?`
+   ${(d.id||d._preview)?`
    <div class="card"><h3 class="sec" style="margin-top:0">Contact</h3>${l?`<div class="ccard"><div class="row" style="align-items:center;gap:10px"><span class="av">${esc(((fn[0]||'')+(ln[0]||'')).toUpperCase())}</span><div style="flex:1"><a href="#" onclick="openLead(${l.id});return false"><b>${esc(leadName(l))}</b></a> <span class="chip">Seller</span> <a href="#" class="small muted" onclick="editContactName(${l.id},${d.id});return false">edit name</a></div></div>
        <div class="g2" style="margin-top:10px"><div><div class="l">First name</div>${esc(fn||'—')}</div><div><div class="l">Last name</div>${esc(ln||'—')}</div>
        <div style="grid-column:1/-1"><div class="l">Phone <a href="#" class="small" onclick="dealEditPhones(${l.id},${d.id});return false">${ph?'edit':'+ add phone'}</a></div>${ph?[ph,l.phone2,l.phone3].filter(Boolean).map(x=>phoneLine(x,l.id,board)).join(''):'<span class="muted">none on file</span>'}</div>
@@ -2745,7 +2745,7 @@ async function openOwnerCard(leadId,propId){try{
   if(leadId){const {data:ds}=await sb.from('deals').select('id').eq('lead_id',leadId).eq('board','seller').order('id',{ascending:false}).limit(1);if(ds&&ds[0])return openDeal(ds[0].id)}
   const [{data:l},{data:p}]=await Promise.all([leadId?sb.from('leads').select('*').eq('id',leadId).maybeSingle():{data:null},propId?sb.from('properties').select('*').eq('id',propId).maybeSingle():{data:null}]);
   if(p&&!(p.fields||{}).alt_checked&&typeof fillAltApn==='function'){try{await fillAltApn(p)}catch(e){}}
-  const st=firstStage('seller');const d={board:'seller',stage_id:st?.id,lead_id:leadId||null,property_id:propId||null,leads:l,properties:p,campaign_id:(typeof RSTATE!=='undefined'&&RSTATE.id)||null};
+  const st=firstStage('seller');const d={_preview:true,board:'seller',stage_id:st?.id,lead_id:leadId||null,property_id:propId||null,leads:l,properties:p,campaign_id:(typeof RSTATE!=='undefined'&&RSTATE.id)||null};
   await openDealForm(d);try{dealOther(d)}catch(e){}
 }catch(e){toast('Could not open the card: '+(e.message||e))}}
 async function openProperty(id){
