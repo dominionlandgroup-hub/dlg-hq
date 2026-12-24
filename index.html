@@ -896,7 +896,7 @@ async function openDealForm(d){
        <button class="btn ghost" onclick="closeDrawer()">Close</button></div></div>
    <div class="card dsum"><div><div class="l">💰 Our fee</div><div class="v">${d.value!=null&&d.value!==''?money(d.value):'—'}</div></div>
      <div><div class="l">📬 Campaign</div><div class="v">${esc(camp?.name||(/replysmart|sms/i.test(d.source||'')?'ReplySmart (SMS)':'—'))}</div></div><div><div class="l">🛰 Lead source</div><div class="v">${esc(dealSrc(d,l,p)||'—')}</div></div>
-     <div><div class="l">📅 Created</div><div class="v">${d.created_at?fmtDate(d.created_at):'—'}</div></div></div>
+     <div><div class="l">📅 ${d.id?'Created':'Added'}</div><div class="v">${d.created_at?fmtDate(d.created_at):(d._added?fmtDate(d._added):(l&&l.created_at?fmtDate(l.created_at):'—'))}</div></div></div>
    ${d.id&&board==='seller'?nextSteps(d):''}
    <div class="dgrid"><div>
    <div class="card"><details class="dterms"><summary style="cursor:pointer;list-style:revert"><h3 class="sec" style="margin:0;display:inline">📋 Deal terms</h3> <span class="small muted">${[d.purchase_price?'contract '+money(d.purchase_price):'',d.assignment_price?'sale '+money(d.assignment_price):'',d.value?'fee '+money(d.value):'',d.closing_date?'closing '+d.closing_date:''].filter(Boolean).join(' · ')||'tap to open'}</span></summary><div style="margin-top:10px">
@@ -2765,7 +2765,7 @@ async function nmDraw(){const q=($('nmq')?.value||'').trim();let r=sb.from('supp
 async function openRecCard(i){const N=window._recNav;if(!N)return;
   if(i<0){if(N.page<=0)return toast('This is the first record');RSTATE.page--;await loadRecs(N.cid);return openRecCard(window._recNav.rows.length-1)}
   if(i>=N.rows.length){if(N.page>=N.pages-1)return toast('That was the last record');RSTATE.page++;await loadRecs(N.cid);return openRecCard(0)}
-  N.i=i;const r=N.rows[i];await openOwnerCard(r.lead,r.prop);recNavBar()}
+  N.i=i;const r=N.rows[i];let ad=null;try{const {data:cr}=await sb.from('campaign_records').select('created_at').eq('id',r.rec).maybeSingle();ad=cr&&cr.created_at}catch(e){}await openOwnerCard(r.lead,r.prop,ad);recNavBar()}
 function recNavBar(){const N=window._recNav;if(!N||N.i==null||!$('panel'))return;const n=N.page*N.P+N.i+1;const old=$('recnav');if(old)old.remove();
   const bar=document.createElement('div');bar.id='recnav';bar.style.cssText='position:sticky;top:0;z-index:5;background:#fff;border-bottom:2px solid #D5A940;padding:8px 10px;margin:-4px -4px 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
   bar.innerHTML=`<button class="btn ghost sm" onclick="openRecCard(${N.i-1})">◀ Back</button><button class="btn sm" onclick="openRecCard(${N.i+1})">Next ▶</button><span class="small muted" style="margin-right:auto">${n.toLocaleString()} of ${N.total.toLocaleString()}</span><button class="btn ghost sm recdelbtn" style="color:var(--red)" id="recdel" onclick="recDelOne()">🗑 Remove from campaign</button>`;
@@ -2779,11 +2779,11 @@ async function recDelOne(){const N=window._recNav;if(!N||N.i==null)return;
   if(error){document.querySelectorAll('.recdelbtn').forEach(x=>{x.disabled=false;x.textContent='🗑 Remove from campaign'});return toast(error.message)}
   try{await recountCampaign(N.cid)}catch(e){}toast('Removed '+(r.owner||'record'));
   const keep=N.i;await loadRecs(N.cid);const M=window._recNav;if(!M.rows.length){closeDrawer();return}openRecCard(Math.min(keep,M.rows.length-1))}
-async function openOwnerCard(leadId,propId){try{
+async function openOwnerCard(leadId,propId,added){try{
   if(leadId){const {data:ds}=await sb.from('deals').select('id').eq('lead_id',leadId).eq('board','seller').order('id',{ascending:false}).limit(1);if(ds&&ds[0])return openDeal(ds[0].id)}
   const [{data:l},{data:p}]=await Promise.all([leadId?sb.from('leads').select('*').eq('id',leadId).maybeSingle():{data:null},propId?sb.from('properties').select('*').eq('id',propId).maybeSingle():{data:null}]);
   if(p&&!(p.fields||{}).alt_checked&&typeof fillAltApn==='function'){try{await fillAltApn(p)}catch(e){}}
-  const st=firstStage('seller');const d={_preview:true,board:'seller',stage_id:st?.id,lead_id:leadId||null,property_id:propId||null,leads:l,properties:p,campaign_id:(typeof RSTATE!=='undefined'&&RSTATE.id)||null};
+  const st=firstStage('seller');const d={_preview:true,_added:added||null,board:'seller',stage_id:st?.id,lead_id:leadId||null,property_id:propId||null,leads:l,properties:p,campaign_id:(typeof RSTATE!=='undefined'&&RSTATE.id)||null};
   await openDealForm(d);try{dealOther(d)}catch(e){}
 }catch(e){toast('Could not open the card: '+(e.message||e))}}
 async function openProperty(id){
@@ -3481,9 +3481,9 @@ const IMP_BAD_LU=/commercial|industrial|cemetery|government|public use|federal|c
 const IMP_CO=/\b(LLC|L\.?L\.?C|PLLC|PC|INC|INCORPORATED|CORP|CORPORATION|COMPANY|COMMISSION|COMM OF|LP|LLP|LTD|LIMITED|HOLDINGS?|PROPERT(Y|IES)|INVESTMENTS?|INVESTORS?|HOMES|BUILDERS?|CONSTRUCTION|DEVELOPMENT|DEVELOPERS?|REALTY|BANK|ASSOCIATION|ASSN|HOA|PARTNERS(HIP)?|ENTERPRISES?|GROUP|VENTURES?|CAPITAL|CITY OF|COUNTY OF|STATE OF|TOWN OF|AUTHORITY|DEPT|DEPARTMENT)\b|\bCITY$|\bCOUNTY$/i;
 function impOwner(o){const M=IMP.map||{};return String((M.full_name&&o[M.full_name])||(M.last_name&&o[M.last_name])||'')}
 function impBadCo(o){const n=impOwner(o);if(!n||/\bTRUST|TRUSTEE|\bTRS?\b|\bESTATE\b|\bEST\b|HEIRS/i.test(n))return '';return IMP_CO.test(n)?n:''}
-function impBadLU(o){if(impBadCo(o))return 'Company owner';const v=String((o&&o['Land Use Description'])||'');return v&&IMP_BAD_LU.test(v)?v:''}
+function impBadLU(o){if(impBadCo(o))return 'Company owner';{const sl=parseFloat(o&&o['Avg Slope']);if(Number.isFinite(sl)&&sl>10)return 'Average slope over 10%'}const v=String((o&&o['Land Use Description'])||'');return v&&IMP_BAD_LU.test(v)?v:''}
 function impLUBox(){const bad=(IMP.rows||[]).filter(impBadLU);if(!bad.length)return '';const c={};bad.forEach(o=>{const k=impBadLU(o);c[k]=(c[k]||0)+1});
-  return `<details style="background:#faf6ec;border-left:4px solid #5C2977;border-radius:8px;padding:8px 12px;margin:8px 0"><summary style="cursor:pointer"><b>🚫 ${bad.length} lots will be left off</b> (company owners or land that isn't residential)</summary><div class="small" style="margin-top:6px">${Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${n} · ${esc(k)}`).join('<br>')}</div></details>`}
+  return `<details style="background:#faf6ec;border-left:4px solid #5C2977;border-radius:8px;padding:8px 12px;margin:8px 0"><summary style="cursor:pointer"><b>🚫 ${bad.length} lots will be left off</b> (company owners, steep lots over 10% slope, or land that isn't residential)</summary><div class="small" style="margin-top:6px">${Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`${n} · ${esc(k)}`).join('<br>')}</div></details>`}
 function impLIFound(){const C=IMP.cols||[];if(!C.includes('Road Frontage FT'))return '';const F=[['Land Insights estimate','Market Value Estimate'],['Run Comps link','Comping Link'],['Run DD link','Parcel Link'],['Zoning','Zoning'],['Land use','Land Use Description'],['Avg slope','Avg Slope'],['Road frontage','Road Frontage FT'],['Flood zone %','Flood Zone Percent'],['Wetlands %','Wetlands Percent'],['Back taxes since','Taxed Delinquent Since'],['Last sale','Last Sale Price'],['Owner type','Owner Type'],['FIPS','FIPS'],['Latitude / longitude','Latitude']];const R=IMP.rows||[],v=c=>{const x=R.find(r=>String(r[c]??'').trim()!=='');return x?String(x[c]).slice(0,60):''},money=c=>{const x=v(c);return x&&!isNaN(+x)?'$'+Math.round(+x).toLocaleString():x};return `<div class="card" style="margin:8px 0;border-left:4px solid #b8963e"><b>🛰 Land Insights info — matched automatically, saved on every lot</b> <span class="small muted">(sample from this file)</span><table class="small" style="margin-top:6px">${F.map(([l,c])=>`<tr><td>${C.includes(c)?'✅':'<span style="color:#b45309">✖</span>'} ${l}</td><td class="muted">${C.includes(c)?esc(c):'not in this file'}</td><td><b>${C.includes(c)?esc(/Estimate|Price/.test(c)?money(c):/Link/.test(c)?(v(c)?'link ✓':''):c==='Latitude'?(v('Latitude')+', '+v('Longitude')):v(c)):''}</b></td></tr>`).join('')}</table></div>`}
 function impDrawMap(){const multi=IMP.counties.length>1;
   const _need=['mail_address','mail_city','mail_state','mail_zip','apn'].filter(k=>!IMP.map[k]),_n=Object.keys(IMP.map).filter(k=>IMP.map[k]).length;
@@ -3570,7 +3570,7 @@ function impMapCols(cols){const m={},used=new Set();
     ['address',x=>(prop(x)||K(x)==='address')&&has(x,'address','addr','street')&&!has(x,'city','state','zip')],
     ['city',x=>(prop(x)||K(x)==='city')&&has(x,'city')],['state',x=>(prop(x)||K(x)==='state')&&has(x,'state')],['zip',x=>(prop(x)||/^zip/.test(K(x)))&&has(x,'zip','postal')],
     ['acres',x=>has(x,'acre','lotsize','lotacres')&&!has(x,'price','per')],['lat',x=>has(x,'latitude')||K(x)==='lat'],['lng',x=>has(x,'longitude')||K(x)==='lng'||K(x)==='lon'],
-    ['phone',x=>has(x,'phone','mobile','cell')],['email',x=>has(x,'email')],['offer_price',x=>has(x,'offerprice','offeramount')],['offer_code',x=>has(x,'offercode','referencecode')]];
+    ['phone',x=>has(x,'phone','mobile','cell')&&!has(x,'link','url','parcel')],['email',x=>has(x,'email')],['offer_price',x=>has(x,'offerprice','offeramount')],['offer_code',x=>has(x,'offercode','referencecode')]];
   for(const [f,ok] of rules){if(m[f])continue;const c=cols.find(x=>!used.has(x)&&ok(x));if(c){m[f]=c;used.add(c)}}
   if(m.full_name&&(m.first_name||m.last_name)&&!IMP_FIELDS.full_name.includes(impKey(m.full_name))){used.delete(m.full_name);delete m.full_name}
   return m}
