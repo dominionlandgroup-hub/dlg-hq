@@ -773,7 +773,13 @@ async function dealCopies(d){const l=d.leads||{};const host=$('d_other');if(!hos
   const box=document.createElement('div');box.className='card';box.style.cssText='margin-top:8px;border-left:4px solid #b8963e';
   box.innerHTML=`<b>👥 Other copies of this owner in DLG HQ</b> <span class="small muted">(same mailing address)</span>`+L.map(x=>{const D=(ds||[]).filter(y=>y.lead_id===x.id);const T=x.tags||[];return `<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--line)"><a href="#" onclick="openLead(${x.id});return false"><b>${esc(leadName(x))}</b></a> <span class="small muted">· from ${esc(x.source||'?')} · added ${fmtDate(x.created_at)}</span>${x.do_not_mail?' <span class="pill hot">Do Not Mail</span>':''}${x.status&&x.status!=='record'?` <span class="pill">${esc(x.status)}</span>`:''}<div style="margin-top:4px">${T.map(t=>`<span class="pill${bad(t)?' hot':''}">${esc(t)}</span>`).join(' ')||'<span class="small muted">no tags</span>'}</div>${D.length?`<div class="small" style="margin-top:4px">${D.map(y=>`<a href="#" onclick="openDeal(${y.id});return false">${esc(y.board)} deal · ${esc(STAGES.find(s=>s.id===y.stage_id)?.name||'')} · ${fmtDate(y.created_at)}</a>`).join(' · ')}</div>`:''}</div>`}).join('');
   host.parentNode.insertBefore(box,host)}
-async function dealOther(d){dealMail(d);try{dealCopies(d)}catch(e){}if(!d.property_id||!$('d_other'))return;const {data:o}=await sb.from('property_owners').select('lead_id').eq('property_id',d.property_id);prOther(d.property_id,[...new Set([d.lead_id,...(o||[]).map(x=>x.lead_id)].filter(Boolean))],'d_other')}
+// Dec 24, 2026 (Damien): the same parcel can be saved twice with different number formats (037-354-35 vs 03735435).
+// When this lot has no Land Insights info but another copy of the same parcel does, show that copy's Land Insights card here.
+async function liFromCopy(p,beforeId){if(!p||(p.fields||{}).li||!window.liCard||!p.apn||!p.county)return;const dg=String(p.apn).replace(/\D/g,'');if(dg.length<5)return;
+  const {data}=await sb.from('properties').select('*').ilike('county',p.county).not('fields->li','is',null).ilike('apn',`%${dg.slice(-4)}%`).limit(50);
+  const hit=(data||[]).find(x=>x.id!==p.id&&String(x.apn||'').replace(/\D/g,'').replace(/^0+/,'')===dg.replace(/^0+/,''));if(!hit)return;
+  const host=$(beforeId);if(!host)return;const box=document.createElement('div');box.innerHTML=`<div class="small muted" style="margin-top:8px">🛰 Land Insights info for this parcel (saved on its other copy, ${esc(hit.apn)}):</div>`+liCard(hit);host.parentNode.insertBefore(box,host)}
+async function dealOther(d){dealMail(d);try{dealCopies(d)}catch(e){}try{liFromCopy(d.properties,'d_other')}catch(e){}if(!d.property_id||!$('d_other'))return;const {data:o}=await sb.from('property_owners').select('lead_id').eq('property_id',d.property_id);prOther(d.property_id,[...new Set([d.lead_id,...(o||[]).map(x=>x.lead_id)].filter(Boolean))],'d_other')}
 // RabbitSign: if the signing webhook was missed, a contract stays "sent" after everyone signs.
 // Opening the deal quietly re-checks RabbitSign (once per deal per session) and reopens it if anything changed.
 const RS_CHECKED=new Set();
@@ -2765,7 +2771,7 @@ async function openProperty(id){
    ${prayerCard()}
    <div class="card"><label class="f">Tags (comma separated)</label><div class="row"><input id="p_tags" value="${esc((p.tags||[]).join(', '))}"><button class="btn" style="flex:0" onclick="saveFields(${id})">Save</button></div></div>`);
   prayerShow();prayerStart();
-  prOther(id,(own||[]).map(o=>o.leads.id));
+  prOther(id,(own||[]).map(o=>o.leads.id));try{liFromCopy(p,'pr_other')}catch(e){}
 }
 async function saveFields(id){const {error}=await sb.from('properties').update({tags:$('p_tags').value.split(',').map(s=>s.trim()).filter(Boolean),updated_at:new Date().toISOString()}).eq('id',id);toast(error?error.message:'Saved')}
 async function addTx(id){const p=$('tx_p').value;if(!p)return;await sb.from('transactions').insert({property_id:id,kind:$('tx_k').value,tx_date:$('tx_d').value||localISO(),price:+p,costs:+$('tx_c').value||0});openProperty(id)}
