@@ -31,8 +31,9 @@
   }
 
   // match by county + parcel number (exact, then digits only); add the property when it isn't in DLG HQ yet
-  async function importText(text, log = () => { }) {
-    const rows = Papa.parse(text, { header: true, skipEmptyLines: true }).data.filter(r => r.APN && r.County);
+  async function importText(text, log = () => { }, skip = null) {
+    // skip: rows the upload left off (companies, cemeteries…) are not saved at all
+    const rows = Papa.parse(text, { header: true, skipEmptyLines: true }).data.filter(r => r.APN && r.County && !(skip && skip(r)));
     if (!rows.length || !('Road Frontage FT' in rows[0])) throw new Error('This does not look like a Land Insights export (no APN / Road Frontage FT columns).');
     // grouped by county AND state (Dec 20, 2026: Union NC lots were matched to old Union SC records)
     const byC = new Map(); rows.forEach(r => { const k = cty(r.County) + '|' + String(r.State || '').trim().toUpperCase(); if (!byC.has(k)) byC.set(k, []); byC.get(k).push(r); });
@@ -41,8 +42,11 @@
       const have = new Map();
       for (let i = 0; i < rs.length; i += 150) {
         const apns = rs.slice(i, i + 150).map(r => String(r.APN).trim());
-        const q = await sb.from('properties').select('id,apn,state,fips,lat,lng,acres,address,city,zip,fields,tags').eq('county', c).in('apn', apns);
-        (q.data || []).filter(p => !cst || !p.state || String(p.state).toUpperCase() === cst).forEach(p => { have.set(String(p.apn).trim(), p); have.set('d' + dg(p.apn), p); });
+        // Dec 24, 2026 (Damien): 037-354-35 and 03735435 are the same lot — look up by the digits so no second copy is made
+        const q = await sb.rpc('props_by_apn_digits', { c, digs: [...new Set(apns.map(dg).filter(x => x.length >= 5))] });
+        const ps = (q.data || []).filter(p => !cst || !p.state || String(p.state).toUpperCase() === cst);
+        ps.sort((x, y) => ((y.fields || {}).li ? 1 : 0) - ((x.fields || {}).li ? 1 : 0));
+        ps.forEach(p => { if (!have.has(String(p.apn).trim())) have.set(String(p.apn).trim(), p); if (!have.has('d' + dg(p.apn))) have.set('d' + dg(p.apn), p); });
       }
       for (const r of rs) {
         const a = String(r.APN).trim(), p = have.get(a) || (dg(a).length >= 5 ? have.get('d' + dg(a)) : null), li = pack(r);
