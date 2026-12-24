@@ -3356,8 +3356,8 @@ async function vImport(){IMP={step:1,counties:[],cols:[],rows:[],map:{}};const {
    <label class="f" style="margin-top:8px;max-width:220px">Cost per letter<input id="icPiece" type="number" step="0.01" value="0.55"></label>
    <label class="f" style="margin-top:10px">Data label <span class="small muted">(tag on every new owner from this upload, e.g. Land Insights - Jan 2027. New buy boxes match only labeled data.)</span><input id="icTag" placeholder="Land Insights - Jan 2027" value="Land Insights - ${new Date().toLocaleString('en-US',{month:'short'})} ${new Date().getFullYear()}"></label>
    <label class="f" style="margin-top:10px">Counties <span class="small muted">(pick every county on the list; more than one needs a FIPS column)</span></label>
-   <div id="icCtys" class="tagrow"></div><div class="row" style="margin-top:6px"><input id="icCtyIn" list="ctyList" placeholder="Type a county, e.g. Gaston, NC" onkeydown="if(event.key==='Enter'){impAddCounty();event.preventDefault()}"><button class="btn ghost" style="flex:0" onclick="impAddCounty()">Add county</button></div>
-   <datalist id="ctyList">${[...MY_MARKETS,...NC_COUNTIES.filter(c=>!MY_MARKETS.includes(c+', NC')).map(c=>c+', NC')].map(c=>`<option value="${c}">`).join('')}</datalist>
+   <div id="icCtys" class="tagrow"></div><div class="row" style="margin-top:6px"><input id="icCtyIn" list="ctyList" placeholder="Type a county, e.g. Gaston, NC" onchange="impAddCounty()" onkeydown="if(event.key==='Enter'){impAddCounty();event.preventDefault()}"><button class="btn ghost" style="flex:0" onclick="impAddCounty()">Add county</button></div>
+   <datalist id="ctyList">${[...MY_MARKETS,...NC_COUNTIES.filter(c=>!MY_MARKETS.includes(c))].map(c=>`<option value="${c}">`).join('')}</datalist>
    <label class="f" style="margin-top:12px">List file (CSV)</label><input type="file" id="impFile" accept=".csv" onchange="impLoad()"><div id="impLI" class="small" style="margin-top:6px"></div>
    <div id="impMap" style="margin-top:12px"></div>
    <div class="small" style="display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin:12px 0"><b>Leave off:</b>
@@ -3388,7 +3388,7 @@ const IMP_LABELS={full_name:'Owner name',first_name:'First name',last_name:'Last
 function liDb(){return new Promise((ok,no)=>{const r=indexedDB.open('dlg-li',1);r.onupgradeneeded=()=>r.result.createObjectStore('exports',{keyPath:'name'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
 async function liList(){try{const d=await liDb();return await new Promise(ok=>{const q=d.transaction('exports').objectStore('exports').getAll();q.onsuccess=()=>ok(q.result||[]);q.onerror=()=>ok([])})}catch(e){return []}}
 async function liDrop(name){try{const d=await liDb();d.transaction('exports','readwrite').objectStore('exports').delete(name)}catch(e){}}
-async function impLIDraw(){const box=$('impLI');if(!box)return;const L=await liList();
+async function impLIDraw(){const box=$('impLI');if(!box)return;box.innerHTML='';try{const d=await liDb();d.transaction('exports','readwrite').objectStore('exports').clear()}catch(e){}return;const L=await liList();
   box.innerHTML=L.length?'📥 Land Insights exports waiting: '+L.map(x=>`<button class="btn ghost" type="button" style="margin:2px" onclick="impUseLI(${esc(JSON.stringify(x.name))})">${esc(x.name)} (${x.rows} lots)</button>`).join(''):''}
 async function impUseLI(name){const x=(await liList()).find(z=>z.name===name);if(!x)return toast('That export is gone');
   const dt=new DataTransfer();dt.items.add(new File([x.csv],name.replace(/[^\w &-]+/g,'')+'.csv',{type:'text/csv'}));$('impFile').files=dt.files;IMP.liName=name;impLoad();toast('Loaded '+name)}
