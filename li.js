@@ -180,6 +180,7 @@
       if (!url) return;
       const q = new URLSearchParams({ geometry: p.lng + ',' + p.lat, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID', returnGeometry: 'true', outSR: '4326', f: 'geojson' });
       const g = await (await fetch(url + '?' + q)).json();
+      if (window.nbLines) window.nbLines(map, url, p.lat, p.lng);
       if (g && g.features && g.features.length) { const lyr = L.geoJSON(g.features[0], { style: { color: '#f5c542', weight: 3, fill: false } }).addTo(map); map.fitBounds(lyr.getBounds(), { maxZoom: 19, padding: [20, 20] }); }
     } catch (e) { /* the map is a convenience; the facts above are what matter */ }
   }
