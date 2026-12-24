@@ -16,7 +16,7 @@
     const over10 = SLOPE.slice(5).reduce((a, k) => a + (num(r[k]) || 0), 0);
     const tags = ['Land Locked', 'Wetlands', 'Flood Zone', 'Bad Topography', 'Odd Shape', 'Structure', 'Farmland', 'Subdivide', 'Entitlement'].filter(t => yes(r['Tag:' + t]));
     return prune({
-      d: new Date().toISOString().slice(0, 10), pid: (String(r['Parcel Link'] || '').match(/parcel=(\d+)/) || [])[1] || null,
+      d: new Date().toISOString().slice(0, 10), pid: (String(r['Parcel Link'] || '').match(/parcel=(\d+)/) || [])[1] || null, parcel_url: s(r['Parcel Link']) || null, comp_url: s(r['Comping Link']) || null,
       value: { land: num(r['Land Value']), total: num(r['Total Parcel Value']), mkt_land: num(r['Market Land Value']), mkt_total: num(r['Market Total Parcel Value']), impr_pct: num(r['Improvement Percentage']), ai: num(r['Market Value Estimate']), ai_comps: num(r['Market Value Estimate Comp Count']), ai_conf: num(r['Market Value Estimate Confidence']) },
       est: num(r['Market Value Estimate']) != null ? { v: num(r['Market Value Estimate']), conf: num(r['Market Value Estimate Confidence']), comps: num(r['Market Value Estimate Comp Count']), d: new Date().toISOString().slice(0, 10) } : null,
       tax: { yearly: num(r['Property Tax']), year: num(r['Tax Year']), delinquent_since: s(r['Taxed Delinquent Since']) || s(r['Tax Delinquent Starting Year']) },
@@ -86,7 +86,8 @@
     const L = (p.fields || {}).li || {}, ap = liApn(p);
     const li = L.pid ? `https://app.landinsights.co/data?parcel=${encodeURIComponent(L.pid)}` : p.lat ? `https://app.landinsights.co/data#18/${p.lat}/${p.lng}` : 'https://app.landinsights.co/comping';
     const sv = p.lat ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.address, p.city, p.state, p.zip].filter(Boolean).join(', '))}`;
-    return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><a class="btn sm" target="_blank" href="${li}">🛰 Land Insights</a><a class="btn ghost sm" target="_blank" href="${sv}">📍 Street View</a>`
+    const dd = L.parcel_url || li, cp = L.comp_url || (L.pid ? `https://app.landinsights.co/comping?parcel=${encodeURIComponent(L.pid)}` : null), ge = p.lat ? `https://earth.google.com/web/search/${p.lat},${p.lng}` : null;
+    return `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px"><a class="btn sm" target="_blank" href="${dd}">🔎 Run DD (Land Insights)</a>${cp ? `<a class="btn sm" target="_blank" href="${cp}">💰 Run Comps (Land Insights)</a>` : ''}<a class="btn ghost sm" target="_blank" href="${sv}">📍 Street View</a>${ge ? `<a class="btn ghost sm" target="_blank" href="${ge}">🌍 Google Earth</a>` : ''}`
       + (ap ? `<span class="small">APN for Land Insights: <b>${esc(ap)}</b> <a href="#" onclick="navigator.clipboard&&navigator.clipboard.writeText(${esc(JSON.stringify(ap))});this.textContent='copied ✓';return false">copy</a></span>` : '') + `</div>`;
   }
   window.liLinks = liLinks; window.liApn = liApn;
@@ -124,7 +125,7 @@
         ${row('Out of state', yn(o.out_of_state))}${row('Out of county', yn(o.out_of_county))}${row('Family transfer', o.family_transfer ? 'Yes' : null)}${row('In an HOA', o.hoa ? 'Yes' : null)}
       </table></div>
       <div style="margin-top:8px"><button class="btn ghost sm" onclick="liToNotes(${p.id})">📝 Add to notes</button></div>
-      <div class="small" style="margin-top:8px">${L.pid ? `<a target="_blank" href="https://app.landinsights.co/data?parcel=${esc(L.pid)}">Open in Land Insights</a> · <a target="_blank" href="https://app.landinsights.co/comping?parcel=${esc(L.pid)}">Land Insights comps</a> · ` : ''}${p.lat ? `<a target="_blank" href="https://www.google.com/maps?q=${p.lat},${p.lng}">Google Maps</a>` : ''}</div></div>`;
+      <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px">${(L.parcel_url || L.pid) ? `<a class="btn sm" target="_blank" href="${esc(L.parcel_url || 'https://app.landinsights.co/data?parcel=' + L.pid)}">🔎 Run DD (Land Insights)</a>` : ''}${(L.comp_url || L.pid) ? `<a class="btn sm" target="_blank" href="${esc(L.comp_url || 'https://app.landinsights.co/comping?parcel=' + L.pid)}">💰 Run Comps (Land Insights)</a>` : ''}${p.lat ? `<a class="btn ghost sm" target="_blank" href="https://earth.google.com/web/search/${p.lat},${p.lng}">🌍 Google Earth</a><a class="btn ghost sm" target="_blank" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}">🚗 Street View</a>` : ''}</div></div>`;
   }
 
   // ---- possible utilities (Dec 20, 2026, Damien) ----
