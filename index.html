@@ -2084,7 +2084,7 @@ async function campReady(cid,md){const el=()=>$('c_ready');const set=h=>{const e
     const n=letterCount(ok),short=MAIL_MIN-n;
     set(`<b>Mail-ready check</b> <span class="small muted">(mail guard, ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})})</span><div style="margin-top:6px"><b style="font-size:18px;color:${short>0?'var(--red)':'var(--green,#2e7d32)'}">${n.toLocaleString()} letters ready to mail</b> <span class="small muted">(${ok.length.toLocaleString()} lots)</span>`+
       (hits.length?(()=>{const R=new Map(all.map(r=>[r.id,r]));const grp={};hits.forEach(h=>{const k=/Due Diligence/.test(h.reason)?'Due Diligence / do-not-mail':h.reason;(grp[k]=grp[k]||[]).push(h)});return `<div class="small" style="margin-top:4px">${hits.length.toLocaleString()} records blocked — tap a reason to see each one:</div>`+Object.entries(grp).map(([k,L])=>`<details style="margin:4px 0"><summary class="small" style="cursor:pointer"><b>${L.length.toLocaleString()}</b> ${esc(k)}</summary><table class="small" style="margin-top:4px"><thead><tr><th style="text-align:left">Owner (tap to verify)</th><th style="text-align:left">Parcel</th><th style="text-align:left">Why</th></tr></thead><tbody>${blkOwners(L,R).slice(0,300).map(g=>`<tr><td><a href="#" onclick="openOwnerCard(${g.r.lead_id||'null'},${g.r.property_id||'null'});return false">${esc(g.nm)}</a>${g.n>1?` <span class="small muted">(${g.n} lots, one letter)</span>`:''}</td><td>${g.parcels.map(x=>esc(x)).join('<br>')}</td><td>${esc(g.h.reason)}${g.h.other?' — <i>'+esc(g.h.other)+'</i>':''}</td></tr>`).join('')}</tbody></table>${L.length>300?`<div class="small muted">Showing 300 of ${L.length.toLocaleString()}.</div>`:''}</details>`).join('')})():'<br><span class="small">No records blocked.</span>')+
-      (short>0?`<br><span class="small">Short ${short.toLocaleString()} of ${MAIL_MIN.toLocaleString()}. Start Mailing removes the blocked records and tops up from the next campaign, then checks owners, deeds, zoning and the MLS before anything is sent.</span>`:'')+`</div>`)}
+      (short>0?`<br><span class="small">Short ${short.toLocaleString()} of ${MAIL_MIN.toLocaleString()}. Start Mailing removes the blocked records and tops up to 5,000 from the POOL (then the next campaign), then checks owners, deeds, zoning and the MLS before anything is sent.</span>`:'')+`</div>`)}
   catch(e){set(`<b>Mail-ready check</b> <span class="small" style="color:var(--red)">couldn't run: ${esc(e.message)}</span>`)}}
 const lettersLots=c=>`${campLetters(c).toLocaleString()} letters <span class="small muted">(${(c.records||0).toLocaleString()} ${campUnit(c)})</span>`;
 // ---------- POOLS (Nov 2026): checked lots wait in POOL campaigns (dated 2099-12-31) until a week's send is built ----------
@@ -2422,14 +2422,14 @@ async function _finishMailList(idOrIds){
     // b) short of the minimum: pull records from the next campaign(s) with the same letter, then re-check everything
     if(letterCount(kept)<MAIL_MIN&&(window._tuPass||0)<3){const need=MAIL_MIN-letterCount(kept),want=Math.ceil(need*1.15)+25;
       const have=new Set(st.all.map(r=>'p'+r.property_id).concat(st.all.map(r=>'l'+r.lead_id)));const pick=[];
-      // Dec 22, 2026 (Damien): fill from the POOL first, only lots she marked ✅ Good in Spot Check (any letter; the pool has no letter of its own).
+      // Dec 24, 2026 (Damien): fill from the POOL first, every pool lot (Spot Check is gone; he checks lots by hand with Next / Remove). Any letter; the pool has no letter of its own.
       // Unchecked or removed pool lots never top up a send. Then later campaigns with the same letter, as before (never a pool).
       {const {data:_scm}=await sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle();const SCM=(_scm&&_scm.data)||{};
        // Dec 22, 2026 (Damien): mix the counties evenly. All Good pool lots are grouped by county and taken one county at a time
        // (round robin), so 5,000 from 8 counties is about 625 each; when a county runs out, the others fill the rest.
        const cand=[];for(const pc of await poolCamps()){const good=SCM[pc.id]||{};
         for(let f=0;;f+=1000){const {data}=await sb.from('campaign_records').select('id,campaign_id,lead_id,property_id').eq('campaign_id',pc.id).order('id').range(f,f+999);
-          (data||[]).forEach(r=>{if(good[r.id]==='ok')cand.push(r)});if(!data||data.length<1000)break}}
+          (data||[]).forEach(r=>{if(good[r.id]!=='bad'&&good[r.id]!=='removed')cand.push(r)});if(!data||data.length<1000)break}}
        const cty={},pids=[...new Set(cand.map(r=>r.property_id).filter(Boolean))];
        // Dec 22, 2026 (Damien): priority inside the pool - 1 buyer wants it + closed deal nearby, 2 buyer wants it, 3 closed-deal area, 4 agent area, 5 the rest.
        const tierOf=t=>{t=t||[];const b=t.some(x=>/^Buyer: /.test(x)),c=t.includes('Closed Deal Area');return b&&c?1:b?2:c?3:t.some(x=>/^Agent: /.test(x))?4:5},tier={};
