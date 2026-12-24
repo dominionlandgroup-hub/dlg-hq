@@ -283,7 +283,8 @@
       all(() => sb.from('buyers').select('id,company,name,counties,bb_submitted_at,bb_status').not('bb_submitted_at', 'is', null).order('id')),
     ]);
     const pools = camps.filter(c => !notPool(c) && (c.mail_status || 'not_sent') === 'not_sent');
-    let poolN = 0; for (const c of pools) { const { count } = await sb.from('campaign_records').select('id', { count: 'exact', head: true }).eq('campaign_id', c.id); poolN += count || 0; }
+    // Dec 24, 2026 (Damien): count OWNERS (one letter each), not lots
+    let poolN = 0; try { if (typeof poolRecs === 'function' && typeof letterCount === 'function' && pools.length) poolN = letterCount(await poolRecs(pools.map(c => c.id))); else throw 0; } catch (e) { poolN = 0; for (const c of pools) { const { count } = await sb.from('campaign_records').select('id', { count: 'exact', head: true }).eq('campaign_id', c.id); poolN += count || 0; } }
 
     const sent = camps.filter(c => notPool(c) && c.mail_status && c.mail_status !== 'not_sent' && c.drop_date);
     // letters = one per owner in each campaign that went to the mail house (not lots, not cost / 0.55)
