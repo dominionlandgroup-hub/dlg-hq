@@ -1003,6 +1003,8 @@ async function saveDeal(id,board){_dDirty=false;
   const r={board,stage_id:n('stage_id'),priority:$('d_priority').value||null,value:n('value'),property_label:$('d_property_label').value||null,campaign_id:$('d_campaign_id').value==='sms'?null:n('campaign_id'),
     source:$('d_campaign_id').value==='sms'?'ReplySmart SMS':($('d_source').value||null),purchase_price:n('purchase_price'),assignment_price:n('assignment_price'),emd:n('emd'),closing_date:$('d_closing_date').value||null,...($('d_as_close')?{as_meta:{...((window._dl&&window._dl.id===id&&window._dl.as_meta)||{}),close_date:$('d_as_close').value||null,jv_partner:$('d_jv_partner').value.trim()||null,jv_cut:$('d_jv_cut').value===''?null:Number($('d_jv_cut').value),esc_max:$('d_esc_max').value===''?null:Number($('d_esc_max').value),esc_step:$('d_esc_step').value===''?null:Number($('d_esc_step').value),...dMoneyMeta()}}:{}),
     attorney:$('d_attorney').value||null,buyer_id:n('buyer_id'),dd_days:n('dd_days'),updated_at:new Date().toISOString()};
+  // Dec 24, 2026 (Damien): a card opened from a campaign keeps its owner and lot when saved; never save a blank deal
+  if(!id){const P=(window._dl&&window._dl._preview)?window._dl:{};if(P.lead_id)r.lead_id=P.lead_id;if(P.property_id)r.property_id=P.property_id;if(!r.lead_id&&!r.property_id&&!r.property_label)return toast('Nothing to save: this card has no owner or lot')}
   const put=r=>id?sb.from('deals').update(r).eq('id',id).select().single():insertDealOnce(r,{allowDup:true,key:'form'});
   if(r.value==null&&$('d_agent')){const m=dMoneyMeta();if(m.net_fee!=null)r.value=m.net_fee}
   let {data,error,busy}=await put(r);if(busy)return;let note='Saved';
