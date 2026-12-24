@@ -17,7 +17,7 @@ create or replace function public.pool_autofill(max_weeks int default 4) returns
 language plpgsql security definer set search_path to 'public' set statement_timeout to '600s' as $$
 declare
   ba jsonb; tgt record; md date; have int; need int; n int; picked int; tot int; lots int; msg text := ''; w int := 0;
-  g record; cap int := 400; full boolean;
+  gr record; cap int := 400; isfull boolean;
 begin
   select data into ba from hub_targets where key='buyer_areas_2027';
   create temp table if not exists _pa_money(c text primary key, m numeric) on commit drop;
@@ -79,33 +79,33 @@ begin
       from (select okey, row_number() over (partition by c order by tier, okey) rn, count(*) over (partition by c) cnt from _pa_grp) x where x.okey=g.okey;
 
     create temp table if not exists _pa_cnt(c text primary key, k int) on commit drop; truncate _pa_cnt;
-    insert into _pa_cnt select c, count(*) from _pa_have group by c;
+    insert into _pa_cnt select coalesce(c,''), count(*) from _pa_have group by 1;
     picked := 0;
-    for g in select okey, c, top from _pa_grp order by pos, money desc, okey loop
+    for gr in select okey, c, top from _pa_grp order by pos, money desc, okey loop
       exit when picked >= need;
-      if g.top or coalesce((select k from _pa_cnt where c=g.c),0) < cap then
-        update _pa_grp set pick=true where okey=g.okey; picked := picked+1;
-        insert into _pa_cnt values (g.c,1) on conflict (c) do update set k=_pa_cnt.k+1;
+      if gr.top or coalesce((select k from _pa_cnt where c=coalesce(gr.c,'')),0) < cap then
+        update _pa_grp set pick=true where okey=gr.okey; picked := picked+1;
+        insert into _pa_cnt values (coalesce(gr.c,''),1) on conflict (c) do update set k=_pa_cnt.k+1;
       end if;
     end loop;
     -- soft cap
     if picked < need then
-      for g in select okey from _pa_grp where not pick order by pos, money desc, okey loop
-        exit when picked >= need; update _pa_grp set pick=true where okey=g.okey; picked := picked+1;
+      for gr in select okey from _pa_grp where not pick order by pos, money desc, okey loop
+        exit when picked >= need; update _pa_grp set pick=true where okey=gr.okey; picked := picked+1;
       end loop;
     end if;
     exit when picked = 0;
 
     -- 5. move them in
     update campaign_records cr set campaign_id = tgt.id from _pa_rec r join _pa_grp g on g.okey=r.okey and g.pick where cr.id=r.id;
-    tot := have + picked; full := tot >= 5000;
+    tot := have + picked; isfull := tot >= 5000;
     select count(*) into lots from campaign_records where campaign_id=tgt.id;
     update campaigns set name = regexp_replace(regexp_replace(name,'\s*\((building to )?[\d,]+ letters\)\s*$',''),'\s*\(building to 5,000\)\s*$','')
-        || case when full then ' (5,000 letters)' else ' (building to 5,000)' end,
+        || case when isfull then ' (5,000 letters)' else ' (building to 5,000)' end,
       records = lots, cost = round(tot*0.55,2) where id=tgt.id;
     msg := msg || tgt.name || ': +' || picked || ' letters (now ' || tot || '). ';
     w := w + 1;
-    exit when not full;
+    exit when not isfull;
   end loop;
 
   -- pool counts + summary
@@ -158,3 +158,6 @@ grant execute on function public.pool_summary_refresh() to authenticated;
 -- every 6 hours (pg_cron, UTC)
 select cron.unschedule(jobid) from cron.job where jobname = 'dlg-pool-autofill';
 select cron.schedule('dlg-pool-autofill', '15 */6 * * *', $$select public.pool_autofill(4)$$);
+
+-- Dec 23 2026: pool_summary_refresh was replaced live with a version that adds counties per week and measures 'ready' for the
+-- first building week; owners with no lot in a buyer area were moved to 'HOLD - Outside buyer areas (not mailing)'.
