@@ -176,7 +176,7 @@
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }).addTo(map);
       L.circleMarker([p.lat, p.lng], { radius: 5, color: '#fff', weight: 2, fillColor: '#6d28d9', fillOpacity: 1 }).addTo(map);
       const st = String(p.state || '').toUpperCase(), yk = st === 'SC' && /^york$/i.test(p.county || '');
-      const url = st === 'NC' ? 'https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query' : yk ? 'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query' : null;
+      const url = window.parcelSrc ? window.parcelSrc(st, p.county) : st === 'NC' ? 'https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query' : yk ? 'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query' : null;
       if (!url) return;
       const q = new URLSearchParams({ geometry: p.lng + ',' + p.lat, geometryType: 'esriGeometryPoint', inSR: '4326', spatialRel: 'esriSpatialRelIntersects', outFields: 'OBJECTID', returnGeometry: 'true', outSR: '4326', f: 'geojson' });
       const g = await (await fetch(url + '?' + q)).json();
