@@ -86,7 +86,7 @@ async function run(force){
     await sb.from('campaigns').update({name:`${base} (${full?'5,000 letters':'building to 5,000'})`,records:lots,cost:+(tot*0.55).toFixed(2)}).eq('id',target.id);
     // keep the pool counts on the Holding lists screen current (Dec 23, 2026) so Damien can watch the pool
     for(const pc0 of pools){const {count}=await sb.from('campaign_records').select('id',{count:'exact',head:true}).eq('campaign_id',pc0.id);await sb.from('campaigns').update({records:count||0,cost:0}).eq('id',pc0.id)}
-    note=`${target.name}: +${pick.length} letters (now ${tot.toLocaleString()})`;await unlock(L,note);if(!full)summary().then(()=>window.poolCard&&poolCard());if(typeof toast==='function')toast('📬 Pool top-up: '+note);
+    note=`${target.name}: +${pick.length} letters (now ${tot.toLocaleString()})`;await unlock(L,note);if(typeof toast==='function')toast('📬 Pool top-up: '+note);
     if(full&&!force)setTimeout(()=>{L.last=null;run(true)},2000); // full: start the next week right away
   }catch(e){await unlock(L,'error: '+(e.message||e));console.warn('poolAuto',e)}}
 // POOL SUMMARY (Dec 23, 2026, Damien: "I need to see how many campaigns I got, how much is in the pool and how much is being released").
@@ -111,15 +111,17 @@ async function summary(){try{
 window.poolSummary=summary;
 window.poolCard=async function(){try{const {data}=await sb.from('hub_targets').select('data').eq('key','pool_summary').maybeSingle();const S=data&&data.data;if(!S||!document.getElementById('view'))return;
   const old=document.getElementById('poolCard');if(old)old.remove();const mn=k=>{const [y,m]=k.split('-');return new Date(+y,+m-1,1).toLocaleString('en-US',{month:'short'})+' '+y};
+  const us=d=>{const [y,m,dd]=String(d).split('-');return `${m}/${dd}/${y}`};
   const full=S.weeks.filter(w=>w.letters>=5000).length;
-  const wk=S.weeks.map(w=>`<div>📬 ${esc(w.name.replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,''))} — <b>${w.letters.toLocaleString()}</b> letters ${w.letters>=5000?'✅':'⏳ building'}</div>`).join('');
-  const rl=Object.keys(S.releasing).sort().map(k=>`${mn(k)}: <b>${S.releasing[k].toLocaleString()}</b>`).join(' · ')||'none';
-  document.getElementById('view').insertAdjacentHTML('afterbegin',`<div id="poolCard" class="card" style="border-left:4px solid #5b2a86"><div style="display:flex;flex-wrap:wrap;gap:18px;align-items:baseline"><b style="font-size:16px">📦 Pool & weekly campaigns</b><span class="small muted">updated ${new Date(S.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</span></div>
-   <div style="margin:8px 0"><b>${full}</b> full campaigns ready (5,000 letters each)${S.weeks.length>full?`, <b>${S.weeks.length-full}</b> building`:''}</div>${wk}
-   <div style="margin-top:8px">🗂 In the pool: <b>${S.poolLetters.toLocaleString()}</b> letters (${S.poolLots.toLocaleString()} lots)</div>
-   <div>✅ Ready to mail now: <b>${S.ready.toLocaleString()}</b> · 🔓 Freeing up (60-day gap): ${rl}</div>
-   <div class="small muted">Outside your buyer areas: ${S.outside.toLocaleString()} · Do Not Mail / Due Diligence / Not Selling: ${S.blocked.toLocaleString()}</div></div>`)}catch(e){}};
-window.poolAuto=()=>{run(false)};window.poolAutoNow=()=>run(true);
+  const wk=S.weeks.map(w=>`<details style="margin:2px 0"><summary style="cursor:pointer">📬 ${esc(String(w.name).replace(/\s*\((building to )?[\d,]+ letters\)\s*$/i,'').replace(/\s*\(building to 5,000\)\s*$/i,''))} — <b>${(w.letters||0).toLocaleString()}</b> letters ${w.letters>=5000?'✅':'⏳ building'}</summary>
+     <div class="small" style="padding:4px 0 6px 22px">${Object.entries(w.counties||{}).sort((a,b)=>b[1]-a[1]).map(([c,k])=>`${esc(c)}: <b>${k.toLocaleString()}</b>`).join(' · ')||'empty'}</div></details>`).join('');
+  const rl=Object.keys(S.releasing||{}).sort().map(k=>`${mn(k)}: <b>${S.releasing[k].toLocaleString()}</b>`).join(' · ')||'none';
+  document.getElementById('view').insertAdjacentHTML('afterbegin',`<div id="poolCard" class="card" style="border-left:4px solid #5b2a86"><div style="display:flex;flex-wrap:wrap;gap:18px;align-items:baseline"><b style="font-size:16px">📦 Pool & weekly campaigns</b><span class="small muted">updated ${new Date(S.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · fills itself every 6 hours</span></div>
+   <div style="margin:8px 0"><b>${full}</b> full campaigns (5,000 letters each)${S.weeks.length>full?`, <b>${S.weeks.length-full}</b> building`:''} <span class="small muted">— tap a week to see its counties</span></div>${wk}
+   <div style="margin-top:8px">🗂 In the pool (your buyer areas only): <b>${(S.poolLetters||0).toLocaleString()}</b> letters (${(S.poolLots||0).toLocaleString()} lots)</div>
+   <div>✅ Can go in the ${S.readyFor?us(S.readyFor):'next'} week: <b>${(S.ready||0).toLocaleString()}</b> · 🔓 Freeing up after that (60-day gap): ${rl}</div>
+   <div class="small muted">Do Not Mail / Due Diligence / Not Selling (stay in the pool, never mailed): ${(S.blocked||0).toLocaleString()} · Moved out of the pool, outside your buyer areas: ${(S.outside||0).toLocaleString()}</div></div>`)}catch(e){}};
+window.poolAuto=()=>{}; // Dec 23 2026: the database fills the weeks itself every 6 hours (sql/pool_autofill.sql)window.poolAutoNow=()=>run(true);
 // Rebuild (Dec 23, 2026): put every not-yet-mailed Week campaign's lots back in the pool, then refill the weeks in order.
 window.poolRebuild=async function(onp){const today=new Date().toISOString().slice(0,10);
   const {data:wk}=await sb.from('campaigns').select('id,name,drop_date,mail_status').ilike('name','Week %').gte('drop_date',today).lt('drop_date','2099-01-01');
