@@ -82,6 +82,7 @@ main{padding:18px;max-width:1100px;overflow:auto;max-height:calc(100vh - 52px)}
 .qhint{flex-basis:100%;color:var(--muted)}#qPace{flex-basis:100%;font-weight:700;color:var(--brand)}
 .callb{background:var(--brand);color:#fff;border-radius:7px;padding:3px 10px;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
 .hbtn.hot{background:var(--gold);border-color:var(--gold);color:#231b30}
+body.cblock #queue{opacity:.45;pointer-events:none}#missed.shake .mc{animation:cbshake .5s}@keyframes cbshake{0%,100%{transform:none}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 #missed .mc{margin:10px 12px;border:2px solid #c0392b;background:#fdecea;border-radius:10px;padding:10px 12px}#missed h3{margin:0 0 6px;color:#a52a1d;font-size:14px}#missed button{display:block;width:100%;text-align:left;background:#fff;border:1px solid #f0c4bf;border-radius:8px;padding:7px 9px;margin-top:6px;font:inherit;cursor:pointer}#missed small{color:#7a3b34}
 .pv{background:#fbf1d8;color:#6b4a00;border-bottom:1px solid #efe1b8;padding:8px 16px;font-size:13.5px}
 dialog{border:0;border-radius:14px;padding:0;width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 32px);box-shadow:0 20px 60px rgba(35,27,48,.3)}
@@ -445,12 +446,17 @@ async function bbBadge(){try{const w=await rpc('caller_buybox_week',{tok:TOK});c
 let QUO={},QUOT={calls:0,texts:0};
 // Dec 13, 2026 (Damien): missed calls on her line from the day before (last 7 days) that she hasn't called or texted back (sql/caller_missed.sql)
 const fmtNum=d=>d.length===10?'('+d.slice(0,3)+') '+d.slice(3,6)+'-'+d.slice(6):d;
+// Dec 25, 2026 (Damien): missed texts too, plus agents who called or texted back. Her list is locked until she calls them back.
+let MISSED=[],CBOK=null;
+function cbLocked(k){if(!MISSED.length||isDamien()||PREVIEW||window._cbSearch)return false;if(k!=null&&CBOK!=null&&String(k)===String(CBOK))return false;
+  toast('📞 Call back your missed calls first (red box at the top)');const b=$('missed');if(b){b.scrollIntoView({behavior:'smooth',block:'start'});b.classList.add('shake');setTimeout(()=>b.classList.remove('shake'),600)}return true}
 async function loadMissed(){if(PREVIEW||isDamien())return;let M=[];try{M=await rpc('caller_missed',{tok:TOK})||[]}catch(e){return}
+  MISSED=M;if(!M.length){CBOK=null;window._cbSearch=false}document.body.classList.toggle('cblock',M.length>0);
   const box=$('missed');if(!box)return;if(!M.length){box.innerHTML='';return}
-  box.innerHTML=`<div class="mc" role="alert"><h3>📞 Call back first: ${M.length} missed call${M.length>1?'s':''}</h3><div class="small">These people called your line and you haven't called back yet. Call them before your list.</div>`+
-   M.map(m=>`<button type="button" data-n="${esc(m.num)}"><b>${esc(fmtNum(m.num))}</b><br><small>Missed ${esc(new Date(m.missed_at).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${m.n>1?' · called '+m.n+' times':''} · tap to find the lead</small></button>`).join('')+'</div>';
-  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{$('qSearch').value=b.dataset.n;runSearch()})}
-setInterval(()=>{if(TOK)loadMissed()},300000);
+  box.innerHTML=`<div class="mc" role="alert"><h3>📞 Call back first: ${M.length} ${M.length>1?'people':'person'} waiting</h3><div class="small">They called or texted and nobody got back to them. <b>Your list is locked until you call each one back.</b> Once you call (or text) them from your line, they drop off.</div>`+
+   M.map(m=>`<button type="button" data-n="${esc(m.num)}" data-k="${esc(m.ak||'')}"><b>${m.name?esc(m.name)+' · ':''}${esc(fmtNum(m.num))}</b><br><small>${m.kind==='text'?'💬 Texted':'📞 Missed call'} ${esc(new Date(m.missed_at).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}${m.n>1?' · '+m.n+' times':''}${m.ak?' · agent':''}</small>${m.said?`<br><small>“${esc(m.said)}”</small>`:''}<br><small>Tap to open</small></button>`).join('')+'</div>';
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k){CBOK=k;if(MODE!=='agents'){const mb=document.querySelector('.mode button[data-m="agents"]');if(mb)mb.click()}openAgent(k)}else{window._cbSearch=true;$('qSearch').value=b.dataset.n;runSearch()}})}
+setInterval(()=>{if(TOK)loadMissed()},60000);
 async function loadQuo(){loadMissed();if(PREVIEW)return;try{const q=await rpc('caller_quo',{tok:TOK});QUO={};(q.dialed||[]).forEach(x=>QUO[x.num]=x);QUOT={calls:q.calls_today||0,texts:q.texts_today||0};
     // a dial from her Quo line counts as activity, so calling several numbers on one card before saving doesn't show as idle
     const lastDial=Math.max(0,...(q.dialed||[]).map(x=>Date.parse(x.last_at)||0));if(lastDial>LASTACT){markActive();LASTACT=lastDial}}catch(e){return}
@@ -515,7 +521,7 @@ function builderPhones(B){const n=String(B.notes||''),i=n.indexOf('SKIP TRACE');
   return P.map(p=>({...p,ctx:p.ctx.replace(/^MAIN\?\s*/,'')}))}
 function bLine(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi${first?' '+first:''}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. Are you buying lots right now?`}
 function bText(B,first){const c=String(B.county||'').split(',')[0].trim();return `Hi ${first||'there'}, this is ${window.CALLNAME||'Olivia'} with Dominion Land Group. We specialize in sourcing lots for builders${c?' in '+c+' County':''}. If you're buying lots, can you fill out our 2-minute buy box so we can send you deals that fit? ${B.code?BB_URL+B.code:'dominionlandgroup.land/buybox'} Reply STOP to unsubscribe`}
-async function openBuilder(id){leaveLookup(null);ev('open_builder',id);BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openBuilder(id){if(cbLocked(id))return;leaveLookup(null);ev('open_builder',id);BOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let B;try{B=await rpc('caller_builder_lead',{tok:TOK,bid:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadBQueue();return}
   BCUR=B;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=builderPhones(B),act=(String(B.notes||'').match(/(\w[\w ]*: \d+ new homes[^.]*\.(?:\s*\w[\w ]*: \d+ new homes[^.]*\.)*)/)||[])[1]||'',mail=(/Mailing address: ([^\n]*?)\.\s*(No phone|Skip traced|$)/m.exec(B.notes||'')||[])[1]||'';
@@ -672,7 +678,7 @@ async function loadAQueue(){try{AQ=await rpc('caller_agent_queue',{tok:TOK})||[]
     <div class="s">${x.deals} lot deal${x.deals==1?'':'s'} · ${esc(x.county||'')}</div>${x.tries?`<div class="s">${x.tries} call${x.tries>1?'s':''}, last: ${esc(ALBL[x.last_outcome]||'')}</div>`:''}</button>`).join('')||'<p class="small muted" style="padding:14px">No agents to call right now.</p>';
   $('queue').querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));
   if(!PREVIEW)try{const st=await rpc('caller_agent_stats',{tok:TOK});$('qHead').textContent+=` · today: ${st.calls||0} calls, ${st.builders||0} with builders`}catch(e){}}
-async function openAgent(k){ev('open_agent',k);AOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openAgent(k){if(cbLocked(k))return;ev('open_agent',k);AOUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let A;try{A=await rpc('caller_agent_lead',{tok:TOK,ak:k})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadAQueue();return}
   ACUR=A;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
   const d=String(A.phone||'').replace(/\D/g,'').slice(-10),fmt=d.length===10?`(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}`:'';
@@ -749,6 +755,7 @@ async function saveALog(e){e.preventDefault();$('aErr').textContent='';
   let when=null;if(AOUT==='follow_up'){if(!$('aWhen').value)return $('aErr').textContent='Pick the callback date and time.';when=new Date($('aWhen').value).toISOString()}
   if(PREVIEW)return $('aErr').textContent='Preview only - nothing was saved';
   $('aSave').disabled=true;
+  setTimeout(()=>{if(TOK)loadMissed()},10000);setTimeout(()=>{if(TOK)loadMissed()},30000);
   try{await rpc('caller_agent_log',{tok:TOK,ak:ACUR.k,p_outcome:AOUT,p_phone:phone,p_talked_to:$('aTalk').value,p_note:$('aNote').value,p_when:when});
     markActive();toast(AOUT==='has_builders'||AOUT==='hot'?'Saved - Damien gets a task':'Saved');
     const k=ACUR.k;await loadAQueue();
@@ -815,7 +822,7 @@ function callCard(L,P){const n=String(L.notes||''),cut=n.split(/-{5,}\s*CALLER N
    ${groups.length?groups.map(g=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div style="font-weight:600">${esc(g.label)}</div>
      ${g.nums.map(x=>`<div class="small" style="${x.bad?'text-decoration:line-through;color:var(--red)':''}">${esc(x.fmt)}${x.kind?' · '+x.kind:' · type not marked'}${x.bad?' · bad number':''}</div>`).join('')}</div>`).join('')
      :'<p class="small muted">No numbers on this lead yet.</p>'}`}
-async function openLead(id){leaveLookup(null);ev('open_lead',id);OUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
+async function openLead(id){if(cbLocked(id))return;leaveLookup(null);ev('open_lead',id);OUT=null;$('main').innerHTML='<div class="empty">Loading…</div>';
   let L;try{L=await rpc('caller_lead',{tok:TOK,did:id})}catch(e){$('main').innerHTML=`<div class="empty">${esc(e.message)}</div>`;loadQueue();return}
   CUR=L;document.querySelectorAll('.q').forEach(b=>b.classList.toggle('on',+b.dataset.id===id));
   const P=phonesFrom(L);
