@@ -1854,7 +1854,7 @@ async function copyMailLink(id){const {data:c}=await sb.from('campaigns').select
 // ---------- one campaign (modeled on Pebble's campaign page) ----------
 let RSTATE={id:null,page:0,q:'',tag:'',board:'',cty:'',sel:new Set()};
 async function vCampaign(id){
-  if(RSTATE.id!==id)RSTATE={id,page:0,q:'',tag:'',board:'',cty:'',sel:new Set()};
+  if(RSTATE.id!==id){let sp=0;try{sp=+localStorage.getItem('dlgListPage:'+id)||0}catch(e){}RSTATE={id,page:sp,q:'',tag:'',board:'',cty:'',sel:new Set()}} // Dec 26, 2026 (Damien): reopen on the page he stopped at
   const [{data:c},dc]=await Promise.all([sb.from('campaigns').select('*').eq('id',id).single(),campDealCounts()]);
   if(!c){$('view').innerHTML='<div class="card">Campaign not found.</div>';return}
   const s=campStats(c,dc);$('title').textContent=c.name;
@@ -2000,6 +2000,7 @@ async function campCounty(cid){const box=$('c_extra');if(box.dataset.k==='cty'){
 let _recSeq=0;async function loadRecs(id){const P=20;const my=++_recSeq;loadRecTags(id);
   const {data,error}=await sb.rpc('campaign_records_page',{cid:id,q:RSTATE.q||null,tag:RSTATE.tag||null,board:RSTATE.board||null,cty:RSTATE.cty||null,lim:P,off:RSTATE.page*P});
   if(my!==_recSeq||!$('rlist'))return;if(error){$('rlist').innerHTML=`<div class="card">${esc(error.message)}</div>`;return}
+  if(!RSTATE.q&&!RSTATE.tag&&!RSTATE.board&&!RSTATE.cty)try{localStorage.setItem('dlgListPage:'+id,String(RSTATE.page))}catch(e){}
   const total=data?.[0]?.total||0,rows=data||[];const pages=Math.max(1,Math.ceil(total/P));window._recNav={cid:id,page:RSTATE.page,pages,total,P,rows:rows.map(r=>({rec:r.rec_id,lead:r.lead_id,prop:r.property_id,owner:r.owner}))};
   const pager=`<div class="pager"><label class="small" style=""><input type="checkbox" style="width:auto" onchange="selAllRecs(${id},this.checked)" ${RSTATE.all?'checked':''}> Select all ${total.toLocaleString()}</label><button class="btn ghost sm" style="color:var(--red);margin-right:auto" onclick="removeSelRecs(${id})">🗑 Remove selected</button><span class="small">${total?RSTATE.page*P+1:0} - ${Math.min(total,RSTATE.page*P+P)} of ${total.toLocaleString()} results</span><button class="btn ghost sm" ${RSTATE.page?'':'disabled'} onclick="RSTATE.page--;loadRecs(${id})">‹</button><button class="btn ghost sm" ${RSTATE.page<pages-1?'':'disabled'} onclick="RSTATE.page++;loadRecs(${id})">›</button></div>`;
   setTimeout(()=>{recMaps();kFocus(window._kKeep||0,false);window._kKeep=0},0);
