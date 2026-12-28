@@ -1739,7 +1739,16 @@ async function guessCampaign(leadId,propId,before,text){for(const c of offerCode
 // Now a click while one is being made is ignored, and if this person already has an open deal on that board for the same
 // property (or no property), that deal opens instead of a new one.
 const _dealBusy=new Set();
-async function insertDealOnce(row,opt={}){const key=[row.board,row.lead_id||'',row.property_id||'',opt.key||''].join('|');if(_dealBusy.has(key)){toast('Already making that deal…');return {data:null,error:null,busy:true}}
+// Dec 28, 2026 (Damien, Patrick Barricks: "the parcel ID is not connecting when you create the deal", happened many times):
+// a deal made from a contact (contact page, inbox, form) only had lead_id, so the contact's linked lot never came along.
+// Now every new deal with a contact and no lot takes the contact's lot from property_owners: the lot on the campaign
+// letter that brought the deal if there is one, otherwise the contact's only lot. Two or more lots and no campaign match = left for Damien to pick.
+async function dealLotForLead(row){if(!row.lead_id||row.property_id)return;try{
+  const {data:po}=await sb.from('property_owners').select('property_id').eq('lead_id',row.lead_id);const ids=[...new Set((po||[]).map(x=>x.property_id).filter(Boolean))];if(!ids.length)return;
+  let pid=null;if(row.campaign_id){const {data:cr}=await sb.from('campaign_records').select('property_id').eq('campaign_id',row.campaign_id).eq('lead_id',row.lead_id).not('property_id','is',null).limit(5);const hit=(cr||[]).map(x=>x.property_id).find(x=>ids.includes(x))||(cr||[])[0]?.property_id;if(hit)pid=hit}
+  if(!pid&&ids.length===1)pid=ids[0];if(!pid)return;row.property_id=pid;
+  if(!row.property_label){const {data:p}=await sb.from('properties').select('address,city,apn').eq('id',pid).maybeSingle();if(p)row.property_label=[p.address,p.city].filter(Boolean).join(', ')||p.apn||null}}catch(e){console.warn('dealLotForLead',e)}}
+async function insertDealOnce(row,opt={}){await dealLotForLead(row);const key=[row.board,row.lead_id||'',row.property_id||'',opt.key||''].join('|');if(_dealBusy.has(key)){toast('Already making that deal…');return {data:null,error:null,busy:true}}
   _dealBusy.add(key);try{
     if(row.lead_id&&!opt.allowDup){const {data:ex}=await sb.from('deals').select('id,property_id,status,stage_id').eq('board',row.board||'seller').eq('lead_id',row.lead_id).order('id',{ascending:false}).limit(20);
       const open=(ex||[]).filter(d=>{const st=STAGES.find(x=>x.id===d.stage_id);return !/^(lost|cancelled|won)$/i.test(d.status||'')&&!stIsClosed(st)&&!stIsDead(st)});
