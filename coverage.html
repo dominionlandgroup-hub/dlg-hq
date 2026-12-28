@@ -77,7 +77,7 @@ async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q(
     const Z=new Set((b.zips||[]).map(z=>String(z).slice(0,5)));
     const T=' '+[...(b.counties||[]),...(b.cities||[])].join(' ').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ')+' ';
     for(const o of keys){const c=o.cty.toLowerCase();
-      const hit=(c.includes(' ')?(' '+W.join(' ')+' ').includes(' '+c+' '):W.some(w=>w===c||(c.length>=5&&lev(w,c)<=1)))||[...o.zips].some(z=>Z.has(z))||[...o.cities].some(ci=>ci.length>3&&T.includes(' '+ci+' '));
+      const hit=(c.includes(' ')?(' '+W.join(' ')+' ').includes(' '+c+' '):W.some(w=>w===c||(c.length>=5&&lev(w,c)<=1)))||T.includes(' '+c+' ')||[...o.zips].some(z=>Z.has(z))||[...o.cities].some(ci=>ci.length>3&&T.includes(' '+ci+' '));
       if(!hit)continue;b._hit=true;
       const who={name:b.company||b.name,person:b.company&&b.name&&b.name!==b.company?b.name:'',sizes:b.lot_sizes||[],price:b.price_ranges||[],util:b.utilities||[],mary:maryIds.has(b.id)};
       (/agent/i.test(b.kind||'')?o.agents:o.buyers).push(who)}
