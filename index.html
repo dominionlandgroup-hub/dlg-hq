@@ -37,6 +37,7 @@
 <script src="skool.js?v=1"></script>
 <script src="verify.js?v=1"></script>
 <script src="spotcheck.js?v=18"></script>
+<script src="lookfirst.js?v=1"></script>
 <script src="claudecheck.js?v=2"></script>
 <script src="poolauto.js?v=11"></script>
 <script src="tools/recheck2027.js?v=7"></script>
@@ -1883,7 +1884,7 @@ async function vCampaign(id){
      <select id="rtag" style="width:auto"><option value="">Tag: Any</option>${[...new Set(['Due Diligence','Not Selling','Overpriced Offer',...(window._recTags||[])])].sort().map(t=>`<option ${RSTATE.tag===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
      <select id="rboard" style="width:auto"><option value="">Board: Any</option><option value="seller" ${RSTATE.board==='seller'?'selected':''}>Seller Deals</option><option value="buyer" ${RSTATE.board==='buyer'?'selected':''}>Buyer Deals</option></select>
      <select id="rcty" style="width:auto"><option value="">County: Any</option>${RSTATE.cty?`<option selected>${esc(RSTATE.cty)}</option>`:''}</select>
-     <button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campGrid(${id})">🖼 All pictures</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campDupes(${id})">🔁 Duplicates</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campRemoved(${id})">↩️ Removed</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campCounty(${id})">📈 By county</button>
+     <button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="lookFirst(${id})">🚩 Look first</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campGrid(${id})">🖼 All pictures</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campDupes(${id})">🔁 Duplicates</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campRemoved(${id})">↩️ Removed</button><button class="btn ghost sm" style="flex:0 0 auto;width:auto" onclick="campCounty(${id})">📈 By county</button>
      <span style="flex:1"></span><div class="menu"><button class="btn ghost" onclick="toggleMenu(this)">Actions ▾</button><div class="mlist"><a href="#" onclick="adjustPrice(${id});return false">Adjust Price</a><a href="#" style="color:var(--red)" onclick="removeSelRecs(${id});return false">Remove selected from campaign</a><a href="#" onclick="exportCampaign(${id});return false">Export</a></div></div></div></div>
    <div id="c_extra"></div><div class="small muted" style="margin:0 2px 6px">⌨️ Keys: ↓ / ↑ move · Enter open · → / ← page · remove: <b>R</b> remove · <b>E</b> driveway easement · <b>L</b> landlocked · <b>H</b> house · <b>S</b> steep · <b>P</b> power lines · <b>T</b> too small · <b>F</b> flood · <b>D</b> dirt road · <b>O</b> odd shape</div>
    <div id="rlist"><div class="muted">Loading…</div></div>`;
@@ -1924,6 +1925,9 @@ async function recMaps(){const els=[...document.querySelectorAll('.rmap[data-pid
     const ev=(li.est&&li.est.v)||(li.value&&li.value.ai);if(ev)out.unshift(`<span class="rbadge rofr" title="Land Insights value estimate (not an offer)">📊 LI value $${Math.round(ev).toLocaleString()}</span>`);
     const st=li.lot&&li.lot.structures,ip=li.value&&li.value.impr_pct;if((st&&st>0)||(ip&&ip>0))out.push(`<span class="rbadge rbld" title="Land Insights shows ${st?st+' structure(s)':'improvement value'} on this lot">🏠 Building?</span>`);
     f.innerHTML=out.join('')});
+  // Dec 28, 2026 (Damien): 🛣️ dirt road badge from the NCDOT map (state roads only)
+  if(window.RD){const fl=[...document.querySelectorAll('.rflags[data-pid]')];const it=[...new Set(fl.map(f=>+f.dataset.pid).filter(Boolean))].map(id=>{const p=m.get(id);return p&&{id,lat:p.lat,lng:p.lng,acres:p.li&&p.li.lot&&p.li.lot.sqft?p.li.lot.sqft/43560:null,county:p.county,state:p.state||cst(p.county_state)}}).filter(Boolean);
+    RD.check(it).then(rd=>fl.forEach(f=>{const d=rd.get(+f.dataset.pid);if(d)f.insertAdjacentHTML('beforeend',`<span class="rbadge rbld" title="NCDOT map: ${esc(d.road)} is unpaved${d.paved?'; '+esc(d.paved)+' (paved) is close too':''}">🛣️ ${d.kind==='dirt'?'Dirt road':'Dirt road + paved'}</span>`)})).catch(()=>{})}
   els.forEach(async e=>{const p=m.get(+e.dataset.pid);if(!p||!p.lat||!p.lng){e.innerHTML='<span>No map</span>';return}
     const mp=L.map(e,{zoomControl:true,attributionControl:false,scrollWheelZoom:'center',maxZoom:20}).setView([p.lat,p.lng],18);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(mp);
@@ -2493,6 +2497,9 @@ async function _buildMailList(idOrIds,opt={}){
       const _zr=await ZN.check(_zi,(d,t)=>$('m_msg').textContent=`Zoning check: asking the zoning maps (${d.toLocaleString()} of ${t.toLocaleString()} lots)…`);window._zoneStats=_zr.stats;
       for(let i=kept0.length-1;i>=0;i--){const z=_zr.get(kept0[i].id);if(z&&z.cls==='commercial'){kept0[i]._chk={status:'guard',reason:'commercial zoning ('+z.layer+': '+z.zone+') (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}
         else if(!_zr.verified.has(kept0[i].id)){kept0[i]._chk={status:'guard',reason:(z?(z.cls==='ag'?'agricultural zoning on a lot over 1 acre or with no acreage ('+z.zone+')':'zoning is not clearly residential - held ('+z.layer+': '+z.zone+')'):'no zoning on record for this lot')+' (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}}}
+    // h) DIRT ROAD CHECK (Dec 28, 2026, Damien: "We don't want no dirt roads"): NC lots on an unpaved state road with no paved road near (NCDOT map) come off the list (kept in the campaign)
+    if(!_houseL&&window.RD){try{$('m_msg').textContent='Dirt road check: asking the NCDOT road map…';const _rr=await RD.check(kept0.map(r=>({id:r.id,lat:r.properties?.lat,lng:r.properties?.lng,acres:r.properties?.acres,county:r.properties?.county,state:r.properties?.state||cst(r.properties?.county_state)})),(d,t)=>$('m_msg').textContent=`Dirt road check: ${d.toLocaleString()} of ${t.toLocaleString()} lots…`);
+      for(let i=kept0.length-1;i>=0;i--){const d=_rr.get(kept0[i].id);if(d&&d.kind==='dirt'){kept0[i]._chk={status:'guard',reason:'dirt road ('+d.road+', NCDOT map) (kept in the campaign)'};soft.push(kept0[i]);kept0.splice(i,1)}}}catch(e){throw new Error('the dirt road check could not reach the NCDOT road map: '+e.message)}}
     for(let i=kept0.length-1;i>=0;i--){const r=kept0[i],keys=['L'+r.lead_id,'P'+r.property_id,'H'+HH(r.leads),'A'+AK(r.properties)].filter(k=>!/(null|undefined)$/.test(k));
       const b=keys.map(k=>bad.get(k)).find(Boolean);if(b&&!hard(b)&&b.full_name!=='open seller deal'){r._chk={status:'guard',reason:`already being worked (${b.full_name||'another copy of this owner'}) — kept in the campaign`};soft.push(r);kept0.splice(i,1);continue}if(b){r._chk={status:'guard',reason:`Do Not Mail / Due Diligence / being worked (${b.full_name||'another copy of this owner'})`};guarded.push(r);kept0.splice(i,1);continue}
       const ba=badA.get('A'+AK(r.properties));if(ba&&ba.id!==r.lead_id){r._chk={status:'guard',reason:`this parcel had an owner marked Do Not Mail / Due Diligence (${ba.full_name||'earlier owner'}) - kept in the campaign, check the current owner`};soft.push(r);kept0.splice(i,1);continue}
