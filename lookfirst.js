@@ -32,7 +32,10 @@ window.RD={check};
 
 const COMM=/^(B|C|HB|CB|GB|GC|NB|LB|CC|HC|RB|I|M|LI|HI|IND|IL|IH|O|OI|O-I|BP|MX|NC-|PUD-C|CI|CR|LC|SC)(\b|-|\d)/i;
 const looksComm=z=>{z=String(z||'').trim();if(!z||/^R|RES|AG|A-?\d|RA|RU/i.test(z))return false;return COMM.test(z)};
-window.lookFirst=async function(cid){const H=t=>{try{openDrawer(t)}catch(e){}};window._wideNext=true;
+// Dec 28, 2026 (Damien: "it keeps kicking me out"): Look first shows on the campaign page itself (like All pictures), not in the side panel,
+// so clicking Open on a lot (which uses the side panel) no longer closes the list. Click the button again to hide it.
+window.lookFirst=async function(cid){const box=$('c_extra');if(!box)return;if(box.dataset.k==='lf'){box.innerHTML='';box.dataset.k='';return}box.dataset.k='lf';
+  const H=t=>{box.innerHTML=`<div class="card"><div style="display:flex;justify-content:flex-end"><button class="btn ghost sm" style="width:auto" onclick="$('c_extra').innerHTML='';$('c_extra').dataset.k=''">✖ Close Look first</button></div>${t}</div>`};
   H('<h3>🚩 Look first</h3><div class="small muted" id="lfMsg">Loading the lots…</div>');const msg=t=>{const e=$('lfMsg');if(e)e.textContent=t};
   const R=[];for(let off=0;;off+=1000){const {data,error}=await sb.from('campaign_records').select('id,offer_code,property_id,lead_id,leads(full_name),properties(apn,address,city,state,zip,county,county_state,acres,lat,lng,li:fields->li)').eq('campaign_id',cid).range(off,off+999);
     if(error)return H(`<h3>🚩 Look first</h3><div class="card">${esc(error.message)}</div>`);R.push(...(data||[]));msg(`Loading the lots… ${R.length.toLocaleString()}`);if(!data||data.length<1000)break}
@@ -69,7 +72,7 @@ function lfDraw(e){if(e.dataset.done||!window.L)return;e.dataset.done=1;const la
   fetch(u+'?'+q).then(r=>r.json()).then(g=>{if(g&&g.features&&g.features.length){const ly=L.geoJSON(g.features[0],{style:{color:'#D5A940',weight:3,fill:false}}).addTo(mp);mp.fitBounds(ly.getBounds(),{maxZoom:19,padding:[6,6]})}else dot()}).catch(dot)}
 function lfMaps(){const els=[...document.querySelectorAll('.lfmap')];if(!els.length)return;
   if(!('IntersectionObserver' in window)){els.slice(0,40).forEach(lfDraw);return}
-  const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){io.unobserve(x.target);lfDraw(x.target)}}),{root:document.getElementById('panel'),rootMargin:'300px'});
+  const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){io.unobserve(x.target);lfDraw(x.target)}}),{rootMargin:'400px'});
   els.forEach(e=>io.observe(e))}
 window.lfRemove=async function(rid,why,b){const r=(window._lfRows||{})[rid];b.disabled=true;b.textContent='…';
   const {error}=await sb.from('campaign_records').delete().eq('id',rid);if(error){b.disabled=false;b.textContent='🗑 Remove';return toast(error.message)}
