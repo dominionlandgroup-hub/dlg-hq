@@ -145,6 +145,11 @@ async function loadUploaded(have){const out=[];for(let f=0;;f+=1000){const {data
   return out.filter(u=>d10(u.phone).length===10&&!seen.has(d10(u.phone))).map(u=>({k:'a'+u.k,id:u.k,kind:'agents',name:u.name,first:(u.name||'').split(' ')[0],email:u.email||'',
     phones:[{n:d10(u.phone),w:'📱 cell (agent\'s own line)'}],grp:u.county||'',county:u.county||'',area:u.city||'',deals:u.deals||0,both:false,office:u.office||'',examples:[],last:'',list:u.list_name||''}))}
 
+// Dec 28, 2026 (Damien): skip agents whose main county already has 3+ of his buyers (same rule as Mary's list).
+// Agents he's already called (a call back or a nudge) stay on.
+async function skipCovered(L){const {data,error}=await sb.rpc('bb_covered_list');if(error||!data)return L;const cov=new Set(data.map(c=>c.toLowerCase()));
+  const c1=x=>String(x.county||'').split(',')[0].replace(/\s*county\s*$/i,'').trim().toLowerCase();
+  return L.filter(x=>lastOf(x.k)||!cov.has(c1(x)))}
 function filters(){
   const L=DATA[TAB],cnt={};L.forEach(x=>(TAB==='agents'?x.county.split(', '):[x.grp]).filter(Boolean).forEach(g=>cnt[g]=(cnt[g]||0)+1));const grps=Object.keys(cnt).sort();
   $('#qf').innerHTML=`<select id="fg" aria-label="County"><option value="">📍 ${TAB==='sellers'?'All stages':TAB==='builders'?'All builders':'All counties'} (${L.length})</option>${grps.map(g=>`<option value="${esc(g)}">${esc(g)} (${cnt[g]})</option>`).join('')}</select>
@@ -230,9 +235,9 @@ $('#upSave').onclick=async()=>{const M=UP.map,v=(r,k)=>M[k]?String(r[M[k]]??'').
   $('#upSave').disabled=true;let done=0;
   for(let i=0;i<rows.length;i+=500){const {error}=await sb.from('agent_leads').upsert(rows.slice(i,i+500),{onConflict:'k'});if(error){$('#upMsg').textContent='Stopped: '+error.message;$('#upSave').disabled=false;return}done+=Math.min(500,rows.length-i);$('#upMsg').textContent=`Saving ${done} of ${rows.length}…`}
   $('#upMsg').innerHTML=`<b>Saved ${rows.length} agents</b>${skip?` · ${skip} rows skipped (no name or no 10-digit phone)`:''}${UP.rows.length-skip-rows.length>0?` · ${UP.rows.length-skip-rows.length} duplicate rows merged`:''}. They're on Mary's list and yours now.`;
-  DATA.agents=(await loadAgents());DATA.agents=DATA.agents.concat(await loadUploaded(DATA.agents));counts();filters();renderList()};
+  DATA.agents=(await loadAgents());DATA.agents=await skipCovered(DATA.agents.concat(await loadUploaded(DATA.agents)));counts();filters();renderList()};
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){$('#sub').innerHTML='<span class="err">Sign in to DLG HQ first (landiq.land), then reload this page.</span>';return}
-  try{await loadLog();DATA.agents=await loadAgents();DATA.agents=DATA.agents.concat(await loadUploaded(DATA.agents));}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
-  $('#sub').textContent='Buyer\'s agents from Canopy lot sales and your uploaded lists.';counts();filters();renderList()})();
+  try{await loadLog();DATA.agents=await loadAgents();DATA.agents=await skipCovered(DATA.agents.concat(await loadUploaded(DATA.agents)));}catch(e){$('#sub').innerHTML='<span class="err">'+esc(e.message)+'</span>';return}
+  $('#sub').textContent='Buyer\'s agents in counties where you have fewer than 3 buyers.';counts();filters();renderList()})();
 </script>
 </body></html>
