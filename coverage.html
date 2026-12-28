@@ -38,7 +38,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const SZ={'Under 1/4 acre':[0,.25],'1/4 to 1/2 acre':[.25,.5],'1/2 to 1 acre':[.5,1],'1 to 5 acres':[1,5],'5+ acres':[5,1e9]};
 const SZS={'Under 1/4 acre':'<¼ ac','1/4 to 1/2 acre':'¼–½ ac','1/2 to 1 acre':'½–1 ac','1 to 5 acres':'1–5 ac','5+ acres':'5+ ac'};
 const fmtD=d=>{if(!d)return'';const [y,m,dd]=String(d).slice(0,10).split('-');return `${m}/${dd}/${y}`};
-const cn=c=>String(c||'').replace(/\s*county\s*$/i,'').trim();
+const cn=c=>String(c||'').replace(/\s*county\s*$/i,'').trim().toLowerCase().replace(/\b[a-z]/g,m=>m.toUpperCase());
 const lev=(a,b)=>{if(Math.abs(a.length-b.length)>1)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const q=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=q}}return d[b.length]};
 async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q().range(f,f+999);if(error)throw error;R=R.concat(data||[]);if(!data||data.length<1000)break}return R}
 
@@ -53,18 +53,18 @@ async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q(
   const weeks=camps.filter(c=>!isPool(c)&&!/^HOLD\b/i.test(c.name||'')),pools=camps.filter(isPool);
   const wkLabel={};weeks.forEach((c,i)=>wkLabel[c.id]='Wk '+(i+1));
   const C={};// county key "County, ST"
-  const row=k=>C[k]||(C[k]={k,cty:k.split(', ')[0],st:k.split(', ')[1]||'',wk:{},pool:0,res:0,owners:new Set(),acres:[],buyers:[],agents:[],mary:0,liAgents:0,zips:new Set()});
+  const row=k=>C[k]||(C[k]={k,cty:k.split(', ')[0],st:k.split(', ')[1]||'',wk:{},pool:0,res:0,owners:new Set(),acres:[],buyers:[],agents:[],mary:0,liAgents:0,zips:new Set(),cities:new Set()});
   for(const c of [...weeks,...pools]){
-    const R=await all(()=>sb.from('campaign_records').select('lead_id,properties(county,state,acres,zip)').eq('campaign_id',c.id).order('id'));
+    const R=await all(()=>sb.from('campaign_records').select('lead_id,properties(county,state,acres,zip,city)').eq('campaign_id',c.id).order('id'));
     for(const r of R){const p=r.properties||{};const k=cn(p.county)+', '+(p.state||'');if(!cn(p.county))continue;const o=row(k);
-      if(p.zip)o.zips.add(String(p.zip).slice(0,5));
+      if(p.zip)o.zips.add(String(p.zip).slice(0,5));if(p.city)o.cities.add(String(p.city).toLowerCase().trim());
       if(isPool(c)){o.pool++;continue}
       const own=c.id+':'+(r.lead_id||Math.random());if(o.owners.has(own))continue;o.owners.add(own);
       o.wk[c.id]=(o.wk[c.id]||0)+1;if(p.acres!=null)o.acres.push(+p.acres)}
   }
   // 2) Land Insights market research holding pool (not mailing yet)
   const {data:rp}=await sb.from('hub_targets').select('key,data').like('key','pool2027_cand_agents_%');
-  (rp||[]).forEach(h=>(h.data?.rows||[]).forEach(x=>{const k=cn(x.c)+', '+(x.s||'');if(cn(x.c)){const o=row(k);o.res++;if(x.z)o.zips.add(String(x.z).slice(0,5))}}));
+  (rp||[]).forEach(h=>(h.data?.rows||[]).forEach(x=>{const k=cn(x.c)+', '+(x.s||'');if(cn(x.c)){const o=row(k);o.res++;if(x.z)o.zips.add(String(x.z).slice(0,5));if(x.ci)o.cities.add(String(x.ci).toLowerCase().trim())}}));
   // 3) buyers who filled out the form
   const B=(await all(()=>sb.from('buyers').select('id,name,company,kind,counties,cities,zips,lot_sizes,price_ranges,utilities,bb_status,bb_submitted_at').not('bb_submitted_at','is',null).order('id')))
     .filter(b=>!/bounced|removed|stopped|merged/i.test(b.bb_status||'')&&!/lender/i.test(b.kind||''));
@@ -75,8 +75,9 @@ async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q(
   for(const b of B){
     const W=String((b.counties||[]).join(' ')).toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(Boolean);
     const Z=new Set((b.zips||[]).map(z=>String(z).slice(0,5)));
+    const T=' '+[...(b.counties||[]),...(b.cities||[])].join(' ').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ')+' ';
     for(const o of keys){const c=o.cty.toLowerCase();
-      const hit=(c.includes(' ')?(' '+W.join(' ')+' ').includes(' '+c+' '):W.some(w=>w===c||(c.length>=5&&lev(w,c)<=1)))||[...o.zips].some(z=>Z.has(z));
+      const hit=(c.includes(' ')?(' '+W.join(' ')+' ').includes(' '+c+' '):W.some(w=>w===c||(c.length>=5&&lev(w,c)<=1)))||[...o.zips].some(z=>Z.has(z))||[...o.cities].some(ci=>ci.length>3&&T.includes(' '+ci+' '));
       if(!hit)continue;b._hit=true;
       const who={name:b.company||b.name,person:b.company&&b.name&&b.name!==b.company?b.name:'',sizes:b.lot_sizes||[],price:b.price_ranges||[],util:b.utilities||[],mary:maryIds.has(b.id)};
       (/agent/i.test(b.kind||'')?o.agents:o.buyers).push(who)}
@@ -95,7 +96,8 @@ async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q(
     else{let n=0;o.acres.forEach(a=>{if(withSize.some(b=>b.sizes.some(z=>{const q=SZ[z];return q&&a>=q[0]-1e-9&&a<=q[1]+1e-9})))n++});o.fit=Math.round(100*n/o.acres.length)}
   }
   const mailing=keys.filter(o=>o.letters>0),research=keys.filter(o=>!o.letters&&(o.res>0));
-  const needPull=B.filter(b=>!b._hit&&((b.counties||[]).length||(b.cities||[]).length||(b.zips||[]).length));
+  const BROAD=/charlotte|hour|radius|anywhere|any where|western north carolina|within|statewide/i;
+  const needPull=B.filter(b=>!b._hit&&!BROAD.test([...(b.counties||[]),...(b.cities||[])].join(' '))&&((b.counties||[]).length||(b.cities||[]).length||(b.zips||[]).length));
   const totL=mailing.reduce((s,o)=>s+o.letters,0),weakL=mailing.filter(o=>o.status!=='g').reduce((s,o)=>s+o.letters,0);
   $('kpi').innerHTML=`<div><b>${totL.toLocaleString()}</b><span>📬 letters in ${weeks.length} weeks</span></div>
    <div><b>${mailing.filter(o=>o.status==='g').length}</b><span>🟢 covered counties</span></div>
@@ -116,14 +118,14 @@ async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q(
       <td class="st ${o.status}">${ST[o.status]}</td>
       <td class="n">${o.letters.toLocaleString()}<br>${Object.entries(o.wk).map(([id,n])=>`<span class="wk">${wkLabel[id]}: ${n}</span>`).join('')}</td>
       <td>${who(o.buyers)}</td>
-      <td>${who(o.agents,true)}${o.liAgents?`<small class="mut">${o.liAgents} Land Insights agents on the dialers</small>`:''}</td>
+      <td>${who(o.agents,true)}${o.liAgents?`<br><small class="mut">${o.liAgents} Land Insights agents on the dialers</small>`:''}</td>
       <td>${fitTxt(o)}${sizeMix(o)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Nothing here.</td></tr>'};
   $('out').innerHTML=`<h2>📬 Counties you're mailing</h2><p class="note">🟢 2+ buyers · 🟡 one buyer or agents only · 🔴 no buyers or agents. "Fit" = share of the lots you're mailing that match the lot sizes your buyers there asked for.</p>
    <div class="bar" id="fb"><button data-f="all" aria-pressed="true">All</button><button data-f="weak">🟡🔴 Weak spots</button><button data-f="fit">⚠️ Lots don't fit</button><button data-f="g">🟢 Covered</button></div>
    <div class="tw"><table><thead><tr><th>County</th><th>Status</th><th>Letters</th><th>Buyers (what they want)</th><th>Agents</th><th>Match check</th></tr></thead><tbody id="mt"></tbody></table></div>
    <h2>🔎 Land Insights market research (lots on hold, not mailing yet)</h2><p class="note">These lots wait until agents there send buy boxes. Mary's agent calls work these areas.</p>
    <div class="tw"><table><thead><tr><th>County</th><th>Status</th><th>Lots on hold</th><th>Buyers</th><th>Agents (📞 = from Mary)</th><th>Mary's buy boxes</th></tr></thead><tbody>
-   ${research.sort((a,b)=>b.res-a.res).map(o=>`<tr class="${o.status==='r'?'rowr':o.status==='y'?'rowy':''}"><td><b>${esc(o.cty)} County, ${esc(o.st)}</b></td><td class="st ${o.status}">${ST[o.status]}</td><td class="n">${o.res.toLocaleString()}</td><td>${who(o.buyers)}</td><td>${who(o.agents,true)}${o.liAgents?`<small class="mut">${o.liAgents} Land Insights agents on the dialers</small>`:''}</td><td class="n">${o.mary}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">None.</td></tr>'}
+   ${research.sort((a,b)=>b.res-a.res).map(o=>`<tr class="${o.status==='r'?'rowr':o.status==='y'?'rowy':''}"><td><b>${esc(o.cty)} County, ${esc(o.st)}</b></td><td class="st ${o.status}">${ST[o.status]}</td><td class="n">${o.res.toLocaleString()}</td><td>${who(o.buyers)}</td><td>${who(o.agents,true)}${o.liAgents?`<br><small class="mut">${o.liAgents} Land Insights agents on the dialers</small>`:''}</td><td class="n">${o.mary}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">None.</td></tr>'}
    </tbody></table></div>
    ${needPull.length?`<h2>🆕 Buy boxes with no lots pulled yet</h2><p class="note">These buyers and agents filled out the form, but none of your weeks, pool or research lots are in the areas they named. These are the areas to pull next.</p>
    <div class="tw"><table><thead><tr><th>Who</th><th>Type</th><th>Areas they named</th><th>What they want</th></tr></thead><tbody>${needPull.map(b=>`<tr><td><b>${esc(b.company||b.name)}</b>${b.company&&b.name&&b.name!==b.company?`<br><small class="mut">${esc(b.name)}</small>`:''}${maryIds.has(b.id)?' <small>📞 Mary</small>':''}</td><td>${/agent/i.test(b.kind||'')?'Agent':'Buyer'}</td><td>${esc([...(b.counties||[]),...(b.cities||[]),...(b.zips||[])].join(', '))}</td><td><small>${esc([(b.lot_sizes||[]).map(x=>SZS[x]||x).join(', '),(b.price_ranges||[]).join(', '),(b.utilities||[]).join(', ')].filter(Boolean).join(' · '))||'Any'}</small></td></tr>`).join('')}</tbody></table></div>`:''}
