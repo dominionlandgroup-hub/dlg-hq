@@ -45,7 +45,7 @@ window.lookFirst=async function(cid){const H=t=>{try{openDrawer(t)}catch(e){}};w
     if(looksComm(li.zoning))G.comm.push([r,'Zoning '+li.zoning,'Not a buy area']);
     const ac=+p.acres||0;if(ac>500||(lot.sqft&&ac&&(ac*43560/lot.sqft>20||lot.sqft/(ac*43560)>20)))G.acre.push([r,'Acres on file: '+ac.toLocaleString(),'Other'])}
   window._lfRows={};const sec=(k,t,why)=>{const L=G[k];if(!L.length)return'';return `<h3 style="margin:16px 0 4px;color:#5b2a86">${t} <span style="color:#a7822a">${L.length}</span></h3><div class="small muted" style="margin-bottom:6px">${why}</div>`+
-    L.map(([r,det,rs])=>{window._lfRows[r.id]=r;const p=r.properties||{};return `<div class="card" style="padding:8px 10px;margin:0 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" id="lf${r.id}"><div style="flex:1;min-width:220px"><b>${esc(r.offer_code||'—')}</b> · ${esc(r.leads?.full_name||'Unknown owner')}<br><span class="small">${esc([p.address,p.city,[p.state||cst(p.county_state),p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')||'No street address')} · ${esc(p.county||'')} County · Parcel ${esc(p.apn||'—')} · ${p.acres?(+p.acres).toFixed(2)+' ac':''}</span><br><span class="small" style="color:#b26a00">${esc(det)}</span></div>
+    L.map(([r,det,rs])=>{window._lfRows[r.id]=r;const p=r.properties||{};return `<div class="card" style="padding:8px 10px;margin:0 0 6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" id="lf${r.id}">${p.lat&&p.lng?`<div class="lfmap" data-pid="${r.property_id||''}" data-lat="${p.lat}" data-lng="${p.lng}" data-st="${esc(p.state||cst(p.county_state)||'')}" data-cty="${esc(p.county||'')}" style="flex:0 0 260px;height:160px;border-radius:8px;overflow:hidden;border:2px solid #D5A940;background:#eee"></div>`:'<div style="flex:0 0 260px;height:160px;border-radius:8px;background:#eee;display:flex;align-items:center;justify-content:center" class="small muted">No map</div>'}<div style="flex:1;min-width:220px"><b>${esc(r.offer_code||'—')}</b> · ${esc(r.leads?.full_name||'Unknown owner')}<br><span class="small">${esc([p.address,p.city,[p.state||cst(p.county_state),p.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ')||'No street address')} · ${esc(p.county||'')} County · Parcel ${esc(p.apn||'—')} · ${p.acres?(+p.acres).toFixed(2)+' ac':''}</span><br><span class="small" style="color:#b26a00">${esc(det)}</span></div>
       ${r.property_id?`<button class="btn ghost sm" style="width:auto" onclick="openProperty(${r.property_id})">Open</button>`:''}<button class="btn ghost sm" style="width:auto;color:var(--red)" onclick="lfRemove(${r.id},'${rs}',this)">🗑 Remove</button></div>`}).join('')};
   const n=G.dirt.length+G.mixed.length+G.house.length+G.comm.length+G.acre.length;
   H(`<h3>🚩 Look first <span class="small muted">${R.length.toLocaleString()} lots checked</span></h3>
@@ -54,7 +54,21 @@ window.lookFirst=async function(cid){const H=t=>{try{openDrawer(t)}catch(e){}};w
    ${sec('mixed','🛣️ Dirt road, paved road close too','Corner lots or roads that turn to dirt. Check which road the lot fronts.')}
    ${sec('house','🏠 House or building on the lot?','Land Insights sees a building. Check the picture.')}
    ${sec('comm','🏢 Zoning looks commercial','Start Mailing also checks zoning and holds commercial lots.')}
-   ${sec('acre','⚠️ Acreage looks wrong','The acreage on file doesn\'t look right. Check the real size.')}`)};
+   ${sec('acre','⚠️ Acreage looks wrong','The acreage on file doesn\'t look right. Check the real size.')}`);lfMaps()};
+// Dec 28, 2026 (Damien: "there's no picture, so I can't verify"): a satellite picture with the lot outline on every Look first row, drawn as it scrolls into view
+function lfDraw(e){if(e.dataset.done||!window.L)return;e.dataset.done=1;const lat=+e.dataset.lat,lng=+e.dataset.lng,pid=+e.dataset.pid;
+  const mp=L.map(e,{zoomControl:true,attributionControl:false,scrollWheelZoom:false,maxZoom:20}).setView([lat,lng],18);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(mp);
+  const dot=()=>L.circleMarker([lat,lng],{radius:5,color:'#fff',weight:2,fillColor:'#D5A940',fillOpacity:1}).addTo(mp);
+  const u=window.parcelSrc?parcelSrc(e.dataset.st,e.dataset.cty):null;
+  if(!u){(window.loadShapes?loadShapes([pid]):Promise.resolve()).then(()=>{if(!(window.drawShape&&drawShape(mp,pid)))dot()}).catch(dot);return}
+  if(window.nbLines)nbLines(mp,u,lat,lng);
+  const q=new URLSearchParams({geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID',returnGeometry:'true',outSR:'4326',f:'geojson'});
+  fetch(u+'?'+q).then(r=>r.json()).then(g=>{if(g&&g.features&&g.features.length){const ly=L.geoJSON(g.features[0],{style:{color:'#D5A940',weight:3,fill:false}}).addTo(mp);mp.fitBounds(ly.getBounds(),{maxZoom:19,padding:[6,6]})}else dot()}).catch(dot)}
+function lfMaps(){const els=[...document.querySelectorAll('.lfmap')];if(!els.length)return;
+  if(!('IntersectionObserver' in window)){els.slice(0,40).forEach(lfDraw);return}
+  const io=new IntersectionObserver(es=>es.forEach(x=>{if(x.isIntersecting){io.unobserve(x.target);lfDraw(x.target)}}),{root:document.getElementById('panel'),rootMargin:'300px'});
+  els.forEach(e=>io.observe(e))}
 window.lfRemove=async function(rid,why,b){const r=(window._lfRows||{})[rid];b.disabled=true;b.textContent='…';
   const {error}=await sb.from('campaign_records').delete().eq('id',rid);if(error){b.disabled=false;b.textContent='🗑 Remove';return toast(error.message)}
   sb.from('campaign_removals').insert({rec_id:rid,campaign_id:RSTATE.id,property_id:r?.property_id||null,lead_id:r?.lead_id||null,reason:why}).then(()=>{});
