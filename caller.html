@@ -489,6 +489,10 @@ let STIMER=null,SSEQ=0;
 $('qSearch').addEventListener('input',()=>{clearTimeout(STIMER);STIMER=setTimeout(runSearch,350)});
 async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++SSEQ;
   if(q.length<3){box.innerHTML='';return}
+  /* Dec 29, 2026 (Damien): agents mode has its own search - every agent on her list by name, office, phone or county */
+  if(MODE==='agents'){box.innerHTML='<p class="small muted" style="padding:10px 14px;margin:0">Searching…</p>';let A;try{A=await rpc('caller_agent_search',{tok:TOK,q})||[]}catch(e){if(my===SSEQ)box.innerHTML=`<p class="small muted" style="padding:10px 14px;margin:0">${esc(e.message)}</p>`;return}
+    if(my!==SSEQ)return;box.innerHTML=`<h3>Agents found (${A.length})</h3>`+(A.map(x=>`<button type="button" class="q" data-k="${esc(x.k)}"><div class="o">${esc(x.name||'')}</div><div class="s">${esc(x.office||'')}</div><div class="s">${esc(x.county||'')}</div></button>`).join('')||'<p class="small muted" style="padding:6px 14px 12px;margin:0">No agent found. Try their last name, office or the last 4 digits of their phone.</p>');
+    box.querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));return}
   box.innerHTML='<p class="small muted" style="padding:10px 14px;margin:0">Searching…</p>';
   let R;try{R=await rpc('caller_search',{tok:TOK,q})||[]}catch(e){if(my===SSEQ)box.innerHTML=`<p class="small muted" style="padding:10px 14px;margin:0">${esc(e.message)}</p>`;return}
   if(my!==SSEQ)return;
@@ -506,10 +510,10 @@ const BOUTCOMES={filled_bb:['Filled out the buy box with them','You filled out t
   all_bad:['All numbers bad','Off your list - your note is saved for Damien']};
 const BLBL=Object.fromEntries(Object.entries(BOUTCOMES).map(([k,[t]])=>[k,t]));
 function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
-  const qs=document.querySelector('.qsearch');if(qs)qs.style.display=m==='sellers'?'':'none';$('sres').innerHTML='';CUR=null;BCUR=null;ACUR=null;
+  const qs=document.querySelector('.qsearch');if(qs)qs.style.display=(m==='sellers'||m==='agents')?'':'none';$('qSearch').value='';$('qSearch').placeholder=m==='agents'?'🔎 Search agent name, office, county or phone':'🔎 Search name, phone or address';$('sres').innerHTML='';CUR=null;BCUR=null;ACUR=null;
   $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{if(m==='agents'){if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
 document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==MODE)setMode(b.dataset.m)});
-if(MODE!=='sellers'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===MODE)));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display='none'},0)}
+if(MODE!=='sellers'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===MODE)));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display=MODE==='agents'?'':'none';if(MODE==='agents')$('qSearch').placeholder='🔎 Search agent name, office, county or phone'},0)}
 // Damien (Dec 5, 2026): Secretary of State lookups are North Carolina only - SC filings don't show a phone number
 const SC_LK=/^(york|lancaster|chester|chesterfield|greenville|spartanburg|cherokee sc|union sc|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|lexington sc|kershaw|fairfield)\b/i;
 const coName=s=>String(s||'').replace(/,?\s*\b(LLC|L\.L\.C\.?|INC|CORP|CO)\b\.?/gi,'').trim();
