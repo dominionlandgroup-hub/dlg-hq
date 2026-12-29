@@ -38,7 +38,7 @@ textarea{width:100%;min-height:70px;font:inherit;font-size:.85rem;padding:8px;bo
   <label>Utilities<select id="util"><option value="sewer">Public water &amp; sewer</option><option value="septic">Septic</option><option value="well">Well &amp; septic</option></select></label>
   <button class="btn g" id="go" type="button">Build my list</button>
  </div>
- <p class="mut" id="rule">Charlotte MSA deals go to your Desktop buyers list plus buy boxes that want that area. Every other deal goes only to the buy boxes that want that area.</p>
+ <p class="mut" id="rule">Main-market deals (Charlotte MSA + Cleveland) go to your Desktop buyers list plus buy boxes that want that area. Every other deal goes only to the buy boxes that want that area.</p>
 </div>
 
 <div class="card" id="res" hidden><h2>2️⃣ Who gets it</h2>
@@ -54,7 +54,7 @@ textarea{width:100%;min-height:70px;font:inherit;font-size:.85rem;padding:8px;bo
  <p class="msg" id="msg2"></p>
 </div>
 
-<div class="card"><h2>📒 Your Desktop buyers list (Charlotte MSA)</h2>
+<div class="card"><h2>📒 Your Desktop buyers list (main market)</h2>
  <p class="mut" id="dinfo">Loading…</p>
  <div class="row">
   <label>Upload a new copy (CSV: email in any column)<input type="file" id="dfile" accept=".csv,.txt"></label>
@@ -80,12 +80,12 @@ textarea{width:100%;min-height:70px;font:inherit;font-size:.85rem;padding:8px;bo
 </div>
 <script>
 // Dec 28, 2026 (Damien): "I need to be able to control it, not depend on you." Builds a deal email list by his rule:
-// Charlotte MSA lot -> his Desktop buyers list + DLG HQ buy boxes that want that area (not already on the list).
+// Main market (Charlotte MSA + Cleveland) lot -> his Desktop buyers list + DLG HQ buy boxes that want that area (not already on the list).
 // Any other lot -> only the buy boxes that want that area. He checks/unchecks, then copies or downloads. Nothing is sent here.
 const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
 const sb=supabase.createClient(SB_URL,SB_KEY);const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const MSA=['Mecklenburg|NC','Cabarrus|NC','Gaston|NC','Iredell|NC','Lincoln|NC','Rowan|NC','Union|NC','Anson|NC','York|SC','Lancaster|SC','Chester|SC'];
+const MSA=['Mecklenburg|NC','Cabarrus|NC','Gaston|NC','Iredell|NC','Lincoln|NC','Rowan|NC','Union|NC','Anson|NC','York|SC','Lancaster|SC','Chester|SC','Cleveland|NC'];
 const NC='Alamance Alexander Alleghany Anson Ashe Avery Beaufort Bertie Bladen Brunswick Buncombe Burke Cabarrus Caldwell Camden Carteret Caswell Catawba Chatham Cherokee Chowan Clay Cleveland Columbus Craven Cumberland Currituck Dare Davidson Davie Duplin Durham Edgecombe Forsyth Franklin Gaston Gates Graham Granville Greene Guilford Halifax Harnett Haywood Henderson Hertford Hoke Hyde Iredell Jackson Johnston Jones Lee Lenoir Lincoln Macon Madison Martin McDowell Mecklenburg Mitchell Montgomery Moore Nash New_Hanover Northampton Onslow Orange Pamlico Pasquotank Pender Perquimans Person Pitt Polk Randolph Richmond Robeson Rockingham Rowan Rutherford Sampson Scotland Stanly Stokes Surry Swain Transylvania Tyrrell Union Vance Wake Warren Washington Watauga Wayne Wilkes Wilson Yadkin Yancey'.split(' ').map(x=>x.replace('_',' '));
 const SC='Abbeville Aiken Allendale Anderson Bamberg Barnwell Beaufort Berkeley Calhoun Charleston Cherokee Chester Chesterfield Clarendon Colleton Darlington Dillon Dorchester Edgefield Fairfield Florence Georgetown Greenville Greenwood Hampton Horry Jasper Kershaw Lancaster Laurens Lee Lexington Marion Marlboro McCormick Newberry Oconee Orangeburg Pickens Richland Saluda Spartanburg Sumter Union Williamsburg York'.split(' ');
 $('cty').innerHTML='<option value="">Pick a county…</option>'+[...NC.map(c=>c+'|NC'),...SC.map(c=>c+'|SC')].map(v=>{const [c,s]=v.split('|');return `<option value="${v}">${c} County, ${s}${MSA.includes(v)?' 🏙️':''}</option>`}).join('');
@@ -127,7 +127,7 @@ $('go').onclick=()=>{const v=$('cty').value;if(!v){$('msg2').textContent='Pick a
  BUYERS.forEach(b=>{const e=norm(b.email);if(seen.has(e)||!hasArea(b))return;const a=areaFit(b,cty,st,town);if(!a)return;seen.add(e);
   const o=otherFit(b,price,acres,util);let on=!o.length;const tags=o.map(x=>`<span class="tag warn">${esc(x)}</span>`);if(BOUNCED.has(e)){on=false;tags.push('<span class="tag bad">bounced</span>')}
   rows.push({e,name:(b.company||b.name)+(b.company&&b.name&&b.name!==b.company?' ('+b.name+')':''),src:/agent/i.test(b.kind||'')?'🤝 Agent buy box':'🏗️ Buyer buy box',why:a,tags,on})});
- ROWS=rows;$('res').hidden=false;$('rule').innerHTML=inMSA?`🏙️ <b>${esc(cty)} County is in the Charlotte MSA:</b> your Desktop list plus buy boxes that want this area.`:`🌎 <b>${esc(cty)} County is outside the Charlotte MSA:</b> only the buy boxes that want this area. Your Desktop list is not used.`;
+ ROWS=rows;$('res').hidden=false;$('rule').innerHTML=inMSA?`🏙️ <b>${esc(cty)} County is in your main market:</b> your Desktop list plus buy boxes that want this area.`:`🌎 <b>${esc(cty)} County is outside your main market:</b> only the buy boxes that want this area. Your Desktop list is not used.`;
  draw()};
 function draw(){const on=ROWS.filter(r=>r.on);
  $('kpi').innerHTML=`<div><b>${on.length}</b><span>✅ checked (will get it)</span></div><div><b>${ROWS.filter(r=>r.src.startsWith('📒')&&r.on).length}</b><span>📒 from Desktop list</span></div><div><b>${ROWS.filter(r=>!r.src.startsWith('📒')&&r.on).length}</b><span>🏗️🤝 from buy boxes</span></div><div><b>${ROWS.filter(r=>!r.on).length}</b><span>⬜ unchecked (won't get it)</span></div>`+(on.length>450?'<div style="background:var(--hotsoft)"><b>⚠️</b><span>Gmail allows about 500 a day</span></div>':'');
