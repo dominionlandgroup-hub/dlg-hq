@@ -373,6 +373,13 @@ Problems or questions:</pre>
  ['notes','Notes from Damien',(window.REVIEWS||[]).length?(window.REVIEWS).map(r=>`<div class="rv"><div class="small muted">Week of ${esc(new Date(r.week_of+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))}</div>
    ${r.did_well?`<p><b>Did well:</b> ${esc(r.did_well)}</p>`:''}${r.fix?`<p><b>To fix:</b> ${esc(r.fix)}</p>`:''}${r.focus?`<p><b>Focus next week:</b> ${esc(r.focus)}</p>`:''}</div>`).join(''):'<p class="muted">Damien\'s weekly notes to you will show here.</p>']]}
 // Dec 17, 2026 (Damien): when Damien saves a new note, the caller sees a banner on her next load until she opens it.
+/* Dec 29, 2026 (Damien): buy box area check - county box must hold county names only */
+function bbArea(pre){const cl=x=>x.split(/[,;\n]+/).map(t=>t.trim()).filter(Boolean);
+  const cs=cl($(pre+'County').value).map(t=>t.replace(/\s+count(y|ies)$/i,'').trim()),ts=cl($(pre+'Towns').value),zs=($(pre+'Zips').value.match(/\b\d{5}\b/g)||[]);
+  const bad=cs.filter(t=>/\d|\b(within|radius|minute|mile|open|any|all|area|around|near|anywhere|western|eastern|northern|southern|specific|also|send|district|state|region)\b/i.test(t)||t.split(/\s+/).length>3);
+  const badT=ts.filter(t=>/\d|\b(within|radius|minute|mile|open|any|all|area|around|near|anywhere|specific|also|send|district|county)\b/i.test(t)||t.split(/\s+/).length>4);
+  let err='';if(!cs.length)err='the County box (1). If they only named towns, ask "What county is that in?"';else if(bad.length)err='County box: names only, no sentences ("'+bad[0]+'"). Ask "Which counties exactly?" and put extra words in the note';else if(badT.length)err='Towns box: town names only ("'+badT[0]+'")';
+  return {err,c:cs.join(', '),t:ts.join(', '),z:zs.join(', ')}}
 function noteAlert(){try{if(PREVIEW)return;const r=(window.REVIEWS||[])[0];if(!r)return;const k='dlgNoteSeen';const id=r.week_of+'|'+String((r.did_well||'')+(r.fix||'')+(r.focus||'')).length;if(store.get(k)===id||document.getElementById('noteBar'))return;const b=document.createElement('button');b.id='noteBar';b.type='button';b.textContent='📝 New note from Damien. Tap to read it.';b.style.cssText='position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:9999;background:#5b2a86;color:#fff;border:2px solid #d4a017;border-radius:10px;padding:10px 16px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.25)';b.onclick=()=>{store.set(k,id);b.remove();store.set('dlgGuideTab','notes');openGuide('notes')};document.body.appendChild(b)}catch(e){}}
 function openGuide(tab){const T=guideTabs();const cur=tab||store.get('dlgGuideTab')||'start';
   $('gTabs').innerHTML=T.map(([k,l])=>`<button type="button" class="tab" role="tab" data-g="${k}" aria-selected="${k===cur}">${l}</button>`).join('');
@@ -537,8 +544,14 @@ async function openBuilder(id){if(cbLocked(id))return;leaveLookup(null);ev('open
      <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="bbAsk">📝 Ask the 6 buy box questions</button></div>
      <div id="bbq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
        <p class="small muted" style="margin:0 0 8px">Read each question out loud, then tap or type what they say. About 2 minutes. Their answers save to their buy box in DLG HQ.</p>
-       <p class="small" style="margin:0"><b>1.</b> "What areas are you buying lots in right now?"</p>
-       <input id="bqArea" placeholder="Type it how they say it: towns, counties or zips (e.g. Concord, Harrisburg, all of Cabarrus)" style="width:100%;margin:4px 0 10px">
+       <p class="small" style="margin:0"><b>1.</b> "What counties are you buying lots in right now? Any certain towns?"</p>
+       <!-- Dec 29, 2026 (Damien): one "Area" box copied the same words into County, Town and ZIP, so sentences ended up as counties. Now 3 boxes. -->
+       <label class="small" style="display:block;margin-top:4px"><b>County</b> <span class="muted">(required, names only)</span></label>
+       <input id="bqCounty" placeholder="County names only, e.g. Union, Gaston. If they only say towns, ask: What county is that in?" style="width:100%;margin:2px 0 6px">
+       <label class="small" style="display:block"><b>Towns</b> <span class="muted">(only if they name towns)</span></label>
+       <input id="bqTowns" placeholder="Town names only, e.g. Monroe, Indian Trail" style="width:100%;margin:2px 0 6px">
+       <label class="small" style="display:block"><b>ZIP codes</b> <span class="muted">(only if they give ZIPs)</span></label>
+       <input id="bqZips" placeholder="e.g. 28110, 28079" style="width:100%;margin:2px 0 10px">
        <p class="small" style="margin:0"><b>2.</b> "What size lots do you like?" <span class="muted">(tap all they say)</span></p><div class="bqo" data-n="lot_size" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>3.</b> "What do you usually pay for a lot?" <span class="muted">(tap all they say)</span></p><div class="bqo" data-n="price" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>4.</b> "Are you okay with septic, or public water and sewer only?"</p><div class="bqo" data-n="utilities" data-m="1"></div>
@@ -580,13 +593,13 @@ async function openBuilder(id){if(cbLocked(id))return;leaveLookup(null);ev('open
    let pre=null;$('bbAsk').onclick=async()=>{$('bbq').hidden=!$('bbq').hidden;if($('bbq').hidden||pre||!B.code)return;
      try{const r=await fetch(SB_URL+'/rest/v1/rpc/buybox_prefill',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({t:B.code})});pre=r.ok?await r.json():{}}catch(e){pre={}}
      pre=pre||{};if(pre.email&&!$('bqEmail').value)$('bqEmail').value=pre.email;if(!$('bqPhone').value)$('bqPhone').value=pre.phone||B.phone||''};
-   $('bqSave').onclick=async()=>{const msg=t=>$('bqMsg').innerHTML=t;const area=$('bqArea').value.trim(),em=$('bqEmail').value.trim();
+   $('bqSave').onclick=async()=>{const msg=t=>$('bqMsg').innerHTML=t;const AR=bbArea('bq');if(AR.err)return msg(`<b style="color:#b42318">Fix ${esc(AR.err)}.</b>`);const area=AR.c,em=$('bqEmail').value.trim();
      const miss=[[!area,'the areas (1)'],[!picked('lot_size').length,'lot size (2)'],[!picked('price').length,'price (3)'],[!picked('utilities').length,'septic or sewer (4)'],[!picked('lot_type').length,'vacant or teardowns (5)'],[!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em),'a valid email (6)']].filter(x=>x[0]).map(x=>x[1]);
      if(miss.length)return msg(`<b style="color:#b42318">Still need: ${miss.join(', ')}.</b>`);
      if(!B.code)return msg('<b style="color:#b42318">This builder has no buy box link on file, so it can\'t save here. Tell Damien.</b>');
      if(PREVIEW)return msg('Preview only - nothing was saved');
      pre=pre||{};const name=(pre.name&&!/@/.test(pre.name)?pre.name:'')||B.name||em;
-     const d={t:B.code,name,company:pre.company||B.company||B.name||'',phone:$('bqPhone').value.trim(),email:em,send_by:['Email'],role:'Builder',represents:'',cities:area,zips:area,counties:area,
+     const d={t:B.code,name,company:pre.company||B.company||B.name||'',phone:$('bqPhone').value.trim(),email:em,send_by:['Email'],role:'Builder',represents:'',cities:AR.t,zips:AR.z,counties:AR.c,
        price:picked('price'),lot_size:picked('lot_size'),lot_type:picked('lot_type')[0]||'',utilities:picked('utilities'),recent_lot:'',deal_breakers:$('bqNote').value.trim(),per_year:'',website:''};
      $('bqSave').disabled=true;msg('Saving…');
      try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
@@ -693,8 +706,14 @@ async function openAgent(k){if(cbLocked(k))return;ev('open_agent',k);AOUT=null;$
      <div class="bookrow" style="margin-top:10px"><button type="button" class="bookbtn" id="abAsk">📝 Ask the 6 buy box questions</button></div>
      <div id="abq" hidden style="margin-top:10px;background:#fff;border:1px solid #d9c8ea;border-radius:10px;padding:10px 12px">
        <p class="small muted" style="margin:0 0 8px">Ask about what their builder clients are buying. Read each question out loud, then tap or type what they say. It saves as a buy box for this agent in DLG HQ, so Damien can send them lots for their builders.</p>
-       <p class="small" style="margin:0"><b>1.</b> "What counties are your builders buying lots in right now?"</p>
-       <input id="aqArea" placeholder="Counties (and towns if they say them), e.g. Union, Gaston - Monroe, Indian Trail" style="width:100%;margin:4px 0 10px">
+       <p class="small" style="margin:0"><b>1.</b> "What counties are your builders buying lots in right now? Any certain towns?"</p>
+       <!-- Dec 29, 2026 (Damien): one "Area" box copied the same words into County, Town and ZIP, so sentences ended up as counties. Now 3 boxes. -->
+       <label class="small" style="display:block;margin-top:4px"><b>County</b> <span class="muted">(required, names only)</span></label>
+       <input id="aqCounty" placeholder="County names only, e.g. Union, Gaston. If they only say towns, ask: What county is that in?" style="width:100%;margin:2px 0 6px">
+       <label class="small" style="display:block"><b>Towns</b> <span class="muted">(only if they name towns)</span></label>
+       <input id="aqTowns" placeholder="Town names only, e.g. Monroe, Indian Trail" style="width:100%;margin:2px 0 6px">
+       <label class="small" style="display:block"><b>ZIP codes</b> <span class="muted">(only if they give ZIPs)</span></label>
+       <input id="aqZips" placeholder="e.g. 28110, 28079" style="width:100%;margin:2px 0 10px">
        <p class="small" style="margin:0"><b>2.</b> "What size lots do they like?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="lot_size" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>3.</b> "What do they usually pay for a lot?" <span class="muted">(tap all they say)</span></p><div class="aqo" data-n="price" data-m="1"></div>
        <p class="small" style="margin:8px 0 0"><b>4.</b> "Are they okay with septic, or public water and sewer only?"</p><div class="aqo" data-n="utilities" data-m="1"></div>
@@ -732,14 +751,14 @@ async function openAgent(k){if(cbLocked(k))return;ev('open_agent',k);AOUT=null;$
    document.querySelectorAll('.aqo').forEach(d=>{const n=d.dataset.n,m=!!d.dataset.m;d.innerHTML=QO[n].map(v=>`<button type="button" class="btn ghost aqb" data-v="${esc(v)}" style="padding:6px 10px;margin:4px 4px 0 0">${esc(v)}</button>`).join('');
      d.querySelectorAll('.aqb').forEach(b=>b.onclick=()=>{if(!m)d.querySelectorAll('.aqb').forEach(x=>{if(x!==b){x.classList.add('ghost');x.dataset.on=''}});const on=!b.dataset.on;b.dataset.on=on?'1':'';b.classList.toggle('ghost',!on)})});
    const picked=n=>[...document.querySelectorAll(`.aqo[data-n="${n}"] .aqb`)].filter(b=>b.dataset.on).map(b=>b.dataset.v);
-   $('abAsk').onclick=()=>{$('abq').hidden=!$('abq').hidden;if(!$('aqEmail').value)$('aqEmail').value=A.email||'';if(!$('aqPhone').value)$('aqPhone').value=A.phone||'';if(!$('aqArea').value&&A.county)$('aqArea').placeholder='e.g. '+A.county};
-   $('aqSave').onclick=async()=>{const msg=t=>$('aqMsg').innerHTML=t;const area=$('aqArea').value.trim(),em=$('aqEmail').value.trim();
+   $('abAsk').onclick=()=>{$('abq').hidden=!$('abq').hidden;if(!$('aqEmail').value)$('aqEmail').value=A.email||'';if(!$('aqPhone').value)$('aqPhone').value=A.phone||'';if(!$('aqCounty').value&&A.county)$('aqCounty').placeholder='e.g. '+A.county};
+   $('aqSave').onclick=async()=>{const msg=t=>$('aqMsg').innerHTML=t;const AR=bbArea('aq');if(AR.err)return msg(`<b style="color:#b42318">Fix ${esc(AR.err)}.</b>`);const area=AR.c,em=$('aqEmail').value.trim();
      const miss=[[!area,'the areas (1)'],[!picked('lot_size').length,'lot size (2)'],[!picked('price').length,'price (3)'],[!picked('utilities').length,'septic or sewer (4)'],[!picked('lot_type').length,'vacant or teardowns (5)'],[!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em),'a valid email (6)']].filter(x=>x[0]).map(x=>x[1]);
      if(miss.length)return msg(`<b style="color:#b42318">Still need: ${miss.join(', ')}.</b>`);
      if(PREVIEW)return msg('Preview only - nothing was saved');
      const bl=$('aqBuilders').value.trim();
      const d={t:'',name:A.name||em,company:A.office||'',phone:$('aqPhone').value.trim(),email:em,send_by:['Email'],role:"Agent (buyer's agent)",
-       represents:(bl?'Builder clients: '+bl+'. ':'')+'Buy box taken on a call by '+(window.CALLNAME||'the caller')+' (Agents dialer).',cities:area,zips:area,counties:area,
+       represents:(bl?'Builder clients: '+bl+'. ':'')+'Buy box taken on a call by '+(window.CALLNAME||'the caller')+' (Agents dialer).',cities:AR.t,zips:AR.z,counties:AR.c,
        price:picked('price'),lot_size:picked('lot_size'),lot_type:picked('lot_type')[0]||'',utilities:picked('utilities'),recent_lot:'',deal_breakers:$('aqNote').value.trim(),per_year:'',website:''};
      $('aqSave').disabled=true;msg('Saving…');
      try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
