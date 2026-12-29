@@ -50,3 +50,19 @@ select bb_county_cap() cap,
        (select json_agg(json_build_object('county', county, 'agents', n) order by n) from bb_county_counts()) agent_counts,
        (select count(*) from bb_covered_counties()) skipped_counties,
        (select json_array_length(caller_agent_queue_core())) mary_list;
+
+-- Dec 29, 2026 (follow-up): Florida (wave 3) goes after the NC/SC markets, and the list takes turns across the weak
+-- counties (each county's next agent, weakest county first in every round) so one county with 100+ agents
+-- doesn't hold up the others (e.g. Onslow/Pender with 1 agent were stuck behind Duplin's 0).
+do $$ declare d text; begin
+  d := regexp_replace(pg_get_functiondef('caller_agent_queue_core'::regproc), '\s+', ' ', 'g');
+  if position('mk, rn, agents_n' in d) > 0 then return; end if;
+  if position('(case when tier < 5 then 0 else 1 end) mk' in d) = 0 or position('order by due desc, mk, agents_n, tier, rn' in d) = 0
+  then raise exception 'caller_agent_queue_core anchor not found (follow-up)'; end if;
+  d := replace(d, '(case when tier < 5 then 0 else 1 end) mk', '(case when tier <= 3 then 0 when tier = 4 then 1 else 2 end) mk');
+  d := replace(d, 'order by due desc, mk, agents_n, tier, rn', 'order by due desc, mk, rn, agents_n, tier');
+  execute d;
+end $$;
+
+select string_agg(c || ':' || n, ' | ') from (select bb_county_norm(x->>'county') || ' [' || (x->>'agents_in_county') || ' agents]' c, count(*) n
+  from json_array_elements(caller_agent_queue_core()) with ordinality t(x,i) group by 1 order by min(i)) z;
