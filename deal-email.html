@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deal Email List | DLG HQ</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{--bg:#f7f6fa;--card:#fff;--ink:#231b30;--mut:#6e6880;--line:#e7e3ee;--acc:#5C2977;--soft:#efe7fb;--hot:#D5A940;--hotsoft:#fbf1d8;--bad:#b23b3b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
+.wrap{max-width:1100px;margin:0 auto}
+.top{background:var(--acc);color:#fff;padding:14px 18px;border-radius:10px;border-bottom:4px solid var(--hot)}
+.top h1{margin:0;font-size:1.5rem}.top p{margin:4px 0 0;color:#e9def2;font-size:.88rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:12px}
+.card h2{margin:0 0 8px;font-size:1.05rem;color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--mut);flex:1 1 160px;min-width:0}
+select,input[type=text],input[type=number]{font:inherit;font-size:.95rem;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+.btn{font:700 .9rem system-ui;border-radius:6px;padding:9px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.btn.p{background:var(--hot);border-color:var(--hot);color:#231b30}.btn.g{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.kpi{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.kpi div{background:var(--soft);border-radius:8px;padding:8px 12px;min-width:120px}
+.kpi b{display:block;font:700 1.3rem ui-monospace,Menlo,monospace}.kpi span{font-size:.78rem;color:var(--mut)}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px;max-height:60vh;overflow-y:auto}
+table{border-collapse:collapse;width:100%;min-width:720px}th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;font-size:.86rem;vertical-align:top}
+th{background:#fbf8fe;font-size:.72rem;text-transform:uppercase;letter-spacing:.05em;color:var(--acc);position:sticky;top:0;z-index:1}
+tr.off td{opacity:.45}.tag{display:inline-block;border-radius:999px;padding:1px 8px;font:600 .7rem system-ui;background:var(--soft);color:var(--acc);margin-right:4px}
+.tag.warn{background:var(--hotsoft);color:#8a5a00}.tag.bad{background:#fbe9e9;color:var(--bad)}
+.msg{font-size:.86rem;color:var(--acc);margin-top:8px}.err{color:var(--bad)}.mut{color:var(--mut);font-size:.84rem}
+textarea{width:100%;min-height:70px;font:inherit;font-size:.85rem;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+</style></head><body><div class="wrap">
+<div class="top"><h1>📧 Deal Email List</h1><p>Pick where the lot is. This builds the list by your rules, you check or uncheck anyone, then copy the emails or download the list. You send it yourself.</p></div>
+
+<div class="card"><h2>1️⃣ Where is the lot?</h2>
+ <div class="row">
+  <label>County<select id="cty"></select></label>
+  <label>Town (optional)<input type="text" id="town" placeholder="e.g. Indian Trail"></label>
+  <label>Asking price per lot ($, optional)<input type="number" id="price" placeholder="90000"></label>
+  <label>Acres (optional)<input type="number" step="0.01" id="acres" placeholder="0.5"></label>
+  <label>Utilities<select id="util"><option value="sewer">Public water &amp; sewer</option><option value="septic">Septic</option><option value="well">Well &amp; septic</option></select></label>
+  <button class="btn g" id="go" type="button">Build my list</button>
+ </div>
+ <p class="mut" id="rule">Charlotte MSA deals go to your Desktop buyers list plus buy boxes that want that area. Every other deal goes only to the buy boxes that want that area.</p>
+</div>
+
+<div class="card" id="res" hidden><h2>2️⃣ Who gets it</h2>
+ <div class="kpi" id="kpi"></div>
+ <div class="row" style="margin-bottom:10px">
+  <button class="btn p" id="copy" type="button">📋 Copy checked emails (for BCC)</button>
+  <button class="btn" id="dl" type="button">⬇️ Download checked as CSV</button>
+  <button class="btn" id="all" type="button">✅ Check all</button>
+  <button class="btn" id="none" type="button">⬜ Uncheck all</button>
+ </div>
+ <textarea id="copybox" hidden readonly></textarea>
+ <div class="tw"><table><thead><tr><th></th><th>Name / company</th><th>Email</th><th>From</th><th>Why</th></tr></thead><tbody id="tb"></tbody></table></div>
+ <p class="msg" id="msg2"></p>
+</div>
+
+<div class="card"><h2>📒 Your Desktop buyers list (Charlotte MSA)</h2>
+ <p class="mut" id="dinfo">Loading…</p>
+ <div class="row">
+  <label>Upload a new copy (CSV: email in any column)<input type="file" id="dfile" accept=".csv,.txt"></label>
+  <button class="btn" id="dsave" type="button" disabled>Replace list with this file</button>
+  <button class="btn" id="ddl" type="button">⬇️ Download Desktop list</button>
+  <button class="btn" id="bdl" type="button">⬇️ Download all buy boxes</button>
+ </div>
+ <div class="row" style="margin-top:10px">
+  <label>Add one email<input type="text" id="addE" placeholder="name@company.com"></label>
+  <button class="btn" id="addB" type="button">Add</button>
+  <label>Remove one email<input type="text" id="remE" placeholder="name@company.com"></label>
+  <button class="btn" id="remB" type="button">Remove</button>
+ </div>
+ <p class="msg" id="msg3"></p>
+</div>
+
+<div class="card"><h2>🚫 Bounced emails (never on any list)</h2>
+ <p class="mut" id="binfo">Loading…</p>
+ <div class="row"><label>Add a bounced email<input type="text" id="bE" placeholder="name@company.com"></label><button class="btn" id="bB" type="button">Add</button>
+ <label>Remove (it works again)<input type="text" id="bR" placeholder="name@company.com"></label><button class="btn" id="bRB" type="button">Remove</button></div>
+ <p class="msg" id="msg4"></p>
+</div>
+</div>
+<script>
+// Dec 28, 2026 (Damien): "I need to be able to control it, not depend on you." Builds a deal email list by his rule:
+// Charlotte MSA lot -> his Desktop buyers list + DLG HQ buy boxes that want that area (not already on the list).
+// Any other lot -> only the buy boxes that want that area. He checks/unchecks, then copies or downloads. Nothing is sent here.
+const SB_URL='https://gdejlpdltnstbwtdpggm.supabase.co',SB_KEY='sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_';
+const sb=supabase.createClient(SB_URL,SB_KEY);const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MSA=['Mecklenburg|NC','Cabarrus|NC','Gaston|NC','Iredell|NC','Lincoln|NC','Rowan|NC','Union|NC','Anson|NC','York|SC','Lancaster|SC','Chester|SC'];
+const NC='Alamance Alexander Alleghany Anson Ashe Avery Beaufort Bertie Bladen Brunswick Buncombe Burke Cabarrus Caldwell Camden Carteret Caswell Catawba Chatham Cherokee Chowan Clay Cleveland Columbus Craven Cumberland Currituck Dare Davidson Davie Duplin Durham Edgecombe Forsyth Franklin Gaston Gates Graham Granville Greene Guilford Halifax Harnett Haywood Henderson Hertford Hoke Hyde Iredell Jackson Johnston Jones Lee Lenoir Lincoln Macon Madison Martin McDowell Mecklenburg Mitchell Montgomery Moore Nash New_Hanover Northampton Onslow Orange Pamlico Pasquotank Pender Perquimans Person Pitt Polk Randolph Richmond Robeson Rockingham Rowan Rutherford Sampson Scotland Stanly Stokes Surry Swain Transylvania Tyrrell Union Vance Wake Warren Washington Watauga Wayne Wilkes Wilson Yadkin Yancey'.split(' ').map(x=>x.replace('_',' '));
+const SC='Abbeville Aiken Allendale Anderson Bamberg Barnwell Beaufort Berkeley Calhoun Charleston Cherokee Chester Chesterfield Clarendon Colleton Darlington Dillon Dorchester Edgefield Fairfield Florence Georgetown Greenville Greenwood Hampton Horry Jasper Kershaw Lancaster Laurens Lee Lexington Marion Marlboro McCormick Newberry Oconee Orangeburg Pickens Richland Saluda Spartanburg Sumter Union Williamsburg York'.split(' ');
+$('cty').innerHTML='<option value="">Pick a county…</option>'+[...NC.map(c=>c+'|NC'),...SC.map(c=>c+'|SC')].map(v=>{const [c,s]=v.split('|');return `<option value="${v}">${c} County, ${s}${MSA.includes(v)?' 🏙️':''}</option>`}).join('');
+const EMRE=/[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;const norm=e=>String(e||'').trim().toLowerCase();
+let DESK=[],BOUNCED=new Set(),BUYERS=[],ROWS=[];
+const BROAD=/charlotte area|within an hour of charlotte|hour of charlotte|minute.*charlotte|radius of charlotte|all of charlotte|charlotte metro|too many to list|greater charlotte/i;
+const SZ={'Under 1/4 acre':[0,.25],'1/4 to 1/2 acre':[.25,.5],'1/2 to 1 acre':[.5,1],'1 to 5 acres':[1,5],'5+ acres':[5,1e9]};
+const PR={'Under $50k':[0,50000],'$50k to $100k':[50000,100000],'$100k to $200k':[100000,200000],'$200k to $400k':[200000,400000],'$400k+':[400000,1e12]};
+async function getKey(k){const {data}=await sb.from('hub_targets').select('data').eq('key',k).maybeSingle();return data?.data||null}
+async function setKey(k,d){const {error}=await sb.from('hub_targets').upsert({key:k,data:d});if(error)throw error}
+async function loadAll(){
+ const d=await getKey('desktop_buyers_list');DESK=(d?.rows||[]);
+ $('dinfo').innerHTML=DESK.length?`<b>${DESK.length.toLocaleString()}</b> emails · last updated ${esc(String(d.updated_at||'').slice(0,10))}`:'<span class="err">Not loaded yet. Upload your NC Buyers List CSV below.</span>';
+ const b=await getKey('bounced_emails');BOUNCED=new Set((b?.emails||[]).map(norm));$('binfo').textContent=BOUNCED.size?`${BOUNCED.size} bounced emails are kept off every list: ${[...BOUNCED].join(', ')}`:'None yet.';
+ let B=[];for(let f=0;;f+=1000){const {data,error}=await sb.from('buyers').select('id,name,company,email,kind,counties,cities,zips,lot_sizes,price_ranges,utilities,bb_status,bb_submitted_at,notes').range(f,f+999);if(error)throw error;B=B.concat(data||[]);if(!data||data.length<1000)break}
+ BUYERS=B.filter(x=>x.email&&!/bounced|removed|stopped|merged/i.test(x.bb_status||''));
+}
+function hasArea(b){return (b.counties||[]).length||(b.cities||[]).length||(b.zips||[]).length}
+function areaFit(b,cty,st,town){const T=' '+[...(b.counties||[]),...(b.cities||[])].join(' ').toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ')+' ';
+ if(T.includes(' '+cty.toLowerCase()+' '))return 'buy box names '+cty;
+ if(town&&T.includes(' '+town.toLowerCase()+' '))return 'buy box names '+town;
+ if(MSA.includes(cty+'|'+st)&&BROAD.test([...(b.counties||[]),...(b.cities||[])].join(' ')))return 'buy box: Charlotte area';
+ return ''}
+function otherFit(b,price,acres,util){const why=[];
+ if(price&&(b.price_ranges||[]).length&&!b.price_ranges.some(r=>PR[r]&&price>=PR[r][0]&&price<=PR[r][1]))why.push('price outside their range');
+ if(acres&&(b.lot_sizes||[]).length&&!b.lot_sizes.some(z=>SZ[z]&&acres>=SZ[z][0]-1e-9&&acres<=SZ[z][1]+1e-9))why.push('lot size outside their range');
+ const u=(b.utilities||[]).join(' ');if(util!=='sewer'&&u&&!/septic is ok|septic/i.test(u))why.push('sewer only');
+ if(/high-end only/i.test(b.notes||''))why.push('high-end only ($1M+ homes) - your call');
+ return why}
+$('go').onclick=()=>{const v=$('cty').value;if(!v){$('msg2').textContent='Pick a county first.';return}
+ const [cty,st]=v.split('|'),town=$('town').value.trim(),price=+$('price').value||0,acres=+$('acres').value||0,util=$('util').value,inMSA=MSA.includes(v);
+ const byEmail=new Map();BUYERS.forEach(b=>{const e=norm(b.email);if(!byEmail.has(e))byEmail.set(e,b)});
+ const rows=[],seen=new Set();
+ if(inMSA)DESK.forEach(r=>{const e=norm(r.email);if(!e||seen.has(e))return;seen.add(e);const b=byEmail.get(e);let on=true,why=['Desktop list'],tags=[];
+  if(b&&hasArea(b)&&!areaFit(b,cty,st,town)){on=false;tags.push('<span class="tag warn">buy box is for other areas</span>')}
+  if(b){const o=otherFit(b,price,acres,util);if(o.length){on=false;tags.push(...o.map(x=>`<span class="tag warn">${esc(x)}</span>`))}}
+  if(BOUNCED.has(e)){on=false;tags.push('<span class="tag bad">bounced</span>')}
+  rows.push({e,name:b?(b.company||b.name):(r.name||''),src:'📒 Desktop list',why:why.join(', '),tags,on})});
+ BUYERS.forEach(b=>{const e=norm(b.email);if(seen.has(e)||!hasArea(b))return;const a=areaFit(b,cty,st,town);if(!a)return;seen.add(e);
+  const o=otherFit(b,price,acres,util);let on=!o.length;const tags=o.map(x=>`<span class="tag warn">${esc(x)}</span>`);if(BOUNCED.has(e)){on=false;tags.push('<span class="tag bad">bounced</span>')}
+  rows.push({e,name:(b.company||b.name)+(b.company&&b.name&&b.name!==b.company?' ('+b.name+')':''),src:/agent/i.test(b.kind||'')?'🤝 Agent buy box':'🏗️ Buyer buy box',why:a,tags,on})});
+ ROWS=rows;$('res').hidden=false;$('rule').innerHTML=inMSA?`🏙️ <b>${esc(cty)} County is in the Charlotte MSA:</b> your Desktop list plus buy boxes that want this area.`:`🌎 <b>${esc(cty)} County is outside the Charlotte MSA:</b> only the buy boxes that want this area. Your Desktop list is not used.`;
+ draw()};
+function draw(){const on=ROWS.filter(r=>r.on);
+ $('kpi').innerHTML=`<div><b>${on.length}</b><span>✅ checked (will get it)</span></div><div><b>${ROWS.filter(r=>r.src.startsWith('📒')&&r.on).length}</b><span>📒 from Desktop list</span></div><div><b>${ROWS.filter(r=>!r.src.startsWith('📒')&&r.on).length}</b><span>🏗️🤝 from buy boxes</span></div><div><b>${ROWS.filter(r=>!r.on).length}</b><span>⬜ unchecked (won't get it)</span></div>`+(on.length>450?'<div style="background:var(--hotsoft)"><b>⚠️</b><span>Gmail allows about 500 a day</span></div>':'');
+ $('tb').innerHTML=ROWS.map((r,i)=>`<tr class="${r.on?'':'off'}"><td><input type="checkbox" data-i="${i}" ${r.on?'checked':''} aria-label="Send to ${esc(r.e)}"></td><td>${esc(r.name)}</td><td>${esc(r.e)}</td><td>${r.src}</td><td>${esc(r.why)} ${r.tags.join('')}</td></tr>`).join('')||'<tr><td colspan="5" class="mut">Nobody fits this area yet.</td></tr>';
+ $('tb').querySelectorAll('input').forEach(c=>c.onchange=()=>{ROWS[+c.dataset.i].on=c.checked;draw()})}
+$('all').onclick=()=>{ROWS.forEach(r=>{if(!BOUNCED.has(r.e))r.on=true});draw()};$('none').onclick=()=>{ROWS.forEach(r=>r.on=false);draw()};
+$('copy').onclick=async()=>{const t=ROWS.filter(r=>r.on).map(r=>r.e).join(', ');try{await navigator.clipboard.writeText(t);$('msg2').textContent=`Copied ${ROWS.filter(r=>r.on).length} emails. Paste them into BCC.`}catch(e){$('copybox').hidden=false;$('copybox').value=t;$('copybox').select();$('msg2').textContent='Select all in the box below and copy.'}};
+const dl=(name,rows)=>{const csv=Papa.unparse(rows);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove()};
+$('dl').onclick=()=>dl(`Deal list - ${($('cty').value||'').split('|')[0]} County.csv`,ROWS.filter(r=>r.on).map(r=>({Email:r.e,Name:r.name,From:r.src.replace(/^\S+ /,''),Why:r.why})));
+$('ddl').onclick=()=>dl('Desktop buyers list (Charlotte MSA).csv',DESK.map(r=>({Email:r.email,Name:r.name||''})));
+$('bdl').onclick=()=>dl('All buy boxes.csv',BUYERS.filter(hasArea).map(b=>({Email:b.email,Name:b.name||'',Company:b.company||'',Type:b.kind||'',Counties:(b.counties||[]).join('; '),Towns:(b.cities||[]).join('; '),Zips:(b.zips||[]).join('; '),'Lot sizes':(b.lot_sizes||[]).join('; '),'Price ranges':(b.price_ranges||[]).join('; '),Utilities:(b.utilities||[]).join('; ')})));
+let UP=null;$('dfile').onchange=async()=>{const f=$('dfile').files[0];if(!f)return;const txt=new TextDecoder('utf-8',{fatal:false}).decode(await f.arrayBuffer());const em=[...new Set((txt.match(EMRE)||[]).map(norm))];UP=em;$('dsave').disabled=!em.length;$('msg3').textContent=`${em.length} emails found in that file. Press "Replace list" to save.`};
+$('dsave').onclick=async()=>{try{await setKey('desktop_buyers_list',{rows:UP.map(e=>({email:e})),updated_at:new Date().toISOString()});$('msg3').textContent=`Saved ${UP.length} emails.`;await loadAll()}catch(e){$('msg3').innerHTML='<span class="err">'+esc(e.message)+'</span>'}};
+$('addB').onclick=async()=>{const e=norm($('addE').value);if(!/@/.test(e))return;if(!DESK.some(r=>norm(r.email)===e))DESK.push({email:e});await setKey('desktop_buyers_list',{rows:DESK,updated_at:new Date().toISOString()});$('addE').value='';$('msg3').textContent='Added '+e;await loadAll()};
+$('remB').onclick=async()=>{const e=norm($('remE').value);const n=DESK.length;DESK=DESK.filter(r=>norm(r.email)!==e);await setKey('desktop_buyers_list',{rows:DESK,updated_at:new Date().toISOString()});$('remE').value='';$('msg3').textContent=n===DESK.length?'That email was not on the list.':'Removed '+e;await loadAll()};
+$('bB').onclick=async()=>{const e=norm($('bE').value);if(!/@/.test(e))return;BOUNCED.add(e);await setKey('bounced_emails',{emails:[...BOUNCED]});$('bE').value='';$('msg4').textContent='Added '+e;await loadAll()};
+$('bRB').onclick=async()=>{const e=norm($('bR').value);BOUNCED.delete(e);await setKey('bounced_emails',{emails:[...BOUNCED]});$('bR').value='';$('msg4').textContent='Removed '+e;await loadAll()};
+(async()=>{const {data:{session}}=await sb.auth.getSession();if(!session){document.querySelector('.wrap').insertAdjacentHTML('beforeend','<div class="card err">Sign in to DLG HQ first (landiq.land), then reload this page.</div>');return}
+ try{await loadAll()}catch(e){$('dinfo').innerHTML='<span class="err">Could not load: '+esc(e.message)+'</span>'}})();
+</script></body></html>
