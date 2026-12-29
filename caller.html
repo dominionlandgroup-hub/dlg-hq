@@ -374,6 +374,39 @@ Problems or questions:</pre>
    ${r.did_well?`<p><b>Did well:</b> ${esc(r.did_well)}</p>`:''}${r.fix?`<p><b>To fix:</b> ${esc(r.fix)}</p>`:''}${r.focus?`<p><b>Focus next week:</b> ${esc(r.focus)}</p>`:''}</div>`).join(''):'<p class="muted">Damien\'s weekly notes to you will show here.</p>']]}
 // Dec 17, 2026 (Damien): when Damien saves a new note, the caller sees a banner on her next load until she opens it.
 /* Dec 29, 2026 (Damien): buy box area check - county box must hold county names only */
+/* Dec 29, 2026 (Damien): fix a saved agent buy box. Saves over the SAME buy box (bb_code), then marks the credit "Fixed - Damien to check". */
+function fixBB(x){CUR=null;BCUR=null;ACUR=null;document.querySelectorAll('.q').forEach(b=>b.classList.remove('on'));
+  const QO={lot_size:['Under 1/4 acre','1/4 to 1/2 acre','1/2 to 1 acre','1 to 5 acres','5+ acres'],price:['Under $50k','$50k to $100k','$100k to $200k','$200k to $400k','$400k+'],utilities:['Public water and sewer only','Septic is OK','Well is OK'],lot_type:['Vacant lots','Teardowns','Both']};
+  const cur={lot_size:x.lot_sizes||[],price:x.price_ranges||[],utilities:x.utilities||[],lot_type:x.lot_type?[x.lot_type]:[]};
+  const j=a=>(Array.isArray(a)?a:[]).join(', ');
+  $('main').innerHTML=`<div class="card"><h2 style="margin:0 0 4px">🛠️ Fix buy box: ${esc(x.name||'')}</h2><p class="small muted" style="margin:0 0 8px">${esc(x.company||'')} · ${esc(x.phone||'')}</p>
+   ${x.reason?`<p style="background:#fef3f2;border:1px solid #fda29b;border-radius:8px;padding:8px 10px;margin:0 0 10px"><b>⚠️ What to fix:</b> ${esc(x.reason)}</p>`:''}
+   <p class="small" style="margin:0 0 8px">What's saved now is filled in below. Call the agent if you need to ask, change what's wrong, then press <b>Save the fix</b>.</p>
+   <label class="small"><b>County</b> <span class="muted">(names only, e.g. Buncombe, Henderson)</span></label><input id="fxCounty" value="${esc(j(x.counties))}" style="width:100%;margin:2px 0 6px">
+   <label class="small"><b>Towns</b> <span class="muted">(only if they name towns)</span></label><input id="fxTowns" value="${esc(j(x.cities))}" style="width:100%;margin:2px 0 6px">
+   <label class="small"><b>ZIP codes</b></label><input id="fxZips" value="${esc(j(x.zips))}" style="width:100%;margin:2px 0 10px">
+   <p class="small" style="margin:0"><b>Lot sizes</b></p><div class="fxo" data-n="lot_size" data-m="1"></div>
+   <p class="small" style="margin:8px 0 0"><b>Price</b></p><div class="fxo" data-n="price" data-m="1"></div>
+   <p class="small" style="margin:8px 0 0"><b>Septic or sewer</b></p><div class="fxo" data-n="utilities" data-m="1"></div>
+   <p class="small" style="margin:8px 0 0"><b>Vacant or teardowns</b></p><div class="fxo" data-n="lot_type"></div>
+   <p class="small" style="margin:8px 0 0"><b>Email</b></p><input id="fxEmail" type="email" value="${esc(x.email||'')}" style="width:100%;margin:4px 0 4px"><input id="fxPhone" value="${esc(x.phone||'')}" placeholder="their cell" style="width:100%;margin:0 0 8px">
+   <button type="button" class="btn" id="fxSave">Save the fix</button> <span class="small" id="fxMsg"></span></div>`;
+  document.querySelectorAll('.fxo').forEach(d=>{const n=d.dataset.n,m=!!d.dataset.m;d.innerHTML=QO[n].map(v=>{const on=cur[n].includes(v);return `<button type="button" class="btn${on?'':' ghost'} fxb" data-v="${esc(v)}" data-on="${on?'1':''}" style="padding:6px 10px;margin:4px 4px 0 0">${esc(v)}</button>`}).join('');
+    d.querySelectorAll('.fxb').forEach(b=>b.onclick=()=>{if(!m)d.querySelectorAll('.fxb').forEach(o=>{if(o!==b){o.classList.add('ghost');o.dataset.on=''}});const on=!b.dataset.on;b.dataset.on=on?'1':'';b.classList.toggle('ghost',!on)})});
+  const picked=n=>[...document.querySelectorAll(`.fxo[data-n="${n}"] .fxb`)].filter(b=>b.dataset.on).map(b=>b.dataset.v);
+  $('fxSave').onclick=async()=>{const msg=t=>$('fxMsg').innerHTML=t;const AR=bbArea('fx');if(AR.err)return msg(`<b style="color:#b42318">Fix ${esc(AR.err)}.</b>`);const em=$('fxEmail').value.trim();
+    const miss=[[!AR.c,'the county'],[!picked('lot_size').length,'lot size'],[!picked('price').length,'price'],[!picked('utilities').length,'septic or sewer'],[!picked('lot_type').length,'vacant or teardowns'],[!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em),'a valid email']].filter(y=>y[0]).map(y=>y[1]);
+    if(miss.length)return msg(`<b style="color:#b42318">Still need: ${miss.join(', ')}.</b>`);
+    if(PREVIEW)return msg('Preview only - nothing was saved');
+    const d={t:x.bb_code,name:x.name||em,company:x.company||'',phone:$('fxPhone').value.trim(),email:em,send_by:['Email'],role:"Agent (buyer's agent)",
+      represents:'Buy box fixed on a call by '+(window.CALLNAME||'the caller')+' (Agents dialer).',cities:AR.t,zips:AR.z,counties:AR.c,
+      price:picked('price'),lot_size:picked('lot_size'),lot_type:picked('lot_type')[0]||'',utilities:picked('utilities'),recent_lot:'',deal_breakers:x.deal_breakers||'',per_year:'',website:''};
+    $('fxSave').disabled=true;msg('Saving…');
+    try{const r=await fetch(SB_URL+'/rest/v1/rpc/submit_buybox',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p:d})});
+      if(!r.ok){const k=await r.json().catch(()=>({}));throw new Error(k.message||'Something went wrong')}
+      try{await rpc('caller_buybox_fixed',{tok:TOK,bid:x.id})}catch(e){}
+      msg('<b style="color:#067647">Fixed and saved ✅</b> Damien will check it.');toast('Buy box fixed')}
+    catch(e){$('fxSave').disabled=false;msg(`<b style="color:#b42318">Not saved: ${esc(e.message)}</b> Try again.`)}}}
 function bbArea(pre){const cl=x=>x.split(/[,;\n]+/).map(t=>t.trim()).filter(Boolean);
   const cs=cl($(pre+'County').value).map(t=>t.replace(/\s+count(y|ies)$/i,'').trim()),ts=cl($(pre+'Towns').value),zs=($(pre+'Zips').value.match(/\b\d{5}\b/g)||[]);
   const bad=cs.filter(t=>/\d|\b(within|radius|minute|mile|open|any|all|area|around|near|anywhere|western|eastern|northern|southern|specific|also|send|district|state|region)\b/i.test(t)||t.split(/\s+/).length>3);
@@ -458,6 +491,8 @@ let MISSED=[],CBOK=null;
 function cbLocked(k){if(!MISSED.length||isDamien()||PREVIEW||window._cbSearch)return false;if(k!=null&&CBOK!=null&&String(k)===String(CBOK))return false;
   toast('📞 Call back your missed calls first (red box at the top)');const b=$('missed');if(b){b.scrollIntoView({behavior:'smooth',block:'start'});b.classList.add('shake');setTimeout(()=>b.classList.remove('shake'),600)}return true}
 async function loadMissed(){if(PREVIEW||isDamien())return;let M=[];try{M=await rpc('caller_missed',{tok:TOK})||[]}catch(e){return}
+  /* Dec 29, 2026 (Damien): marketing texts (e.g. "Damien, have you tried the Comping Tool") locked Mary's list. Skip short codes and ads. */
+  M=M.filter(m=>String(m.num||'').replace(/\D/g,'').length>=10&&!/(^\s*damien\b|reply stop|text stop|unsubscribe|opt.?out|comping tool|promo|% off|free trial)/i.test(m.said||''));
   MISSED=M;if(!M.length){CBOK=null;window._cbSearch=false}document.body.classList.toggle('cblock',M.length>0);
   const box=$('missed');if(!box)return;if(!M.length){box.innerHTML='';return}
   box.innerHTML=`<div class="mc" role="alert"><h3>📞 Call back first: ${M.length} ${M.length>1?'people':'person'} waiting</h3><div class="small">They called or texted and nobody got back to them. <b>Your list is locked until you call each one back.</b> Once you call (or text) them from your line, they drop off.</div>`+
@@ -492,7 +527,12 @@ async function runSearch(){const q=$('qSearch').value.trim(),box=$('sres'),my=++
   /* Dec 29, 2026 (Damien): agents mode has its own search - every agent on her list by name, office, phone or county */
   if(MODE==='agents'){box.innerHTML='<p class="small muted" style="padding:10px 14px;margin:0">Searching…</p>';let A;try{A=await rpc('caller_agent_search',{tok:TOK,q})||[]}catch(e){if(my===SSEQ)box.innerHTML=`<p class="small muted" style="padding:10px 14px;margin:0">${esc(e.message)}</p>`;return}
     if(my!==SSEQ)return;box.innerHTML=`<h3>Agents found (${A.length})</h3>`+(A.map(x=>`<button type="button" class="q" data-k="${esc(x.k)}"><div class="o">${esc(x.name||'')}</div><div class="s">${esc(x.office||'')}</div><div class="s">${esc(x.county||'')}</div></button>`).join('')||'<p class="small muted" style="padding:6px 14px 12px;margin:0">No agent found. Try their last name, office or the last 4 digits of their phone.</p>');
-    box.querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));return}
+    box.querySelectorAll('.q').forEach(b=>b.onclick=()=>openAgent(b.dataset.k));
+    /* Dec 29, 2026 (Damien): Mary couldn't find Sandy Campbell to fix her buy box. Also search saved buy boxes. */
+    let F=[];try{F=await rpc('caller_buybox_search',{tok:TOK,q})||[]}catch(e){}
+    if(my!==SSEQ||!F.length)return;window.__FX=F;
+    box.insertAdjacentHTML('afterbegin',`<h3>🛠️ Saved buy boxes (${F.length})</h3>`+F.map((x,i)=>`<button type="button" class="q fxq" data-i="${i}"><div class="o">${esc(x.name||'')}</div><div class="s">${esc(x.company||'')}</div>${x.reason&&/fix|check/i.test(x.reason)?`<div class="s" style="color:#b42318;font-weight:700">⚠️ ${esc(x.reason)}</div>`:'<div class="s">Tap to open and fix</div>'}</button>`).join(''));
+    box.querySelectorAll('.fxq').forEach(b=>b.onclick=()=>fixBB(window.__FX[+b.dataset.i]));return}
   box.innerHTML='<p class="small muted" style="padding:10px 14px;margin:0">Searching…</p>';
   let R;try{R=await rpc('caller_search',{tok:TOK,q})||[]}catch(e){if(my===SSEQ)box.innerHTML=`<p class="small muted" style="padding:10px 14px;margin:0">${esc(e.message)}</p>`;return}
   if(my!==SSEQ)return;
@@ -513,7 +553,7 @@ function setMode(m){MODE=m;store.set('dlgCallMode',m);document.querySelectorAll(
   const qs=document.querySelector('.qsearch');if(qs)qs.style.display=(m==='sellers'||m==='agents')?'':'none';$('qSearch').value='';$('qSearch').placeholder=m==='agents'?'🔎 Search agent name, office, county or phone':'🔎 Search name, phone or address';$('sres').innerHTML='';CUR=null;BCUR=null;ACUR=null;
   $('main').innerHTML='<div class="empty">Loading…</div>';loadQueue().then(()=>{if(m==='agents'){if(AQ[0])openAgent(AQ[0].k);else $('main').innerHTML='<div class="empty"><h2>No agents to call</h2></div>';return}const L=m==='builders'?BQ:Q.filter(x=>!x.skip);if(L[0])m==='builders'?openBuilder(L[0].id):openLead(L[0].deal_id);else m==='builders'?$('main').innerHTML='<div class="empty"><h2>No builders to call</h2><p>New builders show up here once Damien adds their numbers.</p></div>':renderEmpty()})}
 document.querySelectorAll('.mode button').forEach(b=>b.onclick=()=>{if(b.dataset.m!==MODE)setMode(b.dataset.m)});
-if(MODE!=='sellers'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===MODE)));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display=MODE==='agents'?'':'none';if(MODE==='agents')$('qSearch').placeholder='🔎 Search agent name, office, county or phone'},0)}
+if(MODE!=='sellers'){document.querySelectorAll('.mode button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===MODE)));setTimeout(()=>{const qs=document.querySelector('.qsearch');if(qs)qs.style.display=MODE==='agents'?'':'none';if(MODE==='agents')$('qSearch').placeholder='🔎 Search agent name, office, county, phone or email'},0)}
 // Damien (Dec 5, 2026): Secretary of State lookups are North Carolina only - SC filings don't show a phone number
 const SC_LK=/^(york|lancaster|chester|chesterfield|greenville|spartanburg|cherokee sc|union sc|horry|anderson|pickens|oconee|charleston|berkeley|dorchester|richland|lexington sc|kershaw|fairfield)\b/i;
 const coName=s=>String(s||'').replace(/,?\s*\b(LLC|L\.L\.C\.?|INC|CORP|CO)\b\.?/gi,'').trim();
