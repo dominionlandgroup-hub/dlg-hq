@@ -48,7 +48,8 @@ const today=()=>new Date().toLocaleDateString('en-US',{month:'short',day:'numeri
 async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q().range(f,f+999);if(error)throw error;R=R.concat(data||[]);if(!data||data.length<1000)break}return R}
 async function props(ids){const P={};ids=[...new Set(ids.filter(Boolean))];const parts=[];for(let i=0;i<ids.length;i+=300)parts.push(ids.slice(i,i+300));
   await Promise.all(parts.map(async c=>{const {data}=await sb.from('properties').select('id,apn,address,city,zip,county,state,acres,lat,lng,fields').in('id',c);(data||[]).forEach(p=>P[p.id]=p)}));return P}
-const realFail=p=>{const lc=p&&p.fields&&p.fields.lot_check;return lc&&!lc.pass&&!lc.keep&&!UNV.test(lc.fail||'')};
+// Dec 30 (Damien): lots the checker couldn't find on the county map come here too, so he looks at them instead of them staying in the mail
+const realFail=p=>{const lc=p&&p.fields&&p.fields.lot_check;return lc&&!lc.pass&&!lc.keep};
 
 (async()=>{
   const {data:{session}}=await sb.auth.getSession();
@@ -95,7 +96,7 @@ function render(){
   if(!rows.length){$('out').innerHTML='<div class="empty">✅ Nothing left to review in this list.</div>';return}
   $('out').innerHTML=`<div class="grid">${rows.map((it,i)=>{const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};const addr=[p.address,p.city].filter(Boolean).join(', ');
     return `<div class="tile ${it.v||''}" data-i="${i}" onclick="pick(${i})"><div class="gmap" id="gm${i}"></div><div class="cap">
-     <div class="why">${it.hold&&!lc.fail?'🏠 Building on lot / no data - take a look':'❌ '+esc(lc.fail||(lc.pass?'passed the checker':'not checked yet'))}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
+     <div class="why">${it.hold&&!lc.fail?'🏠 Building on lot / no data - take a look':(UNV.test(lc.fail||'')?'❓ Checker couldn\'t find this lot on the county map - take a look':'❌ '+esc(lc.fail||(lc.pass?'passed the checker':'not checked yet')))}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
      <div>${esc(addr||'No street address')} <span class="mut">· ${esc(p.county||'')} ${esc(p.state||'')}</span></div>
      <div class="mut">Parcel ${esc(p.apn||'')} · ${p.acres!=null?(+p.acres).toFixed(2)+' ac':''}</div>
      <div class="res ${it.v||''}" id="rs${i}">${it.v==='k'?'↩️ Put back':it.v==='x'?'🗑️ Thrown out':''}</div></div></div>`}).join('')}</div>
