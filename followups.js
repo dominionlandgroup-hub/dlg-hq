@@ -113,7 +113,7 @@
       }
       const ph = d10(isBuyer ? who?.phone : l.phone);
       let iq = sb.from('messages').select('body,created_at').eq('direction', 'in').gt('created_at', e.started_at);
-      iq = ph ? iq.eq('their_number', ph) : iq.eq('lead_id', e.lead_id);
+      iq = ph ? iq.or(`their_number.in.(${[ph, '+1' + ph, `(${ph.slice(0, 3)}) ${ph.slice(3, 6)}-${ph.slice(6)}`, `${ph.slice(0, 3)}-${ph.slice(3, 6)}-${ph.slice(6)}`].map(x => '"' + x + '"').join(',')})` + (e.lead_id && !isBuyer ? `,lead_id.eq.${e.lead_id}` : '')) : iq.eq('lead_id', e.lead_id); // Dec 31: their_number is saved formatted
       const { data: inbound } = await iq.order('created_at', { ascending: false }).limit(5);
       if (inbound?.length) {
         const opt = inbound.find(m => STOP_WORDS.test(m.body || ''));
