@@ -57,6 +57,9 @@
       <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><button class="btn sm" onclick="LF.save(${d.id})">Save next step</button>
         <button class="btn ghost sm" onclick="LF.bookOffer(${d.id})" title="Sets the next step to Offer call, 2 days out, and marks the lead Hot">📅 Offer call in 48 hrs</button>
         <button class="btn ghost sm" title="Sets the next step to 'Call back' one week from today (use for Hot leads still deciding)" onclick="LF.quick(${d.id},'Call back',7)">+7 days</button><button class="btn ghost sm" title="Sets the next step to 'Follow up' two weeks from today (Warm leads: course says every 14 days or sooner)" onclick="LF.quick(${d.id},'Follow up',14)">+14 days</button><button class="btn ghost sm" title="Sets the next step to 'Monthly check-in' 30 days from today (Cold or Nurture leads)" onclick="LF.quick(${d.id},'Monthly check-in',30)">+30 days</button></div>
+      <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#ddd)"><label class="f">📵 Didn't reach them? ${(lf.tries || []).length ? `<span class="small muted">· tried ${(lf.tries || []).length} time${(lf.tries || []).length > 1 ? 's' : ''}, last ${nice(lf.tries[lf.tries.length - 1].at)}</span>` : ''}</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" title="Logs a call with no answer and sets the next try (day 2, 4, 7, 14). After 5 tries it goes to Cold with a monthly check-in." onclick="LF.noReach(${d.id},'No answer')">No answer</button>
+        <button class="btn ghost sm" title="Logs a call where you left a voicemail and sets the next try (day 2, 4, 7, 14). After 5 tries it goes to Cold with a monthly check-in." onclick="LF.noReach(${d.id},'Left voicemail')">Left voicemail</button></div></div>
       <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--line,#ddd)"><label class="f">Verbal offer (Call 2) ${lf.offer ? `<span class="small" style="color:#1a9e5a">· made ${nice(lf.offer.at)}${lf.offer.low || lf.offer.high ? ': ' + [lf.offer.low, lf.offer.high].filter(Boolean).map(x => '$' + Number(x).toLocaleString()).join(' – ') : ''}</span>` : ''}</label>
         <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><input id="lf_ol" type="number" placeholder="Low $" style="width:110px" value="${esc((lf.offer && lf.offer.low) || '')}"><span>–</span><input id="lf_oh" type="number" placeholder="High $" style="width:110px" value="${esc((lf.offer && lf.offer.high) || '')}">
         <button class="btn ghost sm" onclick="LF.offer(${d.id})" title="Logs that a verbal offer (a range is fine) was given. Counts as Offer made on the KPIs page.">💬 Log verbal offer</button></div></div>
@@ -136,6 +139,17 @@
       const lo = +((document.getElementById('lf_ol') || {}).value || 0) || null, hi = +((document.getElementById('lf_oh') || {}).value || 0) || null;
       // Dec 21, 2026 (Damien): logging a verbal offer also sets the next step: follow up on the offer in 2 days
       if (await write(id, { offer: { low: lo, high: hi, at: ymdET() }, call1: call1Vals(), next_step: 'Follow up on offer / send contract', next_at: addDays(2) })) { toast('Verbal offer logged · follow-up set for ' + nice(addDays(2))); openDeal(id) }
+    },
+    // Dec 31, 2026 (Damien): log a call that didn't reach the seller. Next try: day 2, 4, 7, 14 after the first try; after 5 tries -> Cold, monthly check-in.
+    async noReach(id, kind) {
+      const { data: d0 } = await sb.from('deals').select('as_meta,notes').eq('id', id).single();
+      const lf0 = (d0 && d0.as_meta && d0.as_meta.lf) || {}; const tries = [...(lf0.tries || []), { at: ymdET(), kind }]; const n = tries.length;
+      const gap = [0, 2, 2, 3, 7][n] ; const done = n >= 5;
+      const patch = done ? { tries, next_step: 'No answer after 5 tries - monthly check-in (put on ❄️ monthly auto texts)', next_at: addDays(30) } : { tries, next_step: 'Call again (try ' + (n + 1) + ' of 5)', next_at: addDays(gap || 2) };
+      if (!(await write(id, patch, done ? 'cold' : undefined))) return;
+      const stamp = new Date().toLocaleString('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+      await sb.from('deals').update({ notes: `Damien Dupee ${stamp}\n📵 ${kind} (try ${n} of 5)\n\n` + ((d0 && d0.notes) || '') }).eq('id', id);
+      toast(done ? '5 tries with no answer: moved to Cold, check in ' + nice(addDays(30)) : kind + ' logged · next try ' + nice(addDays(gap || 2))); openDeal(id);
     },
     async bookOffer(id) { if (await write(id, { next_step: 'Offer call', next_at: addDays(2), call1: call1Vals() }, 'hot')) { toast('Offer call booked for ' + nice(addDays(2))); openDeal(id) } },
     needsStep, lfOf
