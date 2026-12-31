@@ -2,6 +2,7 @@
 // Same rules as followups.js (the "Run now" button), but run by pg_cron every morning (sql/followup_cron.sql):
 //   text  -> sent through Quo (seller plans from (704) 387-3482, buyer "B" plans from (980) 217-8806)
 //   call / email / mail -> a task for Damien that day (emails are never sent automatically)
+// Several mobile numbers: each text goes to the next one (see mobiles()); a reply from any of them stops the plan.
 // Texts only Mon-Sat 9am-7pm Eastern, never on holidays, max 40 per run, one step per person per run.
 // A plan stops when the person replies (any text back after enrolling), texts STOP (tagged Opted out),
 // is tagged Sold / Listed / Not interested / DNC / Opted out, is marked not selling/dead, or the deal is dead/closed.
@@ -54,6 +55,21 @@ async function stopEnr(e: any, why: string, optOut = false) {
   if (e.lead_id) await sb.from("activity").insert({ lead_id: e.lead_id, kind: "status", body: "Auto follow-up stopped (" + why + ")" });
 }
 
+// Dec 31, 2026 (Damien): skip-traced people often have several mobile numbers and he doesn't know which is best.
+// The phone box number goes first, then phone2, then "- mobile" numbers in the deal notes (main contact's section only,
+// skipping lines marked wrong/bad/disconnected). Each text goes to the next number in turn (max 3 numbers).
+function mobiles(l: any, d: any): string[] {
+  const out = [d10(l.phone), d10(l.phone2)];
+  let notes = String((d && d.lead_id === l.id && d.notes) || "");
+  const mc = notes.search(/MAIN CONTACT/i);
+  if (mc >= 0) { const rest = notes.slice(mc + 12); const end = rest.search(/\n-{3,}|☎️/); notes = notes.slice(mc, mc + 12 + (end >= 0 ? end : rest.length)); }
+  for (const line of notes.split("\n")) {
+    if (!/mobile|cell|wireless/i.test(line) || /wrong|bad|disconnect|❌|not (him|her|them)|deceased/i.test(line)) continue;
+    const m = line.match(/\(?(\d{3})\)?[\s.-]*(\d{3})[\s.-]*(\d{4})/); if (m) out.push(m[1] + m[2] + m[3]);
+  }
+  return [...new Set(out.filter(x => x.length === 10))].slice(0, 3);
+}
+
 async function quoSend(from: string, to: string, text: string) {
   const key = Deno.env.get("QUO_API_KEY");
   if (!key) throw new Error("QUO_API_KEY not set");
@@ -73,10 +89,10 @@ Deno.serve(async (req) => {
   const planIds = [...new Set(enr.map((e: any) => e.plan_id))];
   const { data: steps } = await sb.from("followup_steps").select("*").in("plan_id", planIds).order("day").order("send_time");
   const leadIds = [...new Set(enr.map((e: any) => e.lead_id).filter(Boolean))];
-  const { data: leads } = await sb.from("leads").select("id,full_name,first_name,last_name,phone,email,prop_address,county,status,tags,do_not_mail").in("id", leadIds);
+  const { data: leads } = await sb.from("leads").select("id,full_name,first_name,last_name,phone,phone2,email,prop_address,county,status,tags,do_not_mail").in("id", leadIds);
   const L = Object.fromEntries((leads || []).map((l: any) => [l.id, l]));
   const dealIds = [...new Set(enr.map((e: any) => e.deal_id).filter(Boolean))];
-  const { data: deals } = dealIds.length ? await sb.from("deals").select("id,buyer_id,status,property_label,properties(address,city)").in("id", dealIds) : { data: [] };
+  const { data: deals } = dealIds.length ? await sb.from("deals").select("id,buyer_id,lead_id,notes,status,property_label,properties(address,city)").in("id", dealIds) : { data: [] };
   const D = Object.fromEntries((deals || []).map((d: any) => [d.id, d]));
   const buyerIds = [...new Set((deals || []).map((d: any) => d.buyer_id).filter(Boolean))];
   const { data: buyers } = buyerIds.length ? await sb.from("buyers").select("id,name,company,phone,email").in("id", buyerIds) : { data: [] };
@@ -96,9 +112,13 @@ Deno.serve(async (req) => {
       if (["under_contract", "assigned", "closed"].includes(l.status)) { if (!dry) await stopEnr(e, "status " + l.status); rep.stopped.push(name + ": " + l.status); continue; }
       if (blocked || l.status === "not_selling" || (l.status === "dead" && !deadOk)) { if (!dry) await stopEnr(e, blocked ? "tagged " + blocked : "status " + l.status); rep.stopped.push(name + ": " + (blocked || l.status)); continue; }
     }
-    const ph = d10(isBuyer ? who?.phone : l.phone);
+    const phs = isBuyer ? [d10(who?.phone)].filter(x => x.length === 10) : mobiles(l, d);
+    const textIdx = st.slice(0, e.next_step).filter((s: any) => s.kind === "text").length;
+    const ph = phs.length ? phs[textIdx % phs.length] : "";
     let iq = sb.from("messages").select("body,created_at").eq("direction", "in").gt("created_at", e.started_at);
-    iq = ph ? iq.eq("their_number", ph) : iq.eq("lead_id", e.lead_id);
+    // messages.their_number is saved formatted, e.g. "(704) 506-2593", so match every common format, plus the lead itself
+    const fm = phs.flatMap(x => [x, "+1" + x, `(${x.slice(0, 3)}) ${x.slice(3, 6)}-${x.slice(6)}`, `${x.slice(0, 3)}-${x.slice(3, 6)}-${x.slice(6)}`]);
+    iq = fm.length ? iq.or(`their_number.in.(${fm.map(x => '"' + x + '"').join(",")})` + (e.lead_id && !isBuyer ? `,lead_id.eq.${e.lead_id}` : "")) : iq.eq("lead_id", e.lead_id);
     const { data: inbound } = await iq.order("created_at", { ascending: false }).limit(5);
     if (inbound?.length) {
       if (inbound.find((m: any) => STOP_WORDS.test(m.body || ""))) { if (!dry) await stopEnr(e, "texted STOP", !isBuyer); rep.stopped.push(name + ": texted STOP"); continue; }
