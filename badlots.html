@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bad Lot Review | DLG HQ</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#f7f6fa;--card:#fff;--ink:#231b30;--mut:#6e6880;--line:#e7e3ee;--acc:#5C2977;--soft:#efe7fb;--hot:#D5A940;--hotsoft:#fbf1d8;--bad:#b23b3b;--badsoft:#fbe9e9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:12px}
+.top{background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px;border-bottom:4px solid var(--hot);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.top h1{margin:0;font-size:1.35rem}.top p{margin:2px 0 0;color:#e9def2;font-size:.85rem}
+.top select{font:600 .95rem system-ui;padding:8px 10px;border-radius:8px;border:0;max-width:100%}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;margin-top:12px}
+@media (max-width:900px){.main{grid-template-columns:1fr}}
+#map{height:calc(100vh - 140px);min-height:420px;border-radius:10px;border:1px solid var(--line)}
+.side{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.prog{font-size:.85rem;color:var(--mut);margin-bottom:8px}
+.why{background:var(--badsoft);color:var(--bad);font-weight:700;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:1.05rem}
+.row{margin:6px 0;font-size:.92rem}.row b{color:var(--acc)}
+.btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.btn{border:0;border-radius:10px;padding:14px;font:700 1.05rem system-ui;cursor:pointer}
+.keep{background:var(--acc);color:#fff}.toss{background:var(--bad);color:#fff}.ghost{background:var(--soft);color:var(--acc);font-size:.9rem;padding:10px}
+.small{font-size:.8rem;color:var(--mut)}.done{background:var(--hotsoft);border-radius:8px;padding:10px;margin-top:10px;font-weight:600}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+.tally{display:flex;gap:8px;margin:6px 0}.tally span{background:var(--soft);border-radius:6px;padding:3px 8px;font-size:.8rem;font-weight:600;color:var(--acc)}
+</style></head><body>
+<div class="top"><div><h1>❌ Bad Lot Review</h1><p>Lots the checker failed. Nothing is thrown out until you say so. ↩️ Put back = keep it. 🗑️ Throw out = gone.</p></div>
+<select id="src" onchange="load()"><option>Loading…</option></select></div>
+<div class="main"><div id="map"></div><div class="side" id="side"><div class="empty">Loading…</div></div></div>
+<script>
+// Dec 30, 2026 (Damien): "whatever you put as bad, before we remove it, I want like a big screen where I can go through it and hit put back."
+// Shows every lot the lot checker failed (real fails only) for Mary's seller dialer or one unsent mail week.
+//  ↩️ Put back: dialer -> the lead goes back to its county column on her dialer; week -> the letter stays in the week.
+//               The lot is marked keep (fields.lot_check.keep) so the checker leaves it alone.
+//  🗑️ Throw out: dialer -> lead goes to the "❌ Bad Lot - off Mary's dialer" column; week -> removed from the week through
+//               owner_sc_mark (same as Spot Check, so it can still be put back from Spot Check's Removed list).
+// Every answer is saved in hub_targets 'badlot_review' so the checker can learn which fail reasons Damien agrees with.
+const sb=supabase.createClient('https://gdejlpdltnstbwtdpggm.supabase.co','sb_publishable_E9jIHC9hz6oleR4Qd-68bA_ZWEVcAQ_');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const UNV=/parcel not found|no parcel map/i, BAD_STAGE=39, BAD_NAME="❌ Bad Lot - off Mary's dialer";
+const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
+const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query',Greenville:'https://services.arcgis.com/zTM0LZtJeE1HzO09/arcgis/rest/services/kx_greenville_county_sc_tax_parcel_SHP/FeatureServer/0/query'};
+const S={items:[],i:0,src:null,rev:{},kept:0,tossed:0,poly:null,nb:null,tok:0,stages:{}};
+const today=()=>new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q().range(f,f+999);if(error)throw error;R=R.concat(data||[]);if(!data||data.length<1000)break}return R}
+async function props(ids){const P={};ids=[...new Set(ids.filter(Boolean))];for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('properties').select('id,apn,address,city,zip,county,state,acres,lat,lng,fields').in('id',ids.slice(i,i+300));(data||[]).forEach(p=>P[p.id]=p)}return P}
+const realFail=p=>{const lc=p&&p.fields&&p.fields.lot_check;return lc&&!lc.pass&&!lc.keep&&!UNV.test(lc.fail||'')};
+
+const map=L.map('map').setView([35.2,-80.8],9);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(map);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(map);
+S.nb=L.layerGroup().addTo(map);
+
+(async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){$('side').innerHTML='<div class="empty">Sign in to DLG HQ first (landiq.land), then reload this page.</div>';return}
+  const {data:st}=await sb.from('board_stages').select('id,name').eq('board','seller');(st||[]).forEach(s=>S.stages[s.name]=s.id);
+  const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,mail_status').eq('channel','mail').order('drop_date').order('id');
+  const weeks=(camps||[]).filter(c=>(!c.mail_status||c.mail_status==='not_sent')&&!/^HOLD\b/i.test(c.name||''));
+  $('src').innerHTML=`<option value="dialer">📞 Mary's seller dialer</option>`+weeks.map(c=>`<option value="${c.id}">📬 ${esc(c.name)}</option>`).join('');
+  const q=new URLSearchParams(location.search).get('src');if(q)$('src').value=q;
+  load();
+})();
+
+async function load(){
+  S.src=$('src').value;S.i=0;S.items=[];S.kept=0;S.tossed=0;
+  $('side').innerHTML='<div class="empty">Loading the failed lots… (about 20 seconds)</div>';
+  const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();S.rev=(h&&h.data)||{};
+  if(S.src==='dialer'){
+    const {data:q}=await sb.rpc('owner_preview_queue',{cid:null});const qids=new Set((q||[]).map(x=>x.deal_id));
+    const bad=await all(()=>sb.from('deals').select('id,property_id,stage,notes,lead_id').eq('stage_id',BAD_STAGE).order('id'));
+    let D=bad.map(d=>({...d,off:true}));const ids=[...qids];
+    for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('deals').select('id,property_id,stage,notes,lead_id').in('id',ids.slice(i,i+300));D=D.concat((data||[]).map(d=>({...d,off:false})))}
+    const P=await props(D.map(d=>d.property_id));
+    S.items=D.filter(d=>!S.rev['d'+d.id]&&(d.off||realFail(P[d.property_id]))).map(d=>({kind:'d',key:'d'+d.id,deal:d,p:P[d.property_id]||{},lead_id:d.lead_id}));
+  }else{
+    const cid=+S.src;const {data:m}=await sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle();const marks=((m&&m.data)||{})[cid]||{};
+    const R=await all(()=>sb.from('campaign_records').select('id,property_id,lead_id,leads(full_name)').eq('campaign_id',cid).order('id'));
+    const P=await props(R.map(r=>r.property_id));const seen=new Set();
+    S.items=R.filter(r=>{if(seen.has(r.property_id))return false;seen.add(r.property_id);return realFail(P[r.property_id])&&!marks[r.id]&&!S.rev['c'+cid+':'+r.property_id]})
+      .map(r=>({kind:'c',key:'c'+cid+':'+r.property_id,cid,rec:r,p:P[r.property_id],lead_id:r.lead_id,owner:r.leads&&r.leads.full_name}));
+  }
+  show();
+}
+
+function show(){
+  const it=S.items[S.i];
+  const tally=`<div class="tally"><span>↩️ Put back ${S.kept}</span><span>🗑️ Thrown out ${S.tossed}</span></div>`;
+  if(!it){$('side').innerHTML=`<div class="prog">${S.items.length} failed lots in this list</div>${tally}<div class="done">✅ Done with this list. Pick another one at the top.</div>`;return}
+  const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};
+  const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ')||'No street address';
+  const was=it.kind==='d'?((String(it.deal.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1]||it.deal.stage):'';
+  $('side').innerHTML=`<div class="prog">Lot ${S.i+1} of ${S.items.length}</div>${tally}
+   <div class="why">❌ ${esc(lc.fail||'failed')}</div>
+   <div class="row"><b>📍</b> ${esc(addr)}</div>
+   <div class="row"><b>🏷️ Parcel:</b> ${esc(p.apn||'')} · ${esc(p.county||'')} ${esc(p.state||'')}</div>
+   <div class="row"><b>📐 Acres:</b> ${p.acres!=null?(+p.acres).toFixed(2):'?'}${lc.slope!=null?` · <b>⛰ Slope:</b> ${lc.slope}%`:''}</div>
+   ${it.kind==='d'?`<div class="row"><b>📞</b> ${it.deal.off?'Off Mary\'s dialer (was in '+esc(was.replace('Duet - ',''))+')':'Still on Mary\'s dialer'}</div>`:`<div class="row"><b>👤</b> ${esc(it.owner||'')}</div>`}
+   <div class="row small">Checked ${esc(lc.d||'')}</div>
+   <div class="btns"><button class="btn keep" onclick="act('keep')">↩️ Put back (lot is OK)</button>
+   <button class="btn toss" onclick="act('toss')">🗑️ Throw out</button>
+   <button class="btn ghost" onclick="go(1)">Skip for now →</button>
+   ${S.i>0?'<button class="btn ghost" onclick="go(-1)">← Back</button>':''}</div>
+   <div class="small" style="margin-top:10px">Keys: K = put back · X = throw out · → skip · ← back</div>`;
+  drawLot(p);
+}
+window.go=d=>{S.i=Math.max(0,Math.min(S.items.length,S.i+d));show()};
+
+async function saveRev(it,v){
+  const lc=(it.p.fields&&it.p.fields.lot_check)||{};
+  const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();const d=(h&&h.data)||{};
+  d[it.key]={v,fail:lc.fail||null,pid:it.p.id,at:new Date().toISOString()};
+  await sb.from('hub_targets').upsert({key:'badlot_review',data:d,updated_at:new Date().toISOString()},{onConflict:'key'});S.rev=d;
+}
+async function markKeep(p){const {data:f}=await sb.from('properties').select('fields').eq('id',p.id).single();const fl=(f&&f.fields)||{};
+  if(fl.lot_check){fl.lot_check.keep=true;fl.lot_check.keep_at=new Date().toISOString().slice(0,10)}await sb.from('properties').update({fields:fl}).eq('id',p.id)}
+
+window.act=async function(v){
+  const it=S.items[S.i];if(!it)return;const lc=(it.p.fields&&it.p.fields.lot_check)||{};
+  try{
+    if(it.kind==='d'){
+      const {data:d}=await sb.from('deals').select('stage,stage_id,notes').eq('id',it.deal.id).single();
+      if(v==='keep'){
+        if(d.stage_id===BAD_STAGE){const was=(String(d.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1];const sid=S.stages[was];
+          if(!sid)throw new Error('Could not find the column it came from ('+(was||'unknown')+')');
+          await sb.from('deals').update({stage_id:sid,stage:was,notes:`↩️ PUT BACK on Mary's dialer by Damien (${today()}) - lot is OK\n\n`+(d.notes||'')}).eq('id',it.deal.id)}
+        await markKeep(it.p);
+      }else if(d.stage_id!==BAD_STAGE){
+        await sb.from('deals').update({stage_id:BAD_STAGE,stage:BAD_NAME,notes:`❌ BAD LOT - taken off Mary's dialer by Damien (${today()})\nLot check ${lc.d||''}: ${lc.fail||''}\nWas in: ${d.stage}\n\n`+(d.notes||'')}).eq('id',it.deal.id)}
+    }else{
+      const {error}=await sb.rpc('owner_sc_mark',{cid:it.cid,rid:it.rec.id,v:v==='keep'?'ok':'bad',why:v==='keep'?null:'Lot check: '+(lc.fail||'failed')});if(error)throw error;
+      if(v==='keep')await markKeep(it.p);
+    }
+    await saveRev(it,v);v==='keep'?S.kept++:S.tossed++;S.i++;show();
+  }catch(e){alert('Could not save: '+(e.message||e))}
+};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const k=e.key.toLowerCase();if(k==='k')act('keep');else if(k==='x')act('toss');else if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1)});
+
+async function drawLot(p){
+  const tok=++S.tok;if(S.poly){S.poly.remove();S.poly=null}S.nb.clearLayers();
+  if(p.lat&&p.lng)map.setView([p.lat,p.lng],18);
+  const sc=String(p.state||'').toUpperCase()==='SC',cn=String(p.county||'').replace(/ county$/i,'');const url=sc?SC_SRV[cn]:ST_URL;if(!url)return;
+  const base={outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1};
+  const q=async o=>{for(let t=0;t<3;t++){try{const j=await (await fetch(url+'?'+new URLSearchParams({...base,...o}))).json();if(j&&!j.error)return j}catch(e){}await new Promise(r=>setTimeout(r,700))}return {}};
+  let j={};
+  if(!sc&&p.apn){const a=String(p.apn).trim().replace(/'/g,"''"),d=a.replace(/[^0-9A-Za-z]/g,''),c=cn.replace(/'/g,"''");j=await q({where:`cntyname='${c}' AND (parno='${a}' OR altparno='${a}' OR parno='${d}' OR altparno='${d}')`})}
+  if(!(j.features&&j.features.length)&&p.lat&&p.lng)j=await q({geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',geometry:p.lng+','+p.lat});
+  if(tok!==S.tok)return;const f=j.features&&j.features[0];if(!f)return;
+  const rings=(f.geometry.rings||[]).map(r=>r.map(([x,y])=>[y,x]));if(!rings.length)return;
+  S.poly=L.polygon(rings,{color:'#FFD400',weight:3,fillOpacity:.06}).addTo(map);map.fitBounds(S.poly.getBounds(),{maxZoom:19,padding:[60,60]});
+  // neighbor lot lines, thin white
+  const b=map.getBounds();let n={};try{n=await (await fetch(url+'?'+new URLSearchParams({geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:300}))).json()}catch(e){}
+  if(tok!==S.tok||!n.features)return;n.features.forEach(g=>{const r=(g.geometry&&g.geometry.rings||[]).map(r=>r.map(([x,y])=>[y,x]));if(r.length)L.polygon(r,{color:'#fff',weight:1,opacity:.8,fill:false,interactive:false}).addTo(S.nb)});S.poly.bringToFront();
+}
+</script></body></html>
