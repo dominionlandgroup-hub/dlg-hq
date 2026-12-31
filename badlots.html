@@ -24,7 +24,7 @@
 .res{font-weight:800;font-size:.9rem}.res.k{color:var(--acc)}.res.x{color:var(--bad)}
 .empty{padding:40px;text-align:center;color:var(--mut)}
 </style></head><body>
-<div class="top"><div><h1>❌ Bad Lot Review</h1><p>Lots the checker failed. Click a picture, then press <b>P</b> = put back (keep) · <b>T</b> = throw out. Arrows move.</p></div>
+<div class="top"><div><h1>❌ Bad Lot Review</h1><p>Lots the checker failed. Click a picture, then press <b>P</b> = put back (keep) · <b>T</b> = throw out · <b>U</b> = undo. Arrows move.</p></div>
 <select id="src" onchange="load()"><option>Loading…</option></select></div>
 <div class="bar" id="bar"></div>
 <div id="out"><div class="empty">Loading…</div></div>
@@ -126,7 +126,7 @@ async function markKeep(p){const {data:f}=await sb.from('properties').select('fi
   if(fl.lot_check){fl.lot_check.keep=true;fl.lot_check.keep_at=new Date().toISOString().slice(0,10)}await sb.from('properties').update({fields:fl}).eq('id',p.id)}
 
 async function doAct(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};
-  if(it.kind==='d'){const d=it.deal;
+  if(it.kind==='d'){const d=it.deal;{const {data:cur}=await sb.from('deals').select('stage_id,stage,notes').eq('id',d.id).single();it.prev=cur}
     if(v==='keep'){if(d.off){const was=(String(d.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1];const sid=S.stages[was];if(!sid)throw new Error('Could not find the column it came from ('+(was||'unknown')+')');
         await sb.from('deals').update({stage_id:sid,stage:was,notes:`↩️ PUT BACK on Mary's dialer by Damien (${today()}) - lot is OK\n\n`+(d.notes||'')}).eq('id',d.id)}
       await markKeep(it.p)}
@@ -140,9 +140,20 @@ function act(i,v){const it=S.all[S.page*S.per+i];if(!it||it.v)return;it.v=v==='k
   const t=document.querySelector(`.tile[data-i="${i}"]`);if(t){t.classList.add(it.v);$('rs'+i).className='res '+it.v;$('rs'+i).textContent=v==='keep'?'↩️ Put back':'🗑️ Thrown out'}bar();
   doAct(it,v).catch(e=>{it.v=null;v==='keep'?S.kept--:S.tossed--;if(t){t.classList.remove('k','x');$('rs'+i).textContent='⚠️ Not saved: '+(e.message||e)}bar()});
   const T=[...document.querySelectorAll('.tile')];let j=i+1;while(j<T.length&&S.all[S.page*S.per+j]?.v)j++;if(j<T.length)pick(j)}
+
+// Dec 30 (Damien): "I put one ... put back, but I need to reverse it" - U undoes the answer on the picked lot
+async function undoAct(i){const it=S.all[S.page*S.per+i];if(!it||!it.v)return;const was=it.v;
+  if(it.kind==='d'){if(it.prev)await sb.from('deals').update(it.prev).eq('id',it.deal.id)}
+  else if(it.hold&&was==='k'){await sb.from('campaign_records').update({campaign_id:it.cid}).eq('id',it.rec.id)}
+  else{const {error}=await sb.rpc('owner_sc_undo',{cid:it.cid,rid:it.rec.id});if(error)throw error}
+  if(was==='k'){const {data:f}=await sb.from('properties').select('fields').eq('id',it.p.id).single();const fl=(f&&f.fields)||{};if(fl.lot_check){delete fl.lot_check.keep;delete fl.lot_check.keep_at}await sb.from('properties').update({fields:fl}).eq('id',it.p.id)}
+  delete S.rev[it.key];const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();const d=(h&&h.data)||{};delete d[it.key];
+  await sb.from('hub_targets').upsert({key:'badlot_review',data:d,updated_at:new Date().toISOString()},{onConflict:'key'});
+  it.v=null;was==='k'?S.kept--:S.tossed--;const t=document.querySelector(`.tile[data-i="${i}"]`);if(t){t.classList.remove('k','x');$('rs'+i).className='res';$('rs'+i).textContent='↩️ Undone - pick P or T'}bar()}
+window.undo=i=>undoAct(i).catch(e=>alert('Could not undo: '+(e.message||e)));
 window.tossRest=()=>{const rows=S.all.slice(S.page*S.per,S.page*S.per+S.per);rows.forEach((it,i)=>{if(!it.v)act(i,'toss')})};
 document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase(),c=cols();
-  if(k==='p'){e.preventDefault();act(S.idx,'keep')}else if(k==='t'){e.preventDefault();act(S.idx,'toss')}
+  if(k==='p'){e.preventDefault();act(S.idx,'keep')}else if(k==='t'){e.preventDefault();act(S.idx,'toss')}else if(k==='u'){e.preventDefault();undo(S.idx)}
   else if(e.key==='ArrowRight'){e.preventDefault();pick(S.idx+1)}else if(e.key==='ArrowLeft'){e.preventDefault();pick(S.idx-1)}
   else if(e.key==='ArrowDown'){e.preventDefault();pick(S.idx+c)}else if(e.key==='ArrowUp'){e.preventDefault();pick(S.idx-c)}});
 </script></body></html>
