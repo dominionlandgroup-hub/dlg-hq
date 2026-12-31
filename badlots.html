@@ -124,11 +124,22 @@ function mini(i,p){const e=$('gm'+i);if(!e)return;if(!p.lat||!p.lng){e.textConte
 async function dropFt(i,geo){const el=$('sl'+i);try{const ring=geo.type==='MultiPolygon'?geo.coordinates[0][0]:geo.coordinates[0];
   const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
   const inside=(x,y)=>{let c=false;for(let a=0,b=ring.length-1;a<ring.length;b=a++){const[xi,yi]=ring[a],[xj,yj]=ring[b];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
-  const pts=[];for(let a=0;a<=9;a++)for(let b=0;b<=9;b++){const x=x0+(x1-x0)*a/9,y=y0+(y1-y0)*b/9;if(inside(x,y))pts.push([x,y])}
+  const mx=111320*Math.cos(y0*Math.PI/180),my=110540,Wm=(x1-x0)*mx,Hm=(y1-y0)*my;
+  // grid about every 3 m (wider on big lots so it stays under ~450 points)
+  const S=Math.max(3,Math.sqrt(Wm*Hm/450)),nx=Math.floor(Wm/S),ny=Math.floor(Hm/S);const pts=[],keys=[];
+  for(let a=0;a<=nx;a++)for(let b=0;b<=ny;b++){const x=x0+a*S/mx,y=y0+b*S/my;if(inside(x,y)){pts.push([x,y]);keys.push(a+','+b)}}
   if(pts.length<3){el.textContent='';return}
-  const r=await (await fetch('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{method:'POST',body:new URLSearchParams({geometry:JSON.stringify({points:pts.slice(0,100),spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'})})).json();
-  const z=(r.samples||[]).map(s=>parseFloat(s.value)).filter(isFinite);if(z.length<3){el.textContent='';return}
-  el.textContent='⛰️ Ground rises/drops about '+Math.round((Math.max(...z)-Math.min(...z))*3.281)+' ft across the lot'}catch(x){el.textContent=''}}
+  const G={};for(let k=0;k<pts.length;k+=150){const r=await (await fetch('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{method:'POST',body:new URLSearchParams({geometry:JSON.stringify({points:pts.slice(k,k+150),spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'})})).json();
+    (r.samples||[]).forEach((s,ix)=>{const v=parseFloat(s.value);if(isFinite(v)&&v!==0)G[keys[k+(s.locationId??ix)]]=v})} // 0 = no lidar there, skip it
+  const z=Object.values(G);if(z.length<3){el.textContent='⛰️ No elevation data here - judge by the picture';return}
+  // flattest house spot: about 50 x 60 ft square, best plane-fit grade
+  const ca=Math.max(2,Math.round(15/S)+1),cb=Math.max(2,Math.round(18/S)+1);let best=null;
+  for(const [A,B] of [[ca,cb],[cb,ca]])for(let a=0;a+A-1<=nx;a++)for(let b=0;b+B-1<=ny;b++){const P=[];let ok=true;
+    for(let u=0;u<A&&ok;u++)for(let v=0;v<B;v++){const q=G[(a+u)+','+(b+v)];if(q==null){ok=false;break}P.push([u*S,v*S,q])}if(!ok)continue;
+    const n=P.length,m=[0,1,2].map(t=>P.reduce((s,p)=>s+p[t],0)/n);let sxx=0,syy=0,sxy=0,sxz=0,syz=0;for(const[x,y,q]of P){const dx=x-m[0],dy=y-m[1],dz=q-m[2];sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;sxz+=dx*dz;syz+=dy*dz}
+    const D=sxx*syy-sxy*sxy;if(D<=0)continue;const g=100*Math.hypot((sxz*syy-syz*sxy)/D,(syz*sxx-sxz*sxy)/D);if(best==null||g<best)best=g}
+  const pad=best==null?'🏠 Flat house spot: lot too small/narrow to test':best<=10?'🏠 Flat house spot: YES (about '+Math.round(best)+'%)':best<=15?'🏠 Flat house spot: maybe (about '+Math.round(best)+'%)':'🏠 Flat house spot: NO (best spot about '+Math.round(best)+'%)';
+  el.textContent='⛰️ Rises/drops about '+Math.round((Math.max(...z)-Math.min(...z))*3.281)+' ft · '+pad}catch(x){el.textContent=''}}
 
 // save answers in one batch a second after the last click (no waiting between lots)
 let saveT=null;function queueRev(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};S.rev[it.key]={v,fail:lc.fail||null,pid:it.p.id,at:new Date().toISOString()};

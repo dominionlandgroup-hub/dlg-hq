@@ -113,7 +113,7 @@ const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='
  const fl=(fz.features||[]).filter(f=>f.geometry).map(f=>f.geometry.rings);const inF=G.filter(p=>fl.some(r=>inPoly(p,r))).length;out.floodPct=Math.round(100*inF/G.length);
  if(out.floodPct>0)out.flags=(out.flags||[]).concat('note: part of the lot is in a FEMA flood zone (not a reason to skip)'); // Dec 20, 2026 (Damien): only road frontage and bad shape can throw a lot out
  const E=grid(rings,5);const es=await P('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{geometry:JSON.stringify({points:E,spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'});
- const S=(es.samples||[]).map(s=>[...pj.f([s.location.x,s.location.y]),parseFloat(s.value)]).filter(s=>isFinite(s[2]));
+ const S=(es.samples||[]).map(s=>[...pj.f([s.location.x,s.location.y]),parseFloat(s.value)]).filter(s=>isFinite(s[2])&&s[2]!==0); /* Dec 30, 2026: 0 = no lidar there (coast) - skip it, it made fake steep slopes */
  if(S.length>=3){const n=S.length,mx=S.reduce((t,s)=>t+s[0],0)/n,my=S.reduce((t,s)=>t+s[1],0)/n,mz=S.reduce((t,s)=>t+s[2],0)/n;let sxx=0,syy=0,sxy=0,sxz=0,syz=0;for(const [x,y,z] of S){const dx=x-mx,dy=y-my,dz=z-mz;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;sxz+=dx*dz;syz+=dy*dz}const D=sxx*syy-sxy*sxy;if(D>1e-6){const A=(sxz*syy-syz*sxy)/D,B=(syz*sxx-sxz*sxy)/D;out.slope=Math.round(100*Math.hypot(A,B))}}
  // SLOPE (Dec 5, 2026, Damien): cut over 15%; 10-15% stays in, flagged as moderate slope (check where it is before a contract)
 if(out.slope>15)return {...out,fail:'steep slope over 15%'};if(out.slope>=10)out.slope_flag='moderate slope 10-15%';
