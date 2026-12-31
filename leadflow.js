@@ -191,6 +191,38 @@
         ${sec('⚠ No next step', none.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), d => (tempOf(d) ? esc(tempOf(d)) + ' · ' : '') + 'came in ' + ago(Date.now() - new Date(d.created_at).getTime()) + ' ago')}`;
       const ny = document.getElementById('needsYou'); ny ? ny.after(card) : v.prepend(card);
       card.querySelectorAll('[data-deal]').forEach(a => a.onclick = e => { e.preventDefault(); openDeal(+a.dataset.deal) });
+      emailBox(card);
+    } catch (e) { }
+  }
+
+  // Dec 31, 2026 (Damien): auto follow-up email steps are never sent by themselves. They show here, ready to open in Gmail and send.
+  async function emailBox(after) {
+    try {
+      if (document.getElementById('fuEmails')) return;
+      const { data: T } = await sb.from('tasks').select('id,lead_id,deal_id,title,due_at').like('title', 'Send follow-up email to%').neq('status', 'done').order('due_at').limit(30);
+      if (!T || !T.length) return;
+      const lids = [...new Set(T.map(t => t.lead_id).filter(Boolean))];
+      const [L, E] = await Promise.all([sb.from('leads').select('id,first_name,last_name,full_name,email,prop_address').in('id', lids), sb.from('followup_enrollments').select('lead_id,plan_id,next_step,started_at').in('lead_id', lids).order('started_at', { ascending: false })]);
+      const pids = [...new Set((E.data || []).map(e => e.plan_id))];
+      const { data: S } = pids.length ? await sb.from('followup_steps').select('plan_id,day,kind,subject,body').in('plan_id', pids).order('day') : { data: [] };
+      const rows = T.map(t => {
+        const l = (L.data || []).find(x => x.id === t.lead_id) || {};
+        const subj = (t.title.match(/"(.*)"\s*$/) || [, ''])[1];
+        const last = l.last_name || String(l.full_name || '').replace(/\s*(&|and)\s.*$/i, '').trim().split(/\s+/).pop() || '';
+        const vars = { last_name: last, first_name: l.first_name || '', property_address: l.prop_address || 'your property' };
+        const fill = x => String(x || '').replace(/\{\{(\w+)\}\}/g, (m, k) => vars[k] ?? '');
+        let body = '';
+        for (const e of (E.data || []).filter(e => e.lead_id === t.lead_id)) { const st = (S || []).filter(s => s.plan_id === e.plan_id); const em = st.filter(s => s.kind === 'email').find(s => fill(s.subject) === subj); if (em) { body = fill(em.body); break } }
+        const url = l.email ? 'https://mail.google.com/mail/u/damien@dominionlandgroup.land/?view=cm&fs=1&tf=1&to=' + encodeURIComponent(l.email) + '&su=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(body) : '';
+        const name = esc(l.full_name || 'Lead');
+        return `<div class="row" style="justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed var(--line,#ddd);flex-wrap:wrap"><div style="min-width:0"><a href="#" data-deal="${t.deal_id || ''}">${name}</a> <span class="small muted">· ${esc(subj)} · due ${nice(t.due_at)}</span>${l.email ? '' : '<div class="small" style="color:var(--red,#c0392b)">No email on file. Add one to the lead, or mark done.</div>'}</div>
+          <div class="row" style="gap:6px">${url ? `<a class="btn sm" target="_blank" rel="noopener" href="${url}">📧 Open in Gmail</a>` : ''}<button class="btn ghost sm" data-done="${t.id}">✅ Sent</button></div></div>`;
+      }).join('');
+      const box = document.createElement('div'); box.id = 'fuEmails'; box.className = 'card'; box.style.cssText = 'border-left:4px solid #C9A227;margin-bottom:12px';
+      box.innerHTML = `<h3 style="margin:0 0 4px">📧 Follow-up emails to send <span class="pill" style="background:#C9A227;color:#fff">${T.length}</span></h3><div class="small muted">From your auto follow-ups. Emails never send by themselves: click Open in Gmail, check it, press Send, then click ✅ Sent.</div>${rows}`;
+      after.before(box);
+      box.querySelectorAll('[data-deal]').forEach(a => a.onclick = e => { e.preventDefault(); if (+a.dataset.deal) openDeal(+a.dataset.deal) });
+      box.querySelectorAll('[data-done]').forEach(b => b.onclick = async () => { await sb.from('tasks').update({ status: 'done', done_at: new Date().toISOString() }).eq('id', +b.dataset.done); b.closest('.row').parentElement.remove(); });
     } catch (e) { }
   }
   window.addEventListener('load', () => {
