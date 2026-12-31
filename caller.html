@@ -1052,6 +1052,8 @@ async function saveLog0(){$('logErr').textContent='';
   let note=$('note').value.split('\n').filter(l=>!/^[A-Za-z /]+:\s*$/.test(l)).join('\n').trim();
   if($('texted').checked)note=`Texted: ${phone}\n`+note;
   if(!OUT)return $('logErr').textContent='Pick what happened (step 3).';
+  // Dec 31, 2026 (Damien): "take us off your list" / "stop" is Not Selling, never "all numbers bad" (that sent Stegall and Haigler back to research)
+  if(['skip_trace','wrong_number','no_answer','voicemail','follow_up'].includes(OUT)&&/take (us|me) off|remove (us|me)|\bstop\b|do not call|don'?t call|not sell|no(t)? interested|quit calling|stop calling/i.test(note)){OUT='not_interested';if(!/not selling/i.test(note))note='Not Selling - '+note}
   if(OUT==='appointment'){const c=$('hcCount').value.trim(),a=$('hcAgree').value;
     if(!c||!a)return $('logErr').textContent='Fill in the heir check: how many heirs, and do they all agree.';
     const parts=[`${c} heir(s)/owner(s)`,a];[['hcWho','not agreed / not reached'],['hcEstate','estate'],['hcSign','willing and able to sign'],['hcOthers','other heirs']].forEach(([id,l])=>{const v=$(id).value.trim();if(v)parts.push(`${l}: ${v}`)});
