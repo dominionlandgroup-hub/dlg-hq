@@ -18,7 +18,7 @@
   const today = () => new Date().toLocaleDateString('en-CA');
   const tc = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).trim();
   const sleep = ms => new Promise(z => setTimeout(z, ms));
-  const loadRC = () => window.RC ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/rc.js?v=12'; s.onload = ok; s.onerror = () => no(new Error('tools/rc.js did not load')); document.head.appendChild(s); });
+  const loadRC = () => window.RC ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'tools/rc.js?v=13'; s.onload = ok; s.onerror = () => no(new Error('tools/rc.js did not load')); document.head.appendChild(s); });
 
   // ---- distance to the nearest recent lot sale / new build (hub_targets activity_points_v1) ----
   let G = null; const C = 0.05;
