@@ -76,8 +76,8 @@
         d.lead_id ? sb.from('messages').select('created_at').eq('lead_id', d.lead_id).or('direction.eq.out,and(channel.eq.call,duration_s.gt.0)').gte('created_at', since).order('created_at').limit(1) : { data: [] },
         sb.from('caller_calls').select('created_at').eq('deal_id', d.id).gte('created_at', since).order('created_at').limit(1)]);
       const ts = [...(m.data || []), ...(c.data || [])].map(x => new Date(x.created_at).getTime()).filter(x => x >= t0 - 864e5).sort((a, b) => a - b);
-      if (!ts.length) { el.innerHTML = `<span style="color:var(--red,#c0392b)">Not reached yet · came in ${ago(Date.now() - t0)} ago</span>`; return }
-      const ms = Math.max(0, ts[0] - t0); el.textContent = ms < 60000 ? 'Reached right away (answered live)' : 'Reached ' + ago(ms) + ' after it came in';
+      if (!ts.length) { el.innerHTML = `<span style="color:var(--red,#c0392b)">No call or text yet · card made ${ago(Date.now() - t0)} ago</span>`; return }
+      const ms = Math.max(0, ts[0] - t0); const md = x => new Date(x).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); el.textContent = ms < 60000 ? 'First call: right away (answered live)' : 'First call ' + md(ts[0]) + ', ' + ago(ms) + ' after this card was made (' + md(t0) + ')';
       if (ms > 3600000) el.style.color = 'var(--red,#c0392b)';
     } catch (e) { }
   }
