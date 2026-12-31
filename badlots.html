@@ -10,25 +10,27 @@
 .top{background:var(--acc);color:#fff;padding:12px 16px;border-radius:10px;border-bottom:4px solid var(--hot);display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .top h1{margin:0;font-size:1.35rem}.top p{margin:2px 0 0;color:#e9def2;font-size:.85rem}
 .top select{font:600 .95rem system-ui;padding:8px 10px;border-radius:8px;border:0;max-width:100%}
-.main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px;margin-top:12px}
-@media (max-width:900px){.main{grid-template-columns:1fr}}
-#map{height:calc(100vh - 140px);min-height:420px;border-radius:10px;border:1px solid var(--line)}
-.side{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
-.prog{font-size:.85rem;color:var(--mut);margin-bottom:8px}
-.why{background:var(--badsoft);color:var(--bad);font-weight:700;border-radius:8px;padding:10px 12px;margin:8px 0;font-size:1.05rem}
-.row{margin:6px 0;font-size:.92rem}.row b{color:var(--acc)}
-.btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
-.btn{border:0;border-radius:10px;padding:14px;font:700 1.05rem system-ui;cursor:pointer}
-.keep{background:var(--acc);color:#fff}.toss{background:var(--bad);color:#fff}.ghost{background:var(--soft);color:var(--acc);font-size:.9rem;padding:10px}
-.small{font-size:.8rem;color:var(--mut)}.done{background:var(--hotsoft);border-radius:8px;padding:10px;margin-top:10px;font-weight:600}
+.bar{position:sticky;top:0;z-index:500;background:var(--bg);padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar .t{font-size:.88rem;color:var(--mut)}.bar .t b{color:var(--acc)}
+.btn{border:0;border-radius:8px;padding:9px 14px;font:700 .9rem system-ui;cursor:pointer}
+.keep{background:var(--acc);color:#fff}.toss{background:var(--bad);color:#fff}.ghost{background:var(--soft);color:var(--acc)}
+.btn:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.tile{background:var(--card);border:3px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;transition:opacity .3s}
+.tile.sel{border-color:var(--hot);box-shadow:0 0 0 3px var(--hotsoft)}
+.tile.k{border-color:var(--acc);opacity:.45}.tile.x{border-color:var(--bad);opacity:.3}
+.gmap{height:260px;background:#ddd}
+.cap{padding:8px 10px;font-size:.84rem}.why{color:var(--bad);font-weight:700}.mut{color:var(--mut)}
+.res{font-weight:800;font-size:.9rem}.res.k{color:var(--acc)}.res.x{color:var(--bad)}
 .empty{padding:40px;text-align:center;color:var(--mut)}
-.tally{display:flex;gap:8px;margin:6px 0}.tally span{background:var(--soft);border-radius:6px;padding:3px 8px;font-size:.8rem;font-weight:600;color:var(--acc)}
 </style></head><body>
-<div class="top"><div><h1>❌ Bad Lot Review</h1><p>Lots the checker failed. Nothing is thrown out until you say so. ↩️ Put back = keep it. 🗑️ Throw out = gone.</p></div>
+<div class="top"><div><h1>❌ Bad Lot Review</h1><p>Lots the checker failed. Click a picture, then press <b>P</b> = put back (keep) · <b>T</b> = throw out. Arrows move.</p></div>
 <select id="src" onchange="load()"><option>Loading…</option></select></div>
-<div class="main"><div id="map"></div><div class="side" id="side"><div class="empty">Loading…</div></div></div>
+<div class="bar" id="bar"></div>
+<div id="out"><div class="empty">Loading…</div></div>
 <script>
 // Dec 30, 2026 (Damien): "whatever you put as bad, before we remove it, I want like a big screen where I can go through it and hit put back."
+// Dec 30 (later): grid of 24 pictures like All pictures - click, P = put back, T = throw out, arrows move, "Throw out the rest of this page".
 // Shows every lot the lot checker failed (real fails only) for Mary's seller dialer or one unsent mail week.
 //  ↩️ Put back: dialer -> the lead goes back to its county column on her dialer; week -> the letter stays in the week.
 //               The lot is marked keep (fields.lot_check.keep) so the checker leaves it alone.
@@ -41,20 +43,16 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const UNV=/parcel not found|no parcel map/i, BAD_STAGE=39, BAD_NAME="❌ Bad Lot - off Mary's dialer";
 const ST_URL='https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1/query';
 const SC_SRV={Horry:'https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',York:'https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',Chester:'https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',Lancaster:'https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query',Greenville:'https://services.arcgis.com/zTM0LZtJeE1HzO09/arcgis/rest/services/kx_greenville_county_sc_tax_parcel_SHP/FeatureServer/0/query'};
-const S={items:[],i:0,src:null,rev:{},kept:0,tossed:0,poly:null,nb:null,tok:0,stages:{}};
+const S={all:[],page:0,per:24,idx:0,src:null,rev:{},kept:0,tossed:0,stages:{},cache:{}};
 const today=()=>new Date().toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
 async function all(q){let R=[];for(let f=0;;f+=1000){const {data,error}=await q().range(f,f+999);if(error)throw error;R=R.concat(data||[]);if(!data||data.length<1000)break}return R}
-async function props(ids){const P={};ids=[...new Set(ids.filter(Boolean))];for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('properties').select('id,apn,address,city,zip,county,state,acres,lat,lng,fields').in('id',ids.slice(i,i+300));(data||[]).forEach(p=>P[p.id]=p)}return P}
+async function props(ids){const P={};ids=[...new Set(ids.filter(Boolean))];const parts=[];for(let i=0;i<ids.length;i+=300)parts.push(ids.slice(i,i+300));
+  await Promise.all(parts.map(async c=>{const {data}=await sb.from('properties').select('id,apn,address,city,zip,county,state,acres,lat,lng,fields').in('id',c);(data||[]).forEach(p=>P[p.id]=p)}));return P}
 const realFail=p=>{const lc=p&&p.fields&&p.fields.lot_check;return lc&&!lc.pass&&!lc.keep&&!UNV.test(lc.fail||'')};
-
-const map=L.map('map').setView([35.2,-80.8],9);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,attribution:'Esri'}).addTo(map);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.8}).addTo(map);
-S.nb=L.layerGroup().addTo(map);
 
 (async()=>{
   const {data:{session}}=await sb.auth.getSession();
-  if(!session){$('side').innerHTML='<div class="empty">Sign in to DLG HQ first (landiq.land), then reload this page.</div>';return}
+  if(!session){$('out').innerHTML='<div class="empty">Sign in to DLG HQ first (landiq.land), then reload this page.</div>';return}
   const {data:st}=await sb.from('board_stages').select('id,name').eq('board','seller');(st||[]).forEach(s=>S.stages[s.name]=s.id);
   const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,mail_status').eq('channel','mail').order('drop_date').order('id');
   const weeks=(camps||[]).filter(c=>(!c.mail_status||c.mail_status==='not_sent')&&!/^HOLD\b/i.test(c.name||''));
@@ -64,93 +62,82 @@ S.nb=L.layerGroup().addTo(map);
 })();
 
 async function load(){
-  S.src=$('src').value;S.i=0;S.items=[];S.kept=0;S.tossed=0;
-  $('side').innerHTML='<div class="empty">Loading the failed lots… (about 20 seconds)</div>';
+  S.src=$('src').value;S.page=0;S.idx=0;S.all=[];S.kept=0;S.tossed=0;
+  $('bar').innerHTML='';$('out').innerHTML='<div class="empty">Loading the failed lots…</div>';
   const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();S.rev=(h&&h.data)||{};
   if(S.src==='dialer'){
-    const {data:q}=await sb.rpc('owner_preview_queue',{cid:null});const qids=new Set((q||[]).map(x=>x.deal_id));
-    const bad=await all(()=>sb.from('deals').select('id,property_id,stage,notes,lead_id').eq('stage_id',BAD_STAGE).order('id'));
-    let D=bad.map(d=>({...d,off:true}));const ids=[...qids];
-    for(let i=0;i<ids.length;i+=300){const {data}=await sb.from('deals').select('id,property_id,stage,notes,lead_id').in('id',ids.slice(i,i+300));D=D.concat((data||[]).map(d=>({...d,off:false})))}
+    const [{data:q},bad]=await Promise.all([sb.rpc('owner_preview_queue',{cid:null}),all(()=>sb.from('deals').select('id,property_id,stage,stage_id,notes').eq('stage_id',BAD_STAGE).order('id'))]);
+    const ids=(q||[]).map(x=>x.deal_id);let D=bad.map(d=>({...d,off:true}));const parts=[];for(let i=0;i<ids.length;i+=300)parts.push(ids.slice(i,i+300));
+    const got=await Promise.all(parts.map(c=>sb.from('deals').select('id,property_id,stage,stage_id,notes').in('id',c)));got.forEach(g=>D=D.concat((g.data||[]).map(d=>({...d,off:false}))));
     const P=await props(D.map(d=>d.property_id));
-    S.items=D.filter(d=>!S.rev['d'+d.id]&&(d.off||realFail(P[d.property_id]))).map(d=>({kind:'d',key:'d'+d.id,deal:d,p:P[d.property_id]||{},lead_id:d.lead_id}));
+    S.all=D.filter(d=>!S.rev['d'+d.id]&&(d.off||realFail(P[d.property_id]))).map(d=>({kind:'d',key:'d'+d.id,deal:d,p:P[d.property_id]||{}}));
   }else{
-    const cid=+S.src;const {data:m}=await sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle();const marks=((m&&m.data)||{})[cid]||{};
-    const R=await all(()=>sb.from('campaign_records').select('id,property_id,lead_id,leads(full_name)').eq('campaign_id',cid).order('id'));
-    const P=await props(R.map(r=>r.property_id));const seen=new Set();
-    S.items=R.filter(r=>{if(seen.has(r.property_id))return false;seen.add(r.property_id);return realFail(P[r.property_id])&&!marks[r.id]&&!S.rev['c'+cid+':'+r.property_id]})
-      .map(r=>({kind:'c',key:'c'+cid+':'+r.property_id,cid,rec:r,p:P[r.property_id],lead_id:r.lead_id,owner:r.leads&&r.leads.full_name}));
+    const cid=+S.src;const [{data:m},R]=await Promise.all([sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle(),all(()=>sb.from('campaign_records').select('id,property_id,lead_id').eq('campaign_id',cid).order('id'))]);
+    const marks=((m&&m.data)||{})[cid]||{};const P=await props(R.map(r=>r.property_id));const seen=new Set();
+    S.all=R.filter(r=>{if(seen.has(r.property_id))return false;seen.add(r.property_id);return realFail(P[r.property_id])&&!marks[r.id]&&!S.rev['c'+cid+':'+r.property_id]})
+      .map(r=>({kind:'c',key:'c'+cid+':'+r.property_id,cid,rec:r,p:P[r.property_id]}));
   }
-  show();
+  render();
 }
 
-function show(){
-  const it=S.items[S.i];
-  const tally=`<div class="tally"><span>↩️ Put back ${S.kept}</span><span>🗑️ Thrown out ${S.tossed}</span></div>`;
-  if(!it){$('side').innerHTML=`<div class="prog">${S.items.length} failed lots in this list</div>${tally}<div class="done">✅ Done with this list. Pick another one at the top.</div>`;return}
-  const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};
-  const addr=[p.address,p.city,p.state,p.zip].filter(Boolean).join(', ')||'No street address';
-  const was=it.kind==='d'?((String(it.deal.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1]||it.deal.stage):'';
-  $('side').innerHTML=`<div class="prog">Lot ${S.i+1} of ${S.items.length}</div>${tally}
-   <div class="why">❌ ${esc(lc.fail||'failed')}</div>
-   <div class="row"><b>📍</b> ${esc(addr)}</div>
-   <div class="row"><b>🏷️ Parcel:</b> ${esc(p.apn||'')} · ${esc(p.county||'')} ${esc(p.state||'')}</div>
-   <div class="row"><b>📐 Acres:</b> ${p.acres!=null?(+p.acres).toFixed(2):'?'}${lc.slope!=null?` · <b>⛰ Slope:</b> ${lc.slope}%`:''}</div>
-   ${it.kind==='d'?`<div class="row"><b>📞</b> ${it.deal.off?'Off Mary\'s dialer (was in '+esc(was.replace('Duet - ',''))+')':'Still on Mary\'s dialer'}</div>`:`<div class="row"><b>👤</b> ${esc(it.owner||'')}</div>`}
-   <div class="row small">Checked ${esc(lc.d||'')}</div>
-   <div class="btns"><button class="btn keep" onclick="act('keep')">↩️ Put back (lot is OK)</button>
-   <button class="btn toss" onclick="act('toss')">🗑️ Throw out</button>
-   <button class="btn ghost" onclick="go(1)">Skip for now →</button>
-   ${S.i>0?'<button class="btn ghost" onclick="go(-1)">← Back</button>':''}</div>
-   <div class="small" style="margin-top:10px">Keys: K = put back · X = throw out · → skip · ← back</div>`;
-  drawLot(p);
-}
-window.go=d=>{S.i=Math.max(0,Math.min(S.items.length,S.i+d));show()};
+function bar(){const pages=Math.max(1,Math.ceil(S.all.length/S.per)),a=S.page*S.per;
+  $('bar').innerHTML=`<span class="t"><b>${S.all.length?a+1:0}–${Math.min(S.all.length,a+S.per)}</b> of <b>${S.all.length}</b> failed lots · ↩️ Put back <b>${S.kept}</b> · 🗑️ Thrown out <b>${S.tossed}</b></span>
+   <span style="flex:1"></span><button class="btn ghost" ${S.page?'':'disabled'} onclick="pg(-1)">‹ Back</button>
+   <button class="btn toss" onclick="tossRest()">🗑️ Throw out the rest of this page</button>
+   <button class="btn keep" ${S.page<pages-1?'':'disabled'} onclick="pg(1)">Next ›</button>`}
+window.pg=d=>{S.page+=d;S.idx=0;render();window.scrollTo({top:0})};
 
-async function saveRev(it,v){
-  const lc=(it.p.fields&&it.p.fields.lot_check)||{};
-  const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();const d=(h&&h.data)||{};
-  d[it.key]={v,fail:lc.fail||null,pid:it.p.id,at:new Date().toISOString()};
-  await sb.from('hub_targets').upsert({key:'badlot_review',data:d,updated_at:new Date().toISOString()},{onConflict:'key'});S.rev=d;
+function render(){
+  bar();const rows=S.all.slice(S.page*S.per,S.page*S.per+S.per);
+  if(!rows.length){$('out').innerHTML='<div class="empty">✅ Nothing left to review in this list.</div>';return}
+  $('out').innerHTML=`<div class="grid">${rows.map((it,i)=>{const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};const addr=[p.address,p.city].filter(Boolean).join(', ');
+    return `<div class="tile ${it.v||''}" data-i="${i}" onclick="pick(${i})"><div class="gmap" id="gm${i}"></div><div class="cap">
+     <div class="why">❌ ${esc(lc.fail||'failed')}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
+     <div>${esc(addr||'No street address')} <span class="mut">· ${esc(p.county||'')} ${esc(p.state||'')}</span></div>
+     <div class="mut">Parcel ${esc(p.apn||'')} · ${p.acres!=null?(+p.acres).toFixed(2)+' ac':''}</div>
+     <div class="res ${it.v||''}" id="rs${i}">${it.v==='k'?'↩️ Put back':it.v==='x'?'🗑️ Thrown out':''}</div></div></div>`}).join('')}</div>
+   <div class="bar" style="position:static;justify-content:flex-end"><button class="btn toss" onclick="tossRest()">🗑️ Throw out the rest of this page</button><button class="btn keep" onclick="pg(1)" ${S.page<Math.ceil(S.all.length/S.per)-1?'':'disabled'}>Next ›</button></div>`;
+  pick(S.idx,false);rows.forEach((it,i)=>mini(i,it.p||{}));
 }
+function cols(){const T=[...document.querySelectorAll('.tile')];if(T.length<2)return 1;const y=T[0].offsetTop;let n=0;for(const t of T){if(t.offsetTop!==y)break;n++}return n||1}
+window.pick=(i,scroll)=>{const T=[...document.querySelectorAll('.tile')];if(!T.length)return;i=Math.max(0,Math.min(T.length-1,i));S.idx=i;T.forEach((t,j)=>t.classList.toggle('sel',j===i));if(scroll!==false)T[i].scrollIntoView({block:'nearest',behavior:'smooth'})};
+
+function mini(i,p){const e=$('gm'+i);if(!e)return;if(!p.lat||!p.lng){e.textContent='No map pin';return}
+  const mp=L.map(e,{zoomControl:true,attributionControl:false,scrollWheelZoom:false,maxZoom:20}).setView([p.lat,p.lng],18);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19}).addTo(mp);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:20,maxNativeZoom:19,opacity:.7}).addTo(mp);
+  const sc=String(p.state||'').toUpperCase()==='SC',cn=String(p.county||'').replace(/ county$/i,''),u=sc?SC_SRV[cn]:ST_URL;
+  const dot=()=>L.circleMarker([p.lat,p.lng],{radius:5,color:'#fff',weight:2,fillColor:'#D5A940',fillOpacity:1}).addTo(mp);if(!u){dot();return}
+  (async()=>{try{let g=null;
+    if(!sc&&p.apn){const a=String(p.apn).trim().replace(/'/g,"''"),d=a.replace(/[^0-9A-Za-z]/g,''),c=cn.replace(/'/g,"''");
+      g=await (await fetch(u+'?'+new URLSearchParams({where:`cntyname='${c}' AND (parno='${a}' OR parno='${d}' OR altparno='${a}')`,outFields:'objectid',returnGeometry:'true',outSR:'4326',f:'geojson',resultRecordCount:'1'}))).json()}
+    if(!(g&&g.features&&g.features.length))g=await (await fetch(u+'?'+new URLSearchParams({geometry:p.lng+','+p.lat,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:'true',outSR:'4326',f:'geojson'}))).json();
+    if(g&&g.features&&g.features.length){const ly=L.geoJSON(g.features[0],{style:{color:'#FFD400',weight:3,fill:false}}).addTo(mp);mp.fitBounds(ly.getBounds(),{maxZoom:19,padding:[10,10]})}else dot()}catch(x){dot()}})();
+}
+
+// save answers in one batch a second after the last click (no waiting between lots)
+let saveT=null;function queueRev(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};S.rev[it.key]={v,fail:lc.fail||null,pid:it.p.id,at:new Date().toISOString()};
+  clearTimeout(saveT);saveT=setTimeout(async()=>{const {data:h}=await sb.from('hub_targets').select('data').eq('key','badlot_review').maybeSingle();const d=Object.assign((h&&h.data)||{},S.rev);
+    await sb.from('hub_targets').upsert({key:'badlot_review',data:d,updated_at:new Date().toISOString()},{onConflict:'key'})},1200)}
 async function markKeep(p){const {data:f}=await sb.from('properties').select('fields').eq('id',p.id).single();const fl=(f&&f.fields)||{};
   if(fl.lot_check){fl.lot_check.keep=true;fl.lot_check.keep_at=new Date().toISOString().slice(0,10)}await sb.from('properties').update({fields:fl}).eq('id',p.id)}
 
-window.act=async function(v){
-  const it=S.items[S.i];if(!it)return;const lc=(it.p.fields&&it.p.fields.lot_check)||{};
-  try{
-    if(it.kind==='d'){
-      const {data:d}=await sb.from('deals').select('stage,stage_id,notes').eq('id',it.deal.id).single();
-      if(v==='keep'){
-        if(d.stage_id===BAD_STAGE){const was=(String(d.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1];const sid=S.stages[was];
-          if(!sid)throw new Error('Could not find the column it came from ('+(was||'unknown')+')');
-          await sb.from('deals').update({stage_id:sid,stage:was,notes:`↩️ PUT BACK on Mary's dialer by Damien (${today()}) - lot is OK\n\n`+(d.notes||'')}).eq('id',it.deal.id)}
-        await markKeep(it.p);
-      }else if(d.stage_id!==BAD_STAGE){
-        await sb.from('deals').update({stage_id:BAD_STAGE,stage:BAD_NAME,notes:`❌ BAD LOT - taken off Mary's dialer by Damien (${today()})\nLot check ${lc.d||''}: ${lc.fail||''}\nWas in: ${d.stage}\n\n`+(d.notes||'')}).eq('id',it.deal.id)}
-    }else{
-      const {error}=await sb.rpc('owner_sc_mark',{cid:it.cid,rid:it.rec.id,v:v==='keep'?'ok':'bad',why:v==='keep'?null:'Lot check: '+(lc.fail||'failed')});if(error)throw error;
-      if(v==='keep')await markKeep(it.p);
-    }
-    await saveRev(it,v);v==='keep'?S.kept++:S.tossed++;S.i++;show();
-  }catch(e){alert('Could not save: '+(e.message||e))}
-};
-document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;const k=e.key.toLowerCase();if(k==='k')act('keep');else if(k==='x')act('toss');else if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1)});
+async function doAct(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};
+  if(it.kind==='d'){const d=it.deal;
+    if(v==='keep'){if(d.off){const was=(String(d.notes||'').match(/Was in: (Duet - [^\n]+)/)||[])[1];const sid=S.stages[was];if(!sid)throw new Error('Could not find the column it came from ('+(was||'unknown')+')');
+        await sb.from('deals').update({stage_id:sid,stage:was,notes:`↩️ PUT BACK on Mary's dialer by Damien (${today()}) - lot is OK\n\n`+(d.notes||'')}).eq('id',d.id)}
+      await markKeep(it.p)}
+    else if(!d.off){await sb.from('deals').update({stage_id:BAD_STAGE,stage:BAD_NAME,notes:`❌ BAD LOT - taken off Mary's dialer by Damien (${today()})\nLot check ${lc.d||''}: ${lc.fail||''}\nWas in: ${d.stage}\n\n`+(d.notes||'')}).eq('id',d.id)}
+  }else{const {error}=await sb.rpc('owner_sc_mark',{cid:it.cid,rid:it.rec.id,v:v==='keep'?'ok':'bad',why:v==='keep'?null:'Lot check: '+(lc.fail||'failed')});if(error)throw error;if(v==='keep')await markKeep(it.p)}
+  queueRev(it,v)}
 
-async function drawLot(p){
-  const tok=++S.tok;if(S.poly){S.poly.remove();S.poly=null}S.nb.clearLayers();
-  if(p.lat&&p.lng)map.setView([p.lat,p.lng],18);
-  const sc=String(p.state||'').toUpperCase()==='SC',cn=String(p.county||'').replace(/ county$/i,'');const url=sc?SC_SRV[cn]:ST_URL;if(!url)return;
-  const base={outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1};
-  const q=async o=>{for(let t=0;t<3;t++){try{const j=await (await fetch(url+'?'+new URLSearchParams({...base,...o}))).json();if(j&&!j.error)return j}catch(e){}await new Promise(r=>setTimeout(r,700))}return {}};
-  let j={};
-  if(!sc&&p.apn){const a=String(p.apn).trim().replace(/'/g,"''"),d=a.replace(/[^0-9A-Za-z]/g,''),c=cn.replace(/'/g,"''");j=await q({where:`cntyname='${c}' AND (parno='${a}' OR altparno='${a}' OR parno='${d}' OR altparno='${d}')`})}
-  if(!(j.features&&j.features.length)&&p.lat&&p.lng)j=await q({geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',geometry:p.lng+','+p.lat});
-  if(tok!==S.tok)return;const f=j.features&&j.features[0];if(!f)return;
-  const rings=(f.geometry.rings||[]).map(r=>r.map(([x,y])=>[y,x]));if(!rings.length)return;
-  S.poly=L.polygon(rings,{color:'#FFD400',weight:3,fillOpacity:.06}).addTo(map);map.fitBounds(S.poly.getBounds(),{maxZoom:19,padding:[60,60]});
-  // neighbor lot lines, thin white
-  const b=map.getBounds();let n={};try{n=await (await fetch(url+'?'+new URLSearchParams({geometry:[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(','),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:300}))).json()}catch(e){}
-  if(tok!==S.tok||!n.features)return;n.features.forEach(g=>{const r=(g.geometry&&g.geometry.rings||[]).map(r=>r.map(([x,y])=>[y,x]));if(r.length)L.polygon(r,{color:'#fff',weight:1,opacity:.8,fill:false,interactive:false}).addTo(S.nb)});S.poly.bringToFront();
-}
+function act(i,v){const it=S.all[S.page*S.per+i];if(!it||it.v)return;it.v=v==='keep'?'k':'x';v==='keep'?S.kept++:S.tossed++;
+  const t=document.querySelector(`.tile[data-i="${i}"]`);if(t){t.classList.add(it.v);$('rs'+i).className='res '+it.v;$('rs'+i).textContent=v==='keep'?'↩️ Put back':'🗑️ Thrown out'}bar();
+  doAct(it,v).catch(e=>{it.v=null;v==='keep'?S.kept--:S.tossed--;if(t){t.classList.remove('k','x');$('rs'+i).textContent='⚠️ Not saved: '+(e.message||e)}bar()});
+  const T=[...document.querySelectorAll('.tile')];let j=i+1;while(j<T.length&&S.all[S.page*S.per+j]?.v)j++;if(j<T.length)pick(j)}
+window.tossRest=()=>{const rows=S.all.slice(S.page*S.per,S.page*S.per+S.per);rows.forEach((it,i)=>{if(!it.v)act(i,'toss')})};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey)return;const k=e.key.toLowerCase(),c=cols();
+  if(k==='p'){e.preventDefault();act(S.idx,'keep')}else if(k==='t'){e.preventDefault();act(S.idx,'toss')}
+  else if(e.key==='ArrowRight'){e.preventDefault();pick(S.idx+1)}else if(e.key==='ArrowLeft'){e.preventDefault();pick(S.idx-1)}
+  else if(e.key==='ArrowDown'){e.preventDefault();pick(S.idx+c)}else if(e.key==='ArrowUp'){e.preventDefault();pick(S.idx-c)}});
 </script></body></html>
