@@ -43,7 +43,10 @@ const vars=a=>{a=a.trim();const s=a.replace(/[^0-9A-Za-z.]/g,''),s2=a.replace(/[
  return [...new Set([a,s,s2,d.length>10?d.slice(0,10):'',reid,dbl,ire,cab,pin14,pad8])].filter(Boolean)};
 const SC_CO=/^(york|chester|lancaster|spartanburg|greenville|anderson|pickens|oconee|union|laurens|newberry|fairfield|kershaw|richland|lexington|charleston|berkeley|dorchester|horry|aiken|sumter|florence)$/i;
 const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const wh=w(a);if(!wh)throw 0;const j=await P(u,{where:wh,outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}catch(e){}}
- if(!g&&!SC_ONLY.test(c||'')&&!sc){const vs=vars(a).map(v=>`'${esc(v)}'`).join(',');const j=await P(ST,{where:`cntyname='${c}' AND (parno IN (${vs}) OR altparno IN (${vs}))`,outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=j.features?.[0]?.geometry||null}
+ if(!g&&!SC_ONLY.test(c||'')&&!sc){const vs=vars(a).map(v=>`'${esc(v)}'`).join(',');
+  // Dec 31, 2026: "parno OR altparno" in one query made the state map hang (no answer) for Moore, Davidson, Brunswick, Guilford, Randolph...
+  // and the whole check died. Ask parno first, then altparno, each on its own; a slow answer just moves on (the map-pin lookup comes next).
+  for(const fld of ['parno','altparno']){if(g)break;try{const j=await P(ST,{where:`cntyname='${c}' AND ${fld} IN (${vs})`,outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1},20000);g=j.features?.[0]?.geometry||null}catch(e){}}}
  return g};
 // Dec 20, 2026: when the parcel number doesn't match the state map (e.g. Alexander, Land Insights short numbers), find the parcel by its map point
 // counties whose parcel layer is searched by the lot's map pin instead of its parcel number
