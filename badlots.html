@@ -96,7 +96,7 @@ function render(){
   if(!rows.length){$('out').innerHTML='<div class="empty">✅ Nothing left to review in this list.</div>';return}
   $('out').innerHTML=`<div class="grid">${rows.map((it,i)=>{const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};const addr=[p.address,p.city].filter(Boolean).join(', ');
     return `<div class="tile ${it.v||''}" data-i="${i}" onclick="pick(${i})"><div class="gmap" id="gm${i}"></div><div class="cap">
-     <div class="why">${it.hold&&!lc.fail?'🏠 Building on lot / no data - take a look':(UNV.test(lc.fail||'')?'❓ Checker couldn\'t find this lot on the county map - take a look':'❌ '+esc(lc.fail||(lc.pass?'passed the checker':'not checked yet')))}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
+     <div class="why">${it.hold&&!lc.fail?'🏠 Building on lot / no data - take a look':(UNV.test(lc.fail||'')?'❓ Checker couldn\'t find this lot on the county map - take a look':'❌ '+esc(lc.fail||(lc.pass?'passed the checker':'not checked yet')))}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'% average grade)':''}${/slope/.test(lc.fail||'')?'<div class="mut" id="sl'+i+'">⛰️ measuring the drop…</div>':''}</div>
      <div>${esc(addr||'No street address')} <span class="mut">· ${esc(p.county||'')} ${esc(p.state||'')}</span></div>
      <div class="mut">Parcel ${esc(p.apn||'')} · ${p.acres!=null?(+p.acres).toFixed(2)+' ac':''}</div>
      <div class="res ${it.v||''}" id="rs${i}">${it.v==='k'?'↩️ Put back':it.v==='x'?'🗑️ Thrown out':''}</div></div></div>`}).join('')}</div>
@@ -116,8 +116,19 @@ function mini(i,p){const e=$('gm'+i);if(!e)return;if(!p.lat||!p.lng){e.textConte
     if(!sc&&p.apn){const a=String(p.apn).trim().replace(/'/g,"''"),d=a.replace(/[^0-9A-Za-z]/g,''),c=cn.replace(/'/g,"''");
       g=await (await fetch(u+'?'+new URLSearchParams({where:`cntyname='${c}' AND (parno='${a}' OR parno='${d}' OR altparno='${a}')`,outFields:'objectid',returnGeometry:'true',outSR:'4326',f:'geojson',resultRecordCount:'1'}))).json()}
     if(!(g&&g.features&&g.features.length))g=await (await fetch(u+'?'+new URLSearchParams({geometry:p.lng+','+p.lat,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:'true',outSR:'4326',f:'geojson'}))).json();
-    if(g&&g.features&&g.features.length){const ly=L.geoJSON(g.features[0],{style:{color:'#FFD400',weight:3,fill:false}}).addTo(mp);mp.fitBounds(ly.getBounds(),{maxZoom:19,padding:[10,10]})}else dot()}catch(x){dot()}})();
+    if(g&&g.features&&g.features.length){const ly=L.geoJSON(g.features[0],{style:{color:'#FFD400',weight:3,fill:false}}).addTo(mp);mp.fitBounds(ly.getBounds(),{maxZoom:19,padding:[10,10]});if($('sl'+i))dropFt(i,g.features[0].geometry)}else{dot();if($('sl'+i))$('sl'+i).textContent=''}}catch(x){dot()}})();
 }
+
+// Dec 30, 2026 (Damien, option 2): slope never throws a lot out on its own. Slope lots come here with the grade and
+// how many feet the ground rises/drops across the lot (USGS 1 m lidar), so he decides with P / T.
+async function dropFt(i,geo){const el=$('sl'+i);try{const ring=geo.type==='MultiPolygon'?geo.coordinates[0][0]:geo.coordinates[0];
+  const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  const inside=(x,y)=>{let c=false;for(let a=0,b=ring.length-1;a<ring.length;b=a++){const[xi,yi]=ring[a],[xj,yj]=ring[b];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c};
+  const pts=[];for(let a=0;a<=9;a++)for(let b=0;b<=9;b++){const x=x0+(x1-x0)*a/9,y=y0+(y1-y0)*b/9;if(inside(x,y))pts.push([x,y])}
+  if(pts.length<3){el.textContent='';return}
+  const r=await (await fetch('https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples',{method:'POST',body:new URLSearchParams({geometry:JSON.stringify({points:pts.slice(0,100),spatialReference:{wkid:4326}}),geometryType:'esriGeometryMultipoint',returnFirstValueOnly:'true',f:'json'})})).json();
+  const z=(r.samples||[]).map(s=>parseFloat(s.value)).filter(isFinite);if(z.length<3){el.textContent='';return}
+  el.textContent='⛰️ Ground rises/drops about '+Math.round((Math.max(...z)-Math.min(...z))*3.281)+' ft across the lot'}catch(x){el.textContent=''}}
 
 // save answers in one batch a second after the last click (no waiting between lots)
 let saveT=null;function queueRev(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};S.rev[it.key]={v,fail:lc.fail||null,pid:it.p.id,at:new Date().toISOString()};
