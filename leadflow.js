@@ -70,8 +70,11 @@
   }
   async function speed(d) {
     const el = document.getElementById('lfSpeed'); if (!el || !d.created_at) return;
+    // Dec 31, 2026 (Damien): time starts when the card became a seller lead, not when a dialer/skip-trace card was first made
+    const fromDialer = /skip trace|cold call|dialer/i.test(d.source || '') || /^📞/.test(d.property_label || '');
+    const start = (d.as_meta && d.as_meta.lead_at) || (fromDialer ? null : d.created_at); if (!start) { el.textContent = ''; return; }
     try {
-      const t0 = new Date(d.created_at).getTime(); const since = new Date(t0 - 864e5).toISOString(); // a call answered live before the lead was entered counts
+      const t0 = new Date(start).getTime(); const since = new Date(t0 - 864e5).toISOString(); // a call answered live before the lead was entered counts
       const [m, c] = await Promise.all([
         d.lead_id ? sb.from('messages').select('created_at').eq('lead_id', d.lead_id).or('direction.eq.out,and(channel.eq.call,duration_s.gt.0)').gte('created_at', since).order('created_at').limit(1) : { data: [] },
         sb.from('caller_calls').select('created_at').eq('deal_id', d.id).gte('created_at', since).order('created_at').limit(1)]);

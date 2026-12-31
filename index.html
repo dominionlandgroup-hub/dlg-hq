@@ -708,6 +708,8 @@ async function dealMilestone(id,kind){try{const {data:d}=await sb.from('deals').
 // Keep deal status and the closed (sale) record in step with the stage: leaving Closed removes the HQ sale record.
 const stIsClosed=s=>!!(s&&(s.closed||/^closed$/i.test(s.name)));const stIsDead=s=>!!(s&&/no go|dead|lost|fell/i.test(s.name));
 async function syncDealStage(id,sid,prev){const s=STAGES.find(x=>x.id===sid);if(!s||sid===prev)return;
+  // Dec 31, 2026 (Damien): stamp when a card leaves Mary's dialer (Duet stages) and becomes a real seller lead, so 'first call' timing starts then
+  try{const ps=STAGES.find(x=>x.id===prev);if(s.board==='seller'&&!/^Duet/i.test(s.name)&&!stIsDead(s)&&(!ps||/^Duet/i.test(ps.name))){const {data:x}=await sb.from('deals').select('as_meta').eq('id',id).single();if(!(x&&x.as_meta&&x.as_meta.lead_at))await sb.from('deals').update({as_meta:{...((x&&x.as_meta)||{}),lead_at:new Date().toISOString()}}).eq('id',id)}}catch(e){}
   await sb.from('deals').update({status:stIsClosed(s)?'won':stIsDead(s)?'lost':'open'}).eq('id',id);
   if(!stIsClosed(s))await sb.from('transactions').delete().eq('deal_id',id).eq('kind','sale').like('notes','HQ:%');
   if(stIsDead(s)||stIsClosed(s)){const {data:d}=await sb.from('deals').select('lead_id').eq('id',id).single();if(d?.lead_id)await sb.from('followup_enrollments').update({status:'stopped'}).eq('lead_id',d.lead_id).eq('status','active')}
