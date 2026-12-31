@@ -55,8 +55,8 @@ const realFail=p=>{const lc=p&&p.fields&&p.fields.lot_check;return lc&&!lc.pass&
   if(!session){$('out').innerHTML='<div class="empty">Sign in to DLG HQ first (landiq.land), then reload this page.</div>';return}
   const {data:st}=await sb.from('board_stages').select('id,name').eq('board','seller');(st||[]).forEach(s=>S.stages[s.name]=s.id);
   const {data:camps}=await sb.from('campaigns').select('id,name,drop_date,mail_status').eq('channel','mail').order('drop_date').order('id');
-  const weeks=(camps||[]).filter(c=>(!c.mail_status||c.mail_status==='not_sent')&&!/^HOLD\b/i.test(c.name||''));
-  $('src').innerHTML=`<option value="dialer">📞 Mary's seller dialer</option>`+weeks.map(c=>`<option value="${c.id}">📬 ${esc(c.name)}</option>`).join('');
+  const weeks=(camps||[]).filter(c=>(!c.mail_status||c.mail_status==='not_sent')&&String(c.drop_date||'')<'2099'),holds=(camps||[]).filter(c=>(!c.mail_status||c.mail_status==='not_sent')&&/^(HOLD|POOL)\b/i.test(c.name||''));S.camps={};(camps||[]).forEach(c=>S.camps[c.id]=c);
+  $('src').innerHTML=`<option value="dialer">📞 Mary's seller dialer</option>`+weeks.map(c=>`<option value="${c.id}">📬 ${esc(c.name)}</option>`).join('')+holds.map(c=>`<option value="${c.id}">🧊 ${esc(c.name)}</option>`).join('');
   const q=new URLSearchParams(location.search).get('src');if(q)$('src').value=q;
   load();
 })();
@@ -74,8 +74,11 @@ async function load(){
   }else{
     const cid=+S.src;const [{data:m},R]=await Promise.all([sb.from('hub_targets').select('data').eq('key','spotcheck').maybeSingle(),all(()=>sb.from('campaign_records').select('id,property_id,lead_id').eq('campaign_id',cid).order('id'))]);
     const marks=((m&&m.data)||{})[cid]||{};const P=await props(R.map(r=>r.property_id));const seen=new Set();
-    S.all=R.filter(r=>{if(seen.has(r.property_id))return false;seen.add(r.property_id);return realFail(P[r.property_id])&&!marks[r.id]&&!S.rev['c'+cid+':'+r.property_id]})
-      .map(r=>({kind:'c',key:'c'+cid+':'+r.property_id,cid,rec:r,p:P[r.property_id]}));
+    // Dec 30 (Damien): the "Check before mailing (building on lot)" hold shows EVERY lot, so he can look at each one;
+    // Put back there moves the letter to the POOL (ready to mail), Throw out removes it.
+    const chk=/^HOLD - Check before/i.test((S.camps[cid]||{}).name||'');
+    S.all=R.filter(r=>{if(seen.has(r.property_id))return false;seen.add(r.property_id);return (chk||realFail(P[r.property_id]))&&!marks[r.id]&&!S.rev['c'+cid+':'+r.property_id]})
+      .map(r=>({kind:'c',key:'c'+cid+':'+r.property_id,cid,rec:r,p:P[r.property_id]||{},hold:chk}));
   }
   render();
 }
@@ -92,7 +95,7 @@ function render(){
   if(!rows.length){$('out').innerHTML='<div class="empty">✅ Nothing left to review in this list.</div>';return}
   $('out').innerHTML=`<div class="grid">${rows.map((it,i)=>{const p=it.p||{},lc=(p.fields&&p.fields.lot_check)||{};const addr=[p.address,p.city].filter(Boolean).join(', ');
     return `<div class="tile ${it.v||''}" data-i="${i}" onclick="pick(${i})"><div class="gmap" id="gm${i}"></div><div class="cap">
-     <div class="why">❌ ${esc(lc.fail||'failed')}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
+     <div class="why">${it.hold&&!lc.fail?'🏠 Building on lot / no data - take a look':'❌ '+esc(lc.fail||(lc.pass?'passed the checker':'not checked yet'))}${lc.slope!=null&&/slope/.test(lc.fail||'')?' ('+lc.slope+'%)':''}</div>
      <div>${esc(addr||'No street address')} <span class="mut">· ${esc(p.county||'')} ${esc(p.state||'')}</span></div>
      <div class="mut">Parcel ${esc(p.apn||'')} · ${p.acres!=null?(+p.acres).toFixed(2)+' ac':''}</div>
      <div class="res ${it.v||''}" id="rs${i}">${it.v==='k'?'↩️ Put back':it.v==='x'?'🗑️ Thrown out':''}</div></div></div>`}).join('')}</div>
@@ -128,7 +131,9 @@ async function doAct(it,v){const lc=(it.p.fields&&it.p.fields.lot_check)||{};
         await sb.from('deals').update({stage_id:sid,stage:was,notes:`↩️ PUT BACK on Mary's dialer by Damien (${today()}) - lot is OK\n\n`+(d.notes||'')}).eq('id',d.id)}
       await markKeep(it.p)}
     else if(!d.off){await sb.from('deals').update({stage_id:BAD_STAGE,stage:BAD_NAME,notes:`❌ BAD LOT - taken off Mary's dialer by Damien (${today()})\nLot check ${lc.d||''}: ${lc.fail||''}\nWas in: ${d.stage}\n\n`+(d.notes||'')}).eq('id',d.id)}
-  }else{const {error}=await sb.rpc('owner_sc_mark',{cid:it.cid,rid:it.rec.id,v:v==='keep'?'ok':'bad',why:v==='keep'?null:'Lot check: '+(lc.fail||'failed')});if(error)throw error;if(v==='keep')await markKeep(it.p)}
+  }else if(it.hold&&v==='keep'){const pool=Object.values(S.camps).find(c=>/^POOL\b/i.test(c.name||'')&&(!c.mail_status||c.mail_status==='not_sent')&&String(c.drop_date||'')>='2099');if(!pool)throw new Error('No POOL campaign found');
+    const {error}=await sb.from('campaign_records').update({campaign_id:pool.id}).eq('id',it.rec.id);if(error)throw error;if(lc.fail)await markKeep(it.p)}
+  else{const {error}=await sb.rpc('owner_sc_mark',{cid:it.cid,rid:it.rec.id,v:v==='keep'?'ok':'bad',why:v==='keep'?null:(it.hold?'Hold check: building on lot / bad data':'Lot check: '+(lc.fail||'failed'))});if(error)throw error;if(v==='keep')await markKeep(it.p)}
   queueRev(it,v)}
 
 function act(i,v){const it=S.all[S.page*S.per+i];if(!it||it.v)return;it.v=v==='keep'?'k':'x';v==='keep'?S.kept++:S.tossed++;
