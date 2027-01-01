@@ -19,7 +19,8 @@ const SP2_ZONES = {
   Gaston: { 'R-1': [30000, 80], 'R-2': [30000, 80], 'R-3': [30000, 80], R1: [30000, 80], R2: [30000, 80], R3: [30000, 80], RLD: [87120, 100], 'RS-20': [20000, 70], 'RS-12': [12000, 65], 'RS-8': [8000, 60] },
   Rowan: { RA: [20000, 70], RR: [20000, 70], RS: [20000, 70] }
 };
-SP2_ZONES.Henderson['R-40'] = [40000, null]; // Henderson LDC 42-37 Table 2.11
+SP2_ZONES.Henderson['R-40'] = [40000, null];
+SP2_ZONES['New Hanover'] = { 'R-15': [15000, 80], 'R-10': [10000, 70] }; // New Hanover UDO 3.2.8-3.2.9 (R-20 and RA not found yet) // Henderson LDC 42-37 Table 2.11
 // Town zones (Jan 1, 2027), single-family detached, from each town's ordinance. null width = none set, 50 ft rule used.
 const SP2_TOWNS = {
   Raleigh: { 'R-1': [40000, 100], 'R-2': [20000, 80], 'R-4': [10000, 65], 'R-6': [6000, 50], 'R-10': [4000, 45] }, // Raleigh UDO 2.2.1
@@ -37,6 +38,8 @@ const SP2_TOWNS = {
   Rolesville: { RL: [20000, 100], RM: [15000, 85], RH: [7500, 75] }, // Rolesville LDO 3.1
   'China Grove': { RS: [14520, 70], RT: [8712, 70] }, // China Grove UDO dimensional table (3 and 5 units/acre)
   Asheville: { RS4: [8000, 60], 'RS-4': [8000, 60], RS8: [4000, 40], 'RS-8': [4000, 40], RM6: [6000, 60], 'RM-6': [6000, 60] }, // Asheville Code 7-8-3..7-8-5
+  Carthage: { RA40: [40000, 100], 'RA-40': [40000, 100], R20: [20000, 100], 'R-20': [20000, 100], R10: [10000, 75], 'R-10': [10000, 75], RM10: [10000, 75], 'RM-10': [10000, 75] }, // Carthage Sec. 100.57.24
+  Hendersonville: { 'R-40': [40000, 150], 'R-20': [20000, 100], 'R-15': [15000, 85], 'R-10': [10000, 75], 'R-6': [6000, 50] }, // Hendersonville zoning (larger width where an amendment shows two)
   Garner: { RA: [43560, 100], R2: [21780, 80], R4: [10890, 60], 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
 };
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
