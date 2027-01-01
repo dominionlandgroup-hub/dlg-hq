@@ -1,6 +1,7 @@
 window.RC=(function(){
 const esc=s=>String(s).replace(/'/g,"''");
 const P=async(u,p,ms=40000)=>{const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{method:'POST',body:new URLSearchParams(p),signal:c.signal});if(!r.ok)throw new Error('http '+r.status);const j=await r.json();if(j.error)throw new Error(j.error.message||'err');return j}finally{clearTimeout(t)}};
+const TNPAR='https://services1.arcgis.com/YuVBSS7Y1of2Qud1/arcgis/rest/services/Tennessee_Property_Boundaries_Public_Use/FeatureServer/0/query';
 const SRV={Gaston:['https://gis.gastoncountync.gov/publicgis/rest/services/PublicGIS/Parcels/MapServer/11/query',a=>`PID='${esc(a)}'`],
  // Cabarrus: exact match on the full 14-digit PIN (a 10-digit PIN is padded with zeros); fewer than 10 digits = skip (no prefix guessing)
  Cabarrus:['https://location.cabarruscounty.us/arcgisservices/rest/services/opendata/MapServer/46/query',a=>{const d=a.replace(/\D/g,'');return d.length<10?null:`PIN14='${d.slice(0,14).padEnd(14,'0')}'`}],
@@ -24,7 +25,16 @@ const SRV={Gaston:['https://gis.gastoncountync.gov/publicgis/rest/services/Publi
  // Greenville: keep the letter prefix (B004.05-01-115.00 = PIN 'B004050111500'); stripping it lost every B/P/M parcel
  // Spartanburg SC (Dec 30, 2026): only public parcel layer is the City of Spartanburg's county copy (2019); its TAXPIN doesn't match
  // Land Insights parcel numbers, so lots are found by their map pin (see SRV_PT below)
- Spartanburg:['https://services9.arcgis.com/HoRra3ATPLGmyjn6/arcgis/rest/services/Spartanburg_County_Parcels_1_7_2019/FeatureServer/0/query',()=>null],
+ Spartanburg:['https://maps.spartanburgcounty.org/server/rest/services/GIS/CAMA_Parcels/FeatureServer/0/query',()=>null], // Jan 1, 2027: the county's own current parcel layer (was the city's 2019 copy)
+ // Jan 1, 2027: Palmetto Haven Homes' buy-box counties outside NC/SC, set up before any data is pulled. Keys carry the state ('Cherokee GA')
+ // so they never clash with Cherokee SC etc. Lots are found by their map pin (SRV_PT); parcel numbers get matched once real data comes in.
+ 'Gwinnett GA':['https://dwrarcgis.gwinnettcounty.com/server/rest/services/Gwinnett_Services/BackgroundData/MapServer/2/query',()=>null],
+ 'Hall GA':['https://hallgis.hallcounty.org/arcgis/rest/services/GeneralTab/MapServer/1/query',()=>null],
+ 'Cherokee GA':['https://gis.cherokeecountyga.gov/arcgis/rest/services/MainLayers/MapServer/1/query',()=>null],
+ 'Barrow GA':['https://services5.arcgis.com/OVFGXfRTCVcPwl55/ArcGIS/rest/services/Barrow_Parcels/FeatureServer/142/query',()=>null],
+ 'Hamilton TN':['https://gis.hamiltontn.gov/server/rest/services/Parcels/MapServer/0/query',()=>null],
+ // Blount, Loudon, Roane, Bradley: Tennessee Comptroller's statewide public parcel layer
+ 'Blount TN':[TNPAR,()=>null],'Loudon TN':[TNPAR,()=>null],'Roane TN':[TNPAR,()=>null],'Bradley TN':[TNPAR,()=>null],
  Greenville:['https://services.arcgis.com/zTM0LZtJeE1HzO09/arcgis/rest/services/kx_greenville_county_sc_tax_parcel_SHP/FeatureServer/0/query',a=>`PIN='${a.replace(/[^0-9A-Za-z]/g,'').toUpperCase()}'`]};
 // counties only in SC (Cherokee and Union are also NC counties, so those need State = SC): never looked up on the NC statewide map
 const SC_ONLY=/^(York|Chester|Lancaster|Greenville|Spartanburg|Anderson|Pickens|Oconee|Horry)$/i;
@@ -54,8 +64,10 @@ const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const
  return g};
 // Dec 20, 2026: when the parcel number doesn't match the state map (e.g. Alexander, Land Insights short numbers), find the parcel by its map point
 // counties whose parcel layer is searched by the lot's map pin instead of its parcel number
-const SRV_PT=/^(Spartanburg|Greenville|Pickens|Horry)$/i;
-const getGeomPtAt=async(u,lat,lng)=>{try{const j=await P(u,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});return j.features?.[0]?.geometry||null}catch(e){return null}};
+const SRV_PT=/^(Spartanburg|Greenville|Pickens|Horry|(Gwinnett|Hall|Cherokee|Barrow) GA|(Hamilton|Blount|Loudon|Roane|Bradley) TN)$/i;
+const getGeomPtAt=async(u,lat,lng)=>{try{const j=await P(u,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});let g=j.features?.[0]?.geometry||null;
+ if(!g){const d=0.00002;const k=await P(u,{geometry:JSON.stringify({xmin:lng-d,ymin:lat-d,xmax:+lng+d,ymax:+lat+d,spatialReference:{wkid:4326}}),geometryType:'esriGeometryEnvelope',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});g=k.features?.[0]?.geometry||null} /* Jan 1, 2027: some county servers (Cherokee GA) answer a tiny box but not a point */
+ return g}catch(e){return null}};
 const getGeomPt=async(lat,lng)=>{try{const j=await P(ST,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});return j.features?.[0]?.geometry||null}catch(e){return null}};
 const inPoly=(pt,rs)=>{let c=false;for(const r of rs)for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c}return c};
 // local metres projection
@@ -69,7 +81,7 @@ const env=(rings,padDeg=0)=>{const p=rings.flat(),xs=p.map(q=>q[0]),ys=p.map(q=>
 const grid=(rings,n)=>{const e=env(rings);const out=[];for(let i=0;i<n;i++)for(let j=0;j<n;j++){const x=e.xmin+(e.xmax-e.xmin)*(i+.5)/n,y=e.ymin+(e.ymax-e.ymin)*(j+.5)/n;if(inPoly([x,y],rings))out.push([x,y])}if(!out.length)out.push([(e.xmin+e.xmax)/2,(e.ymin+e.ymax)/2]);return out};
 const gq=(rings)=>({geometry:JSON.stringify({rings,spatialReference:{wkid:4326}}),geometryType:'esriGeometryPolygon',inSR:4326,spatialRel:'esriSpatialRelIntersects',outSR:4326,f:'json'});
 // Florida (Nov 2026): only Lee County so far. Its SRV key is 'Lee FL' so Lee County NC never uses it; roads follow the SC rule (any public road in TIGER)
-const check=async(r)=>{const FL=String(r.properties.state||'').toUpperCase()==='FL';const c=FL?String(r.properties.county||'').trim()+' FL':r.properties.county,a=r.properties.apn;if(FL&&!SRV[c])return {fail:'hold: no parcel map for this county'};if(!a)return {fail:'hold: parcel not found on county map'};
+const check=async(r)=>{const ST=String(r.properties.state||'').toUpperCase();const FL=/^(FL|GA|TN)$/.test(ST);const c=FL?String(r.properties.county||'').replace(/\s*county$/i,'').trim()+' '+ST:r.properties.county,a=r.properties.apn;if(FL&&!SRV[c])return {fail:'hold: no parcel map for this county'};if(!a)return {fail:'hold: parcel not found on county map'};
  // South Carolina has no statewide parcel map: a county without its own source can't be checked
  const sc=FL||String(r.properties.state||'').toUpperCase()==='SC'||(!r.properties.state&&SC_CO.test(c||'')&&!/^union$/i.test(c||''));if(sc&&(!SRV[c]||/^union$/i.test(c)))return {fail:'hold: no parcel map for this county'};
  // Onslow (old LandPortal data): APN is the account number without its leading zeros ('65289' = altparno '065289')
