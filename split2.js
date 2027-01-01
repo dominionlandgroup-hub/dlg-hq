@@ -33,7 +33,8 @@ async function vSplit() {
     <div class="card" style="padding:12px 14px">
       <b>Lot Splitter: minor subdivides</b>
       <div class="small" style="margin-top:6px;line-height:1.6">Goal: <b>3 lots minimum</b>, up to the most a minor split allows in that town, where one builder lot sells for <b>$50K+</b>. Water and sewer or well and septic. Parcels come from <b>Land Insights only</b>.
-      <br>Order: 1) pick target areas from Land Insights Market Research → 2) confirm each town's rules → 3) set the Land Insights filters → 4) pull and review parcels.</div></div>
+      <div style="margin-top:6px;padding:8px 10px;background:#f6f1fb;border-radius:6px"><b>🔒 Price rule (locked Dec 31, 2026):</b> a zip qualifies at a <b>$50K+ middle pad price</b> (Land Insights sold lots, 2025–2026; single lot = up to 1 acre on sewer, up to 3 acres on septic). <b>$50K–$250K</b> is worked first. <b>Over $250K</b> gets a 🏷 High-end tag and goes second. No maximum. Every deal still needs its own comps; the zip price only picks where to mail.</div>
+      Order: 1) pick target areas from Land Insights Market Research → 2) confirm each town's rules → 3) set the Land Insights filters → 4) pull and review parcels.</div></div>
     <div class="seg" id="sp2Tabs" style="margin:0 0 10px">${tabs.map(([k, l]) => `<button class="${SP2.tab === k ? 'on' : ''}" onclick="SP2.tab='${k}';vSplit2Draw()">${l}</button>`).join('')}</div>
     <div id="sp2Body"></div>
     <div id="spKeyWrap" style="display:none"></div>`;
