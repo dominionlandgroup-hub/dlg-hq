@@ -10,6 +10,10 @@ const SRV={Gaston:['https://gis.gastoncountync.gov/publicgis/rest/services/Publi
  York:['https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0/query',a=>`TAXMAPID='${a.replace(/\D/g,'')}'`],
  Chester:['https://services8.arcgis.com/h9JHFVWvWofKfQhH/arcgis/rest/services/Scenario_Basemap_Parcels/FeatureServer/0/query',a=>`TAXMAP_NO='${esc(a)}'`],
  Lancaster:['https://services3.arcgis.com/rJcpRneDUBgTeCT3/arcgis/rest/services/LC_Parcels/FeatureServer/0/query',a=>`PIN='${esc(a)}'`],
+ // Jan 1, 2027: Upstate/coast SC agent areas. Each county's own public parcel map; APN from Land Insights matched on 3 real lots each.
+ Greenville:['https://www.gcgis.org/arcgis3/rest/services/GCGIA/GCGIA_FeatureAccess/FeatureServer/10/query',a=>{const d=a.replace(/\D/g,'');return d.length<10?null:`PIN='${d}'`}],
+ Pickens:['https://services1.arcgis.com/59960rq18IxUcAVI/ArcGIS/rest/services/Pickens_Open_data/FeatureServer/6/query',a=>`PIN='${esc(a)}'`],
+ Horry:['https://gisportal.horrycounty.org/server/rest/services/OpenData/Parcels/FeatureServer/0/query',a=>{const d=a.replace(/\D/g,'');return d.length<10?null:`PIN=${+d}`}],
  // Duplin: PropStream's APN ('12- 752-  -  -') is the county's current ParcelNumber plus one trailing '  -' ('12- 752-  -').
  // Not CYPAR: that's the old numbering, and an old CYPAR often equals a DIFFERENT parcel's APN (owner matched 97 of 100 on ParcelNumber, 0 on CYPAR)
  Duplin:['https://gis.duplinnc.gov/server/rest/services/TaxMapping/Parcels/FeatureServer/0/query',a=>`ParcelNumber='${esc(String(a).replace(/  -$/,''))}'`],
@@ -50,7 +54,7 @@ const getGeom=async(c,a,sc)=>{let g=null;if(SRV[c]){try{const [u,w]=SRV[c];const
  return g};
 // Dec 20, 2026: when the parcel number doesn't match the state map (e.g. Alexander, Land Insights short numbers), find the parcel by its map point
 // counties whose parcel layer is searched by the lot's map pin instead of its parcel number
-const SRV_PT=/^(Spartanburg)$/i;
+const SRV_PT=/^(Spartanburg|Greenville|Pickens|Horry)$/i;
 const getGeomPtAt=async(u,lat,lng)=>{try{const j=await P(u,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});return j.features?.[0]?.geometry||null}catch(e){return null}};
 const getGeomPt=async(lat,lng)=>{try{const j=await P(ST,{geometry:lng+','+lat,geometryType:'esriGeometryPoint',inSR:4326,spatialRel:'esriSpatialRelIntersects',outFields:'objectid',returnGeometry:true,outSR:4326,f:'json',resultRecordCount:1});return j.features?.[0]?.geometry||null}catch(e){return null}};
 const inPoly=(pt,rs)=>{let c=false;for(const r of rs)for(let i=0,j=r.length-1;i<r.length;j=i++){const [xi,yi]=r[i],[xj,yj]=r[j];if(((yi>pt[1])!=(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))c=!c}return c};
