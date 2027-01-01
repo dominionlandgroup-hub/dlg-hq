@@ -21,7 +21,7 @@ async function vSplit() {
   $('actions').innerHTML = '';
   $('view').innerHTML = '<div class="muted">Loading…</div>';
   try {
-    const all = await allRows(() => sb.from('split_parcels').select('*').order('id'));
+    let all = []; for (let o = 0; o < 100000; o += 1000) { const { data, error } = await sb.from('split_parcels').select('*').order('id').range(o, o + 999); if (error) throw error; all = all.concat(data); if (data.length < 1000) break; }
     SP2.rows = all.filter(r => !SP2_HIDDEN_LISTS.includes(r.list_name));
   } catch (e) { SP2.rows = []; }
   SP.rows = SP2.rows;
