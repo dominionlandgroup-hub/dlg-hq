@@ -25,7 +25,7 @@ async function vSplit() {
     SP2.rows = all.filter(r => !SP2_HIDDEN_LISTS.includes(r.list_name));
   } catch (e) { SP2.rows = []; }
   SP.rows = SP2.rows;
-  try { const { data: tg } = await sb.from('hub_targets').select('key,data').in('key', ['split_targets_v1', 'split_zips_v1']); (tg || []).forEach(x => { if (x.key === 'split_targets_v1') { window.SP_RANK = x.data.rank; window.SP_WAVES = x.data.waves; } else window.SP_ZIPS = x.data; }); } catch (e) { }
+  try { const { data: tg } = await sb.from('hub_targets').select('key,data').in('key', ['split_targets_v1', 'split_zips_v1', 'split_counts_v1']); (tg || []).forEach(x => { if (x.key === 'split_targets_v1') { window.SP_RANK = x.data.rank; window.SP_WAVES = x.data.waves; } else if (x.key === 'split_counts_v1') window.SP_COUNTS = x.data; else window.SP_ZIPS = x.data; }); } catch (e) { }
   try { const { data: bu } = await sb.from('buyers').select('counties,bb_status').limit(3000); const C = {}; (bu || []).filter(b => !/bounced|removed|stopped/i.test(b.bb_status || '')).forEach(b => String(b.counties || '').split(/[,;\/\n]+/).map(x => x.trim().replace(/\s*county\.?$/i, '').replace(/\.$/, '').toLowerCase().replace('iredall', 'iredell')).filter(Boolean).forEach(k => C[k] = (C[k] || 0) + 1)); SP2.buyers = C; } catch (e) { SP2.buyers = {}; }
   const v = sp2Verse();
   const tabs = [['areas', '📍 Target areas'], ['rules', '📏 Rules'], ['filters', '🔎 Land Insights filters'], ['parcels', '🏡 Parcels']];
@@ -51,14 +51,13 @@ function vSplit2Draw() {
     el.style.display = 'none'; key.style.display = ''; spDrawKey();
     key.insertAdjacentHTML('afterbegin', `<div class="card small" style="line-height:1.6"><b>📏 Rules</b>: checked one town at a time from official sources. Still to add for each wave-1 town: who you submit to, fee, approval time and surveyor. Anything unconfirmed says "not found yet".</div>`);
   } else if (SP2.tab === 'filters') {
-    el.innerHTML = `<div class="card small" style="line-height:1.6"><b>🔎 Land Insights filters</b>
-      <div style="margin-top:6px">Built from each town's confirmed rules, after you approve the research:</div>
-      <ul style="margin:6px 0 0 18px"><li>Land use: Rural/Agricultural-Vacant, Vacant Land (General), Residential-Vacant; Keep Only Vacant Land (AI) on; Market Value Estimate on</li>
-      <li>Zoning: the town's residential zones</li>
-      <li>Road frontage: at least 3 × the zone's minimum lot width, up to the town's minor limit × lot width</li>
-      <li>Acres: at least 3 × the zone's minimum lot size</li>
-      <li>Flood zones left out</li></ul>
-      <div class="muted" style="margin-top:8px">No filter cards yet: research comes first.</div></div>`;
+    const cnt = window.SP_COUNTS || {};
+    const fr = Object.entries(SP2_LI).map(([c, p]) => { const n = cnt[c] || {}; return `<tr><td><b>${esc(c)}</b></td><td class="right num">${p[0]}–${c === 'Lincoln' ? 10 : 5} ac</td><td class="right num">${p[1]} ft+</td><td class="right num">${p[2] == null ? 'No cap' : p[2]}</td><td class="right num">${n.pulled ?? '—'}</td><td class="right num">${n.fit3 ?? '—'}</td><td class="small">${esc(n.note || '')}</td></tr>`; }).join('');
+    el.innerHTML = `<div class="card small" style="line-height:1.6"><b>🔎 Land Insights filters used (Jan 1, 2027)</b>
+      <div style="margin-top:6px">Base = your saved filter <b>DLG MASTER 2027 v4</b>: land use Rural/Agricultural-Vacant, Vacant Land (General), Residential-Vacant · Keep Only Vacant (AI) · Remove Bad Slope (AI) · Remove Land Locked (AI) · Remove HOA (AI) · wetland 0% · flood 0% · owned 5+ years (60 months) · Market Value Estimate on.</div>
+      <div style="margin-top:6px">Per county: acres from 3 × the zone's minimum lot size, road frontage from 3 × the minimum lot width. Counties whose zoning isn't researched yet use 0.5 ac and 150 ft (3 lots × 50 ft). Mecklenburg also includes the Single Family Residential land use.</div>
+      <div style="margin-top:6px">Then each parcel's lots = the smaller of (frontage ÷ min width) and (acres ÷ min lot size, with 30% for the road setback and shape), capped at the county's minor limit. Only 3+ lots are kept.</div></div>
+      <div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>County</th><th class="right">Acres</th><th class="right">Road frontage</th><th class="right">Minor max</th><th class="right">Pulled</th><th class="right">Fit 3+ lots</th><th>Note</th></tr>${fr}</table></div>`;
   } else {
     const rows = SP2.rows;
     const imp = `<div class="card small" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input type="file" id="sp2LIFile" accept=".csv" multiple style="display:none" onchange="sp2ImportLI(this.files)"><button class="btn ghost sm" onclick="$('sp2LIFile').click()">Import Land Insights CSV</button><span class="muted">Lots are counted from each parcel's road frontage and acres against its zoning (county default where the zone isn't in the zoning table yet). 3+ lots only.</span></div>`;
@@ -84,14 +83,15 @@ function sp2Areas() {
     <td class="right num">${k(r[10])}<div class="small muted">${r[11]} sold</div></td>
     <td class="right num">${k(r[12])}<div class="small muted">${r[13]} sold</div></td>
     <td class="right num">${(SP2.buyers || {})[r[0].toLowerCase()] ?? '…'}</td>
+    <td class="right num">${((window.SP_COUNTS || {})[r[0]] || {}).fit3 ?? '<span class="muted">—</span>'}</td>
     <td class="small">${r[5] ? (r[16] === null ? 'No cap' : 'Up to ' + r[16]) : '<span class="muted">Rules pending</span>'}</td></tr>`).join('');
   const c = SP2.county;
   const zs = c && typeof SP_ZIPS !== 'undefined' ? SP_ZIPS.filter(z => z[1] === c) : [];
   const zt = c ? `<div class="card" style="padding:0;overflow-x:auto"><div style="padding:10px 12px"><b>${esc(c)} zips at $50K+</b> <span class="small muted">(Land Insights sold lots, last 12 months; 5+ sales)</span></div>
     ${zs.length ? `<table class="ctable"><tr><th>Zip</th><th>Town</th><th class="right">Sewer-size lot (≤1 ac)</th><th class="right">Septic-size lot (1–3 ac)</th></tr>${zs.map(z => `<tr><td><b>${z[0]}</b></td><td>${esc(z[2])}</td><td class="right num">${z[4] ? '$' + z[4] + 'K' : '—'}${z[3] ? `<div class="small muted">${z[3]} sold</div>` : ''}${z[4] > 250 ? ' 🏷' : ''}</td><td class="right num">${z[6] ? '$' + z[6] + 'K' : '—'}${z[5] ? `<div class="small muted">${z[5]} sold</div>` : ''}${z[6] > 250 ? ' 🏷' : ''}</td></tr>`).join('')}</table>` : '<div class="small muted" style="padding:0 12px 12px">No zips matched to this county yet.</div>'}</div>` : '';
-  return `<div class="card small" style="line-height:1.6"><b>📍 Target areas: all 100 NC counties checked in Land Insights Market Research</b> (sold vacant lots, last 12 months). <b>${(typeof SP_RANK === 'undefined' ? [] : SP_RANK).length} counties pass</b> the $50K gate (10+ sales). Score out of 100: pad price 20 · sales volume 15 · parcels that fit 3+ lots 15 (coming with the pulls) · rule room 15 · your buyers 15 · your track record 10 · surveyor 5 · Land Insights market movement 5. Counties with rules still pending score 0 on rule room until researched. Click a county for its zips.</div>
+  return `<div class="card small" style="line-height:1.6"><b>📍 Target areas: all 100 NC counties checked in Land Insights Market Research</b> (sold vacant lots, last 12 months). <b>${(typeof SP_RANK === 'undefined' ? [] : SP_RANK).length} counties pass</b> the $50K gate (10+ sales). Score out of 100: pad price 20 · sales volume 15 · parcels that fit 3+ lots 15 (from the Land Insights pulls; waves 1-3 only) · rule room 15 · your buyers 15 · your track record 10 · surveyor 5 · Land Insights market movement 5. Counties with rules still pending score 0 on rule room until researched. Click a county for its zips.</div>
     ${zt}
-    <div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>#</th><th>County</th><th class="right">Score</th><th class="right">Sewer-size pad</th><th class="right">Septic-size pad</th><th class="right">Buyers</th><th>Minor split</th></tr>${rows}</table></div>`;
+    <div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>#</th><th>County</th><th class="right">Score</th><th class="right">Sewer-size pad</th><th class="right">Septic-size pad</th><th class="right">Buyers</th><th class="right">Fit 3+ lots</th><th>Minor split</th></tr>${rows}</table></div>`;
 }
 
 // Land Insights CSV import (Jan 1, 2027). Filter values per county = the Land Insights pull settings (3 x min lot size / 3 x min width); minor max = county rule.
