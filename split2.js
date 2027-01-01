@@ -30,6 +30,8 @@ const SP2_TOWNS = {
   'Flat Rock': { 'R-40': [40000, null], 'R-20': [20000, null] }, // Flat Rock Ord. 96 Secs. 802-803
   'Fuquay-Varina': { RA: [30000, null] }, // Fuquay-Varina LDO: RA with well and septic
   Troutman: { RS: [21780, null], RT: [10890, null], RP: [130680, null] }, // Troutman UDO 2.4
+  Pinehurst: { R210: [217800, 100], R30: [30000, 100], R20: [20000, 80], R15: [15000, 75], R10: [10000, 75], R5: [5000, 40] }, // Pinehurst PDO 9.2a
+  Northwest: { RR: [20000, 75], 'R-7500': [15000, 75], 'R-6000': [10000, 60] }, // Northwest UDO Table 4-1, no water/wastewater
   Garner: { 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
 };
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
