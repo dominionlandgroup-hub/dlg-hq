@@ -61,7 +61,8 @@ function vSplit2Draw() {
       <div class="muted" style="margin-top:8px">No filter cards yet: research comes first.</div></div>`;
   } else {
     const rows = SP2.rows;
-    el.innerHTML = !rows.length
+    const imp = `<div class="card small" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><input type="file" id="sp2LIFile" accept=".csv" multiple style="display:none" onchange="sp2ImportLI(this.files)"><button class="btn ghost sm" onclick="$('sp2LIFile').click()">Import Land Insights CSV</button><span class="muted">Lots are counted from each parcel's road frontage and acres against its zoning (county default where the zone isn't in the zoning table yet). 3+ lots only.</span></div>`;
+    el.innerHTML = imp + (!rows.length
       ? `<div class="card small" style="line-height:1.6"><b>🏡 Parcels</b><div style="margin-top:6px">No Land Insights parcels yet. They load here after the filters are set and the Land Insights pull is done.</div><div class="muted" style="margin-top:6px">The old Charlotte and Union lists (built from county map data) are hidden, not deleted.</div></div>`
       : `<div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>Parcel</th><th>Owner</th><th class="right">Lots</th><th class="right">Frontage</th><th>Sewer</th><th>My status</th><th></th></tr>${rows.map(r => { const l = r.est_lots || 0; return `<tr>
           <td><b>${esc(r.address || '(no site address)')}</b><div class="small muted">${esc(r.jurisdiction || r.county || '')} · ${esc(r.zoning || '')} · ${esc(r.parcel || '')} · ${r.acres ?? ''} ac</div></td>
@@ -70,7 +71,7 @@ function vSplit2Draw() {
           <td class="right num">${r.frontage_ft != null ? Math.round(r.frontage_ft) + ' ft' : '—'}</td>
           <td class="small">${esc(r.sewer_guess || '—')}</td>
           <td><select style="width:auto" onchange="spSetStatus(${r.id},this.value)">${SP_STATUSES.map(([k, lb]) => `<option value="${k}" ${(r.my_status || 'new') === k ? 'selected' : ''}>${lb}</option>`).join('')}</select></td>
-          <td><button class="btn ghost sm" onclick="spOpen(${r.id})">Details</button></td></tr>`; }).join('')}</table></div>`;
+          <td><button class="btn ghost sm" onclick="spOpen(${r.id})">Details</button></td></tr>`; }).join('')}</table></div>`);
   }
 }
 
@@ -91,4 +92,29 @@ function sp2Areas() {
   return `<div class="card small" style="line-height:1.6"><b>📍 Target areas: all 100 NC counties checked in Land Insights Market Research</b> (sold vacant lots, last 12 months). <b>${(typeof SP_RANK === 'undefined' ? [] : SP_RANK).length} counties pass</b> the $50K gate (10+ sales). Score out of 100: pad price 20 · sales volume 15 · parcels that fit 3+ lots 15 (coming with the pulls) · rule room 15 · your buyers 15 · your track record 10 · surveyor 5 · Land Insights market movement 5. Counties with rules still pending score 0 on rule room until researched. Click a county for its zips.</div>
     ${zt}
     <div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>#</th><th>County</th><th class="right">Score</th><th class="right">Sewer-size pad</th><th class="right">Septic-size pad</th><th class="right">Buyers</th><th>Minor split</th></tr>${rows}</table></div>`;
+}
+
+// Land Insights CSV import (Jan 1, 2027). Filter values per county = the Land Insights pull settings (3 x min lot size / 3 x min width); minor max = county rule.
+const SP2_LI = { Mecklenburg: [0.55, 180, null], Union: [0.83, 225, 8], Iredell: [0.69, 150, 5], Lincoln: [1.5, 300, 20], Gaston: [0.55, 180, 5], Rowan: [0.69, 210, 8], Cabarrus: [0.69, 225, 5], Catawba: [0.69, 180, null], Brunswick: [0.5, 150, 10], Moore: [0.5, 150, 4], Buncombe: [0.5, 150, 10], 'New Hanover': [0.5, 150, null], Wake: [0.5, 150, 3], Johnston: [0.5, 150, 3], Henderson: [0.5, 150, 10] };
+function sp2Csv(t) { const rows = []; let f = '', row = [], q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++ } else q = false } else f += c } else if (c === '"') q = true; else if (c === ',') { row.push(f); f = '' } else if (c === '\n') { row.push(f); rows.push(row); row = []; f = '' } else if (c !== '\r') f += c } if (f || row.length) { row.push(f); rows.push(row) } const h = rows.shift() || []; return rows.filter(r => r.length > 5).map(r => Object.fromEntries(h.map((k, j) => [k, r[j]]))) }
+async function sp2ImportLI(files) {
+  const out = new Map(), stats = {};
+  for (const file of files) {
+    const rs = sp2Csv(await file.text());
+    for (const r of rs) {
+      const county = (r['County'] || '').replace(/ County$/, ''), p = SP2_LI[county]; if (!p || !r['APN']) continue;
+      const city = (r['City'] || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+      const ac = +r['Acreage'] || +r['Calculated Acreage'] || 0, sq = +r['Parcel Sq Ft'] || Math.round(ac * 43560), fr = +r['Road Frontage FT'] || 0;
+      let dim = null; try { if (typeof zdim === 'function') dim = zdim({ county, zoning: county === 'Mecklenburg' ? (r['Zoning'] || '') : `${r['Zoning'] || ''} (${city})`, sewer: '' }); } catch (e) { }
+      const m = dim ? dim.a : Math.round(p[0] * 43560 / 3), w = dim ? dim.w : Math.round(p[1] / 3);
+      let lots = Math.min(Math.floor(fr / (w * 1.05)), Math.floor(sq / (m * 1.3))); if (p[2]) lots = Math.min(lots, p[2]);
+      const s = stats[county] = stats[county] || { rows: 0, fit3: 0 }; s.rows++;
+      if (lots < 3) continue; s.fit3++;
+      const sc = county === 'Mecklenburg' ? 'Charlotte' : county;
+      out.set(`LI|${sc}|${r['APN']}`, { dedupe_key: `LI|${sc}|${r['APN']}`, list_name: 'LI Minor Splits', county: sc, parcel: r['APN'], jurisdiction: city || null, address: r['Parcel Address'] ? `${r['Parcel Address']}, ${city}, NC ${r['ZIP'] || ''}`.trim() : null, zoning: r['Zoning'] || null, est_lots: lots, acres: ac, lot_sqft: sq, frontage_ft: fr, min_lot_sqft: m, min_width_ft: w, owner_name: r['Owner Name(s)'] || null, owner_type: r['Owner Type'] || null, mail_address: r['Mail Address'] || null, mail_city: r['Mail City'] || null, mail_state: r['Mail State'] || null, mail_zip: r['Mail ZIP'] || null, out_of_state: /^y|true/i.test(r['Owner Out Of State'] || ''), last_sale_price: +r['Last Sale Price'] || null, tax_land_value: +r['Land Value'] || null, lat: +r['Latitude'] || null, lng: +r['Longitude'] || null, slope_pct: +r['Avg Slope'] || null, updated_at: new Date().toISOString() });
+    }
+  }
+  const rows = [...out.values()];
+  for (let i = 0; i < rows.length; i += 500) { const { error } = await sb.from('split_parcels').upsert(rows.slice(i, i + 500), { onConflict: 'dedupe_key' }); if (error) { toast('Import failed: ' + error.message); return stats; } }
+  window.SP2_LAST = stats; toast(`Imported ${rows.length} parcels that fit 3+ lots.`); vSplit(); return stats;
 }
