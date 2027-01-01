@@ -25,6 +25,8 @@ async function vSplit() {
     SP2.rows = all.filter(r => !SP2_HIDDEN_LISTS.includes(r.list_name));
   } catch (e) { SP2.rows = []; }
   SP.rows = SP2.rows;
+  try { const { data: tg } = await sb.from('hub_targets').select('key,data').in('key', ['split_targets_v1', 'split_zips_v1']); (tg || []).forEach(x => { if (x.key === 'split_targets_v1') { window.SP_RANK = x.data.rank; window.SP_WAVES = x.data.waves; } else window.SP_ZIPS = x.data; }); } catch (e) { }
+  try { const { data: bu } = await sb.from('buyers').select('counties,bb_status').limit(3000); const C = {}; (bu || []).filter(b => !/bounced|removed|stopped/i.test(b.bb_status || '')).forEach(b => String(b.counties || '').split(/[,;\/\n]+/).map(x => x.trim().replace(/\s*county\.?$/i, '').replace(/\.$/, '').toLowerCase().replace('iredall', 'iredell')).filter(Boolean).forEach(k => C[k] = (C[k] || 0) + 1)); SP2.buyers = C; } catch (e) { SP2.buyers = {}; }
   const v = sp2Verse();
   const tabs = [['areas', '📍 Target areas'], ['rules', '📏 Rules'], ['filters', '🔎 Land Insights filters'], ['parcels', '🏡 Parcels']];
   $('view').innerHTML = `
@@ -44,12 +46,7 @@ function vSplit2Draw() {
   document.querySelectorAll('#sp2Tabs button').forEach(b => b.classList.toggle('on', b.getAttribute('onclick').includes(`'${SP2.tab}'`)));
   const el = $('sp2Body'), key = $('spKeyWrap'); if (!el) return;
   key.style.display = 'none'; el.style.display = '';
-  if (SP2.tab === 'areas') {
-    el.innerHTML = `<div class="card" style="line-height:1.6"><b>📍 Target areas</b>
-      <div class="small" style="margin-top:6px">Coming from <b>Land Insights Market Research</b>: sold vacant lots by zip, middle price, number of sales. A zip makes the list at <b>$50K+ a pad</b> with enough sales.</div>
-      <div class="small" style="margin-top:8px"><b>Wave 1 (proposed, waiting on the Land Insights numbers):</b> Mecklenburg, Union, Gaston, Cabarrus, Lincoln. These have your closed deals, your buyers and your surveyors.</div>
-      <div class="small" style="margin-top:4px"><b>Wave 2 (later):</b> Brunswick, Moore, Rowan, Iredell, Catawba, after their Land Insights sold data checks out and a surveyor is lined up.</div>
-      <div class="small muted" style="margin-top:8px">No zip is final until the Land Insights numbers are in and you approve the list.</div></div>`;
+  if (SP2.tab === 'areas') { el.innerHTML = sp2Areas();
   } else if (SP2.tab === 'rules') {
     el.style.display = 'none'; key.style.display = ''; spDrawKey();
     key.insertAdjacentHTML('afterbegin', `<div class="card small" style="line-height:1.6"><b>📏 Rules</b>: checked one town at a time from official sources. Still to add for each wave-1 town: who you submit to, fee, approval time and surveyor. Anything unconfirmed says "not found yet".</div>`);
@@ -75,4 +72,23 @@ function vSplit2Draw() {
           <td><select style="width:auto" onchange="spSetStatus(${r.id},this.value)">${SP_STATUSES.map(([k, lb]) => `<option value="${k}" ${(r.my_status || 'new') === k ? 'selected' : ''}>${lb}</option>`).join('')}</select></td>
           <td><button class="btn ghost sm" onclick="spOpen(${r.id})">Details</button></td></tr>`; }).join('')}</table></div>`;
   }
+}
+
+function sp2Areas() {
+  const k = v => v ? '$' + v + 'K' : '—';
+  const wt = w => w ? `<span class="pill" style="background:${w === 1 ? '#5C2977' : w === 2 ? '#8a5cb0' : '#C9A227'};color:#fff;padding:1px 7px;border-radius:9px;font-size:11px">Wave ${w}</span>` : '';
+  const rows = (typeof SP_RANK === 'undefined' ? [] : SP_RANK).map((r, i) => `<tr style="cursor:pointer" onclick="SP2.county='${r[0]}';$('sp2Body').innerHTML=sp2Areas()">
+    <td class="num">${i + 1}</td><td><b>${esc(r[0])}</b> ${wt(r[17])}${Math.max(r[10] || 0, r[12] || 0) > 250 ? ' <span class="small">🏷 High-end</span>' : ''}</td>
+    <td class="right num"><b>${r[1]}</b></td>
+    <td class="right num">${k(r[10])}<div class="small muted">${r[11]} sold</div></td>
+    <td class="right num">${k(r[12])}<div class="small muted">${r[13]} sold</div></td>
+    <td class="right num">${(SP2.buyers || {})[r[0].toLowerCase()] ?? '…'}</td>
+    <td class="small">${r[5] ? (r[16] === null ? 'No cap' : 'Up to ' + r[16]) : '<span class="muted">Rules pending</span>'}</td></tr>`).join('');
+  const c = SP2.county;
+  const zs = c && typeof SP_ZIPS !== 'undefined' ? SP_ZIPS.filter(z => z[1] === c) : [];
+  const zt = c ? `<div class="card" style="padding:0;overflow-x:auto"><div style="padding:10px 12px"><b>${esc(c)} zips at $50K+</b> <span class="small muted">(Land Insights sold lots, last 12 months; 5+ sales)</span></div>
+    ${zs.length ? `<table class="ctable"><tr><th>Zip</th><th>Town</th><th class="right">Sewer-size lot (≤1 ac)</th><th class="right">Septic-size lot (1–3 ac)</th></tr>${zs.map(z => `<tr><td><b>${z[0]}</b></td><td>${esc(z[2])}</td><td class="right num">${z[4] ? '$' + z[4] + 'K' : '—'}${z[3] ? `<div class="small muted">${z[3]} sold</div>` : ''}${z[4] > 250 ? ' 🏷' : ''}</td><td class="right num">${z[6] ? '$' + z[6] + 'K' : '—'}${z[5] ? `<div class="small muted">${z[5]} sold</div>` : ''}${z[6] > 250 ? ' 🏷' : ''}</td></tr>`).join('')}</table>` : '<div class="small muted" style="padding:0 12px 12px">No zips matched to this county yet.</div>'}</div>` : '';
+  return `<div class="card small" style="line-height:1.6"><b>📍 Target areas: all 100 NC counties checked in Land Insights Market Research</b> (sold vacant lots, last 12 months). <b>${(typeof SP_RANK === 'undefined' ? [] : SP_RANK).length} counties pass</b> the $50K gate (10+ sales). Score out of 100: pad price 20 · sales volume 15 · parcels that fit 3+ lots 15 (coming with the pulls) · rule room 15 · your buyers 15 · your track record 10 · surveyor 5 · Land Insights market movement 5. Counties with rules still pending score 0 on rule room until researched. Click a county for its zips.</div>
+    ${zt}
+    <div class="card" style="padding:0;overflow-x:auto"><table class="ctable"><tr><th>#</th><th>County</th><th class="right">Score</th><th class="right">Sewer-size pad</th><th class="right">Septic-size pad</th><th class="right">Buyers</th><th>Minor split</th></tr>${rows}</table></div>`;
 }
