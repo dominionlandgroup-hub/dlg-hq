@@ -45,7 +45,7 @@ const SP2_TOWNS = {
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
 const SP2_NONRES = /^(B-?\d|C-?\d|I-?\d|IND|COM|LI\b|OI|O&I|HB|GB|CB|NB|GC|CG|HC|MX|CMX|EMP|MIC|CMU|HMU|LC\b|RC\b|OFF|SUP|CI\b|IG\b|NC\b|PD\b|PUD|DTP|OX|IX|CX|CMP)/;
 function sp2Zone(county, zoning, jur) { const zz = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const z = zz.split(/[ ,(]/)[0]; const sfx = zz.slice(z.length).replace(/^[ ,]+/, ''); const look = tb => tb && (tb[z] || tb[z.replace(/-/g, '')] || tb[z.replace(/^([A-Z]+)(\d)/, '$1-$2')]); const pack = v => v ? { a: v[0], w: v[1] || 50 } : null;
-  if (jur && SP2_TOWNS[jur]) return pack(look(SP2_TOWNS[jur]));
+  if (jur && SP2_TOWNS[jur]) { const v = look(SP2_TOWNS[jur]); if (v) return pack(v); if (SP2_COUNTY_JUR[county]) return null; } // town from the zoning map: only its own table; town from a mailing city: fall back to the county table
   if (jur && SP2_COUNTY_JUR[county] && jur !== SP2_COUNTY_JUR[county]) return null; // a town parcel: county sizes don't apply
   if (county === 'Union' && sfx && !/^(UNIO|FAIR|WEDD)/.test(sfx)) return null;
   return pack(look(SP2_ZONES[county])); }
