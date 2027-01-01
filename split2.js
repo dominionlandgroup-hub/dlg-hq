@@ -40,6 +40,10 @@ const SP2_TOWNS = {
   Asheville: { RS4: [8000, 60], 'RS-4': [8000, 60], RS8: [4000, 40], 'RS-8': [4000, 40], RM6: [6000, 60], 'RM-6': [6000, 60] }, // Asheville Code 7-8-3..7-8-5
   Carthage: { RA40: [40000, 100], 'RA-40': [40000, 100], R20: [20000, 100], 'R-20': [20000, 100], R10: [10000, 75], 'R-10': [10000, 75], RM10: [10000, 75], 'RM-10': [10000, 75] }, // Carthage Sec. 100.57.24
   Hendersonville: { 'R-40': [40000, 150], 'R-20': [20000, 100], 'R-15': [15000, 85], 'R-10': [10000, 75], 'R-6': [6000, 50] }, // Hendersonville zoning (larger width where an amendment shows two)
+  'Mount Holly': { 'R-10': [10000, 80], 'R-12': [12000, 90], 'R-20': [20000, 100] }, // Mount Holly zoning 5.2-5.4 (R-xxSF)
+  Belmont: { 'R-R': [87120, 40] }, // Belmont LDC: RR lots platted after 6/6/2002 = 2 acres, 40 ft at right-of-way
+  Selma: { 'R-20': [20000, 75], R20: [20000, 75], 'R-10': [10000, 75], R10: [10000, 75], 'R-A': [40000, 100] }, // Selma UDO 17-430
+  'Four Oaks': { 'R8-5S': [8500, null] }, // Four Oaks R8-5S = single-family on 8,500 sq ft lots (Johnston County zoning definitions)
   Garner: { RA: [43560, 100], R2: [21780, 80], R4: [10890, 60], 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
 };
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
