@@ -44,11 +44,16 @@ const SP2_TOWNS = {
   Belmont: { 'R-R': [87120, 40] }, // Belmont LDC: RR lots platted after 6/6/2002 = 2 acres, 40 ft at right-of-way
   Selma: { 'R-20': [20000, 75], R20: [20000, 75], 'R-10': [10000, 75], R10: [10000, 75], 'R-A': [40000, 100] }, // Selma UDO 17-430
   'Four Oaks': { 'R8-5S': [8500, null] }, // Four Oaks R8-5S = single-family on 8,500 sq ft lots (Johnston County zoning definitions)
+  'Black Mountain': { 'CR-1': [43560, 80], 'SR-2': [21780, 60], 'TR-4': [10890, 40], 'UR-8': [5000, null] }, // Black Mountain 4.7.15
+  'Mount Pleasant': { RL: [20000, 100], RM: [10000, 75], AG: [87120, 200] }, // Mount Pleasant DO Table 4.7-1
+  Conover: { 'R-20': [20000, 100], 'R-9': [9000, 75], 'R-9A': [9000, 75] }, // Conover zoning (R-20 with well and septic)
+  Cleveland: { 'A-1': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80] }, // Town of Cleveland zoning Art. VI Sec. 9
+  Woodfin: { 'R-10': [10000, null], 'R-43': [43000, null] }, // Woodfin zoning (no width given)
   Garner: { RA: [43560, 100], R2: [21780, 80], R4: [10890, 60], 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
 };
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
 const SP2_NONRES = /^(B-?\d|C-?\d|I-?\d|IND|COM|LI\b|OI|O&I|HB|GB|CB|NB|GC|CG|HC|MX|CMX|EMP|MIC|CMU|HMU|LC\b|RC\b|OFF|SUP|CI\b|IG\b|NC\b|PD\b|PUD|DTP|OX|IX|CX|CMP)/;
-function sp2Zone(county, zoning, jur) { const zz = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const z = zz.split(/[ ,(]/)[0]; const sfx = zz.slice(z.length).replace(/^[ ,]+/, ''); const look = tb => tb && (tb[z] || tb[z.replace(/-/g, '')] || tb[z.replace(/^([A-Z]+)(\d)/, '$1-$2')]); const pack = v => v ? { a: v[0], w: v[1] || 50 } : null;
+function sp2Zone(county, zoning, jur) { const zz = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const z = zz.split(/[ ,(]/)[0]; const sfx = zz.slice(z.length).replace(/^[ ,]+/, ''); const look = tb => tb && (tb[z] || tb[z.replace(/-/g, '')] || tb[z.replace(/^([A-Z]+)(\d)/, '$1-$2')]); const pack = v => v ? { a: v[0], w: Math.max(v[1] || 50, 50) } : null; // Damien's rule: every lot needs 50 ft of street frontage
   if (jur && SP2_TOWNS[jur]) { const v = look(SP2_TOWNS[jur]); if (v) return pack(v); if (SP2_COUNTY_JUR[county]) return null; } // town from the zoning map: only its own table; town from a mailing city: fall back to the county table
   if (jur && SP2_COUNTY_JUR[county] && jur !== SP2_COUNTY_JUR[county]) return null; // a town parcel: county sizes don't apply
   if (county === 'Union' && sfx && !/^(UNIO|FAIR|WEDD)/.test(sfx)) return null;
