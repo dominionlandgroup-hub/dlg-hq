@@ -1,6 +1,17 @@
 // Lot Splitter v2 (Jan 1, 2027): the minor-subdivide plan. Land Insights is the only parcel source.
 // Old county-map lists are hidden here (not deleted). MLS is not part of the foundation.
-const SP2_HIDDEN_LISTS = ['Meck 3+ lots by right', 'Union 3-lot minor sub'];
+const SP2_HIDDEN_LISTS = ['Meck 3+ lots by right', 'Union 3-lot minor sub', 'LI Minor - outside target zips', 'LI Minor - no zip on record', 'LI Minor - under 3 lots after zoning'];
+// Jan 1, 2027: county zoning sizes for the wave 2-3 counties, from each county's ordinance (single-family, well/septic sizes
+// because sewer isn't confirmed). [min lot sq ft, min width ft or null]. null width = ordinance sets none, so Damien's 50 ft street-frontage rule is used.
+const SP2_ZONES = {
+  Wake: { 'R-80W': [80000, 150], 'R-40W': [40000, 110], 'R-40': [40000, 110], 'R-30': [30000, 95], 'R-20': [20000, 75], 'R-15': [15000, 65], 'R-10': [10000, 55] }, // Wake UDO Sec. 5-11
+  Brunswick: { RR: [20000, 75], R75: [15000, 75], 'R-7500': [15000, 75], R60: [10000, 60], 'R-6000': [10000, 60], SBR6000: [10000, 60], CLD: [10000, 60], 'C-LD': [10000, 60] }, // Brunswick UDO Table 4-1, no water/wastewater
+  Moore: { RA: [43560, 100], RA20: [20000, 100], 'RA-20': [20000, 100], RA40: [40000, 100], 'RA-40': [40000, 100], RA2: [87120, 100], 'RA-2': [87120, 100], RA5: [217800, 100], 'RA-5': [217800, 100] }, // Moore UDO Ch. 5
+  Buncombe: { 'R-1': [30000, null], 'R-2': [30000, null], 'R-3': [30000, null], 'R-LD': [43560, null] }, // Buncombe Sec. 78-642 Table 2, no public sewer
+  Henderson: { R1: [10890, null], R2: [43560, null], R2R: [43560, null], R3: [65340, null], R4: [217800, null] }, // Henderson LDC: standard density (4, 1, 1, 0.66, 0.2 units/acre)
+  Johnston: { RAG: [40000, null], AR: [40000, null] } // Johnston LDC Sec. 14-89: AR with private well, >40,000 sq ft
+};
+function sp2Zone(county, zoning) { const z = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const t = SP2_ZONES[county]; if (!t) return null; const v = t[z] || t[z.replace(/-/g, '')]; return v ? { a: v[0], w: v[1] || 50 } : null; }
 const SP2_VERSES = [ // King James Version (public domain)
   ['Commit thy works unto the LORD, and thy thoughts shall be established.', 'Proverbs 16:3'],
   ['The thoughts of the diligent tend only to plenteousness.', 'Proverbs 21:5'],
@@ -105,7 +116,7 @@ async function sp2ImportLI(files) {
       const county = (r['County'] || '').replace(/ County$/, ''), p = SP2_LI[county]; if (!p || !r['APN']) continue;
       const city = (r['City'] || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
       const ac = +r['Acreage'] || +r['Calculated Acreage'] || 0, sq = +r['Parcel Sq Ft'] || Math.round(ac * 43560), fr = +r['Road Frontage FT'] || 0;
-      let dim = null; try { if (typeof zdim === 'function') dim = zdim({ county, zoning: county === 'Mecklenburg' ? (r['Zoning'] || '') : `${r['Zoning'] || ''} (${city})`, sewer: '' }); } catch (e) { }
+      let dim = sp2Zone(county, r['Zoning']); if (!dim) try { if (typeof zdim === 'function') dim = zdim({ county, zoning: county === 'Mecklenburg' ? (r['Zoning'] || '') : `${r['Zoning'] || ''} (${city})`, sewer: '' }); } catch (e) { }
       const m = dim ? dim.a : Math.round(p[0] * 43560 / 3), w = dim ? dim.w : Math.round(p[1] / 3);
       let lots = Math.min(Math.floor(fr / (w * 1.05)), Math.floor(sq / (m * 1.3))); if (p[2]) lots = Math.min(lots, p[2]);
       const s = stats[county] = stats[county] || { rows: 0, fit3: 0 }; s.rows++;
