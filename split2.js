@@ -1,6 +1,6 @@
 // Lot Splitter v2 (Jan 1, 2027): the minor-subdivide plan. Land Insights is the only parcel source.
 // Old county-map lists are hidden here (not deleted). MLS is not part of the foundation.
-const SP2_HIDDEN_LISTS = ['Meck 3+ lots by right', 'Union 3-lot minor sub', 'LI Minor - outside target zips', 'LI Minor - no zip on record', 'LI Minor - under 3 lots after zoning'];
+const SP2_HIDDEN_LISTS = ['Meck 3+ lots by right', 'Union 3-lot minor sub', 'LI Minor - outside target zips', 'LI Minor - no zip on record', 'LI Minor - under 3 lots after zoning', 'LI Minor - not residential zoning'];
 // Jan 1, 2027: county zoning sizes for the wave 2-3 counties, from each county's ordinance (single-family, well/septic sizes
 // because sewer isn't confirmed). [min lot sq ft, min width ft or null]. null width = ordinance sets none, so Damien's 50 ft street-frontage rule is used.
 const SP2_ZONES = {
@@ -9,9 +9,41 @@ const SP2_ZONES = {
   Moore: { RA: [43560, 100], RA20: [20000, 100], 'RA-20': [20000, 100], RA40: [40000, 100], 'RA-40': [40000, 100], RA2: [87120, 100], 'RA-2': [87120, 100], RA5: [217800, 100], 'RA-5': [217800, 100] }, // Moore UDO Ch. 5
   Buncombe: { 'R-1': [30000, null], 'R-2': [30000, null], 'R-3': [30000, null], 'R-LD': [43560, null] }, // Buncombe Sec. 78-642 Table 2, no public sewer
   Henderson: { R1: [10890, null], R2: [43560, null], R2R: [43560, null], R3: [65340, null], R4: [217800, null] }, // Henderson LDC: standard density (4, 1, 1, 0.66, 0.2 units/acre)
-  Johnston: { RAG: [40000, null], AR: [40000, null] } // Johnston LDC Sec. 14-89: AR with private well, >40,000 sq ft
+  Johnston: { RAG: [40000, null], AR: [40000, null] }, // Johnston LDC Sec. 14-89: AR with private well, >40,000 sq ft
+  // Wave 1-2 county zones (same sourced sizes as zoning-min.js, no-sewer sizes): county ordinance tables
+  Iredell: { RA: [20000, 100], RR: [20000, 100], 'R-A': [20000, 100], 'R-R': [20000, 100], 'RU-R': [30000, 100], 'R-20': [20000, 90], R20: [20000, 90] },
+  Union: { 'RA-40': [40000, 120], 'R-40': [40000, 120], 'RA-20': [20000, 100], 'R-20': [20000, 100], 'R-15': [15000, 80], 'R-10': [10000, 70], 'R-6': [6000, 50] },
+  Lincoln: { 'R-R': [43560, 100], 'R-T': [32670, 100], 'R-S': [32670, 100], 'R-SF': [32670, 100], 'R-14': [32670, 100], 'R-20': [32670, 100], 'R-CR': [32670, 100] },
+  Cabarrus: { AO: [130680, 150], CR: [87120, 150], LDR: [87120, 150] },
+  Catawba: { 'R-80': [80000, 150], 'R-40': [40000, 100], 'R-30': [30000, 75], 'R-20': [20000, 75], RCON: [217800, 250] },
+  Gaston: { 'R-1': [30000, 80], 'R-2': [30000, 80], 'R-3': [30000, 80], R1: [30000, 80], R2: [30000, 80], R3: [30000, 80], RLD: [87120, 100], 'RS-20': [20000, 70], 'RS-12': [12000, 65], 'RS-8': [8000, 60] },
+  Rowan: { RA: [20000, 70], RR: [20000, 70], RS: [20000, 70] }
 };
-function sp2Zone(county, zoning) { const z = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const t = SP2_ZONES[county]; if (!t) return null; const v = t[z] || t[z.replace(/-/g, '')]; return v ? { a: v[0], w: v[1] || 50 } : null; }
+SP2_ZONES.Henderson['R-40'] = [40000, null]; // Henderson LDC 42-37 Table 2.11
+// Town zones (Jan 1, 2027), single-family detached, from each town's ordinance. null width = none set, 50 ft rule used.
+const SP2_TOWNS = {
+  Raleigh: { 'R-1': [40000, 100], 'R-2': [20000, 80], 'R-4': [10000, 65], 'R-6': [6000, 50], 'R-10': [4000, 45] }, // Raleigh UDO 2.2.1
+  'Holly Springs': { RR: [87120, 100], SR: [15000, 60] }, // Holly Springs UDO Table 2.2.1-A
+  'Boiling Spring Lakes': { 'R-1': [15300, 90], 'R-2': [15300, 90], 'R-3': [15300, 90], 'R-5': [15300, 90] }, // BSL UDO 5.7
+  'Southern Pines': { RE: [217800, 100], RR: [30000, 100], RS1: [10000, 45], RS2: [20000, 45], RS3: [30000, 45] }, // Southern Pines UDO Exhibits 3-1..3-5
+  'Mills River': { 'MR-30': [30000, null], 'MR-MU': [30000, null], 'MR-NC': [30000, null] }, // Mills River Table A
+  'Flat Rock': { 'R-40': [40000, null], 'R-20': [20000, null] }, // Flat Rock Ord. 96 Secs. 802-803
+  'Fuquay-Varina': { RA: [30000, null] }, // Fuquay-Varina LDO: RA with well and septic
+  Troutman: { RS: [21780, null], RT: [10890, null], RP: [130680, null] }, // Troutman UDO 2.4
+  Garner: { 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
+};
+const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
+const SP2_NONRES = /^(B-?\d|C-?\d|I-?\d|IND|COM|LI\b|OI|O&I|HB|GB|CB|NB|GC|CG|HC|MX|CMX|EMP|MIC|CMU|HMU|LC\b|RC\b|OFF|SUP|CI\b|IG\b|NC\b|PD\b|PUD|DTP|OX|IX|CX|CMP)/;
+function sp2Zone(county, zoning, jur) { const zz = String(zoning || '').replace(/^\d+~/, '').trim().toUpperCase(); const z = zz.split(/[ ,(]/)[0]; const sfx = zz.slice(z.length).replace(/^[ ,]+/, ''); const look = tb => tb && (tb[z] || tb[z.replace(/-/g, '')] || tb[z.replace(/^([A-Z]+)(\d)/, '$1-$2')]); const pack = v => v ? { a: v[0], w: v[1] || 50 } : null;
+  if (jur && SP2_TOWNS[jur]) return pack(look(SP2_TOWNS[jur]));
+  if (jur && SP2_COUNTY_JUR[county] && jur !== SP2_COUNTY_JUR[county]) return null; // a town parcel: county sizes don't apply
+  if (county === 'Union' && sfx && !/^(UNIO|FAIR|WEDD)/.test(sfx)) return null;
+  return pack(look(SP2_ZONES[county])); }
+const SP2_UNION_TOWNS = { MONRO: 'Monroe', INDIA: 'Indian Trail', WAXHA: 'Waxhaw', MARVI: 'Marvin', MINER: 'Mineral Springs', WESLE: 'Wesley Chapel', STALL: 'Stallings', WINGA: 'Wingate', MARSH: 'Marshville' };
+function sp2Match(county, zoning, jur) { const c = county === 'Charlotte' ? 'Mecklenburg' : county; let d = sp2Zone(c, zoning, jur); if (d) return d; let zn = String(zoning || '').replace(/^\d+~/, '').trim(); let town = jur || '';
+  if (c === 'Union') { const m = zn.toUpperCase().match(/^(\S+)\s+(\S+)/); if (m && SP2_UNION_TOWNS[m[2].slice(0, 5)]) { town = SP2_UNION_TOWNS[m[2].slice(0, 5)]; zn = m[1]; } }
+  if (typeof zdim !== 'function') return null; const tries = [zn, zn.replace(/^([A-Za-z]+)(\d)/, '$1-$2')];
+  for (const t of tries) { try { d = zdim({ county: c, zoning: c === 'Mecklenburg' && !/ \(/.test(t) && town === 'Charlotte' ? t : `${t} (${town})`, sewer: '' }); } catch (e) { } if (d) return d; if (c === 'Mecklenburg') { try { d = zdim({ county: c, zoning: t, sewer: '' }); } catch (e) { } if (d) return d; } } return null; }
 const SP2_VERSES = [ // King James Version (public domain)
   ['Commit thy works unto the LORD, and thy thoughts shall be established.', 'Proverbs 16:3'],
   ['The thoughts of the diligent tend only to plenteousness.', 'Proverbs 21:5'],
@@ -116,7 +148,7 @@ async function sp2ImportLI(files) {
       const county = (r['County'] || '').replace(/ County$/, ''), p = SP2_LI[county]; if (!p || !r['APN']) continue;
       const city = (r['City'] || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
       const ac = +r['Acreage'] || +r['Calculated Acreage'] || 0, sq = +r['Parcel Sq Ft'] || Math.round(ac * 43560), fr = +r['Road Frontage FT'] || 0;
-      let dim = sp2Zone(county, r['Zoning']); if (!dim) try { if (typeof zdim === 'function') dim = zdim({ county, zoning: county === 'Mecklenburg' ? (r['Zoning'] || '') : `${r['Zoning'] || ''} (${city})`, sewer: '' }); } catch (e) { }
+      let dim = sp2Match(county, r['Zoning'], city); if (!dim) try { if (typeof zdim === 'function') dim = zdim({ county, zoning: county === 'Mecklenburg' ? (r['Zoning'] || '') : `${r['Zoning'] || ''} (${city})`, sewer: '' }); } catch (e) { }
       const m = dim ? dim.a : Math.round(p[0] * 43560 / 3), w = dim ? dim.w : Math.round(p[1] / 3);
       let lots = Math.min(Math.floor(fr / (w * 1.05)), Math.floor(sq / (m * 1.3))); if (p[2]) lots = Math.min(lots, p[2]);
       const s = stats[county] = stats[county] || { rows: 0, fit3: 0 }; s.rows++;
