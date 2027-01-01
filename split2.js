@@ -6,7 +6,7 @@ const SP2_HIDDEN_LISTS = ['Meck 3+ lots by right', 'Union 3-lot minor sub', 'LI 
 const SP2_ZONES = {
   Wake: { 'R-80W': [80000, 150], 'R-40W': [40000, 110], 'R-40': [40000, 110], 'R-30': [30000, 95], 'R-20': [20000, 75], 'R-15': [15000, 65], 'R-10': [10000, 55] }, // Wake UDO Sec. 5-11
   Brunswick: { RR: [20000, 75], R75: [15000, 75], 'R-7500': [15000, 75], R60: [10000, 60], 'R-6000': [10000, 60], SBR6000: [10000, 60], CLD: [10000, 60], 'C-LD': [10000, 60] }, // Brunswick UDO Table 4-1, no water/wastewater
-  Moore: { RA: [43560, 100], RA20: [20000, 100], 'RA-20': [20000, 100], RA40: [40000, 100], 'RA-40': [40000, 100], RA2: [87120, 100], 'RA-2': [87120, 100], RA5: [217800, 100], 'RA-5': [217800, 100] }, // Moore UDO Ch. 5
+  Moore: { RA: [43560, 100], RA20: [20000, 100], 'RA-20': [20000, 100], RA40: [40000, 100], 'RA-40': [40000, 100], RA2: [87120, 100], 'RA-2': [87120, 100], RA5: [217800, 100], 'RA-5': [217800, 100], 'RA-USB': [43560, 100], RAUSB: [43560, 100], RE: [43560, 100] }, // Moore UDO Ch. 5
   Buncombe: { 'R-1': [30000, null], 'R-2': [30000, null], 'R-3': [30000, null], 'R-LD': [43560, null] }, // Buncombe Sec. 78-642 Table 2, no public sewer
   Henderson: { R1: [10890, null], R2: [43560, null], R2R: [43560, null], R3: [65340, null], R4: [217800, null] }, // Henderson LDC: standard density (4, 1, 1, 0.66, 0.2 units/acre)
   Johnston: { RAG: [40000, null], AR: [40000, null] }, // Johnston LDC Sec. 14-89: AR with private well, >40,000 sq ft
@@ -32,7 +32,12 @@ const SP2_TOWNS = {
   Troutman: { RS: [21780, null], RT: [10890, null], RP: [130680, null] }, // Troutman UDO 2.4
   Pinehurst: { R210: [217800, 100], R30: [30000, 100], R20: [20000, 80], R15: [15000, 75], R10: [10000, 75], R5: [5000, 40] }, // Pinehurst PDO 9.2a
   Northwest: { RR: [20000, 75], 'R-7500': [15000, 75], 'R-6000': [10000, 60] }, // Northwest UDO Table 4-1, no water/wastewater
-  Garner: { 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
+  Statesville: { RA: [20000, 100], 'R-20': [20000, 100], R20: [20000, 100], 'R-15': [15000, 90], 'R-10': [10000, 75], 'R-8': [8000, 70], 'R-5': [5000, 50] }, // Statesville UDC Art. 3
+  Zebulon: { R1: [40000, 70], R2: [30000, 150], R4: [10000, 75] }, // Zebulon UDO Art. 3 (R1 = watershed balance area)
+  Rolesville: { RL: [20000, 100], RM: [15000, 85], RH: [7500, 75] }, // Rolesville LDO 3.1
+  'China Grove': { RS: [14520, 70], RT: [8712, 70] }, // China Grove UDO dimensional table (3 and 5 units/acre)
+  Asheville: { RS4: [8000, 60], 'RS-4': [8000, 60], RS8: [4000, 40], 'RS-8': [4000, 40], RM6: [6000, 60], 'RM-6': [6000, 60] }, // Asheville Code 7-8-3..7-8-5
+  Garner: { RA: [43560, 100], R2: [21780, 80], R4: [10890, 60], 'R-40': [40000, 100], 'R-20': [20000, 90], 'R-15': [15000, 80], 'R-12': [12000, 70], 'R-9': [9000, 60] } // Garner UDO 6.1
 };
 const SP2_COUNTY_JUR = { Rowan: 'Rowan', Henderson: 'Henderson County', Brunswick: 'Brunswick County', Moore: 'Moore County', Wake: 'Wake County', 'New Hanover': 'New Hanover County' };
 const SP2_NONRES = /^(B-?\d|C-?\d|I-?\d|IND|COM|LI\b|OI|O&I|HB|GB|CB|NB|GC|CG|HC|MX|CMX|EMP|MIC|CMU|HMU|LC\b|RC\b|OFF|SUP|CI\b|IG\b|NC\b|PD\b|PUD|DTP|OX|IX|CX|CMP)/;
