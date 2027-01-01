@@ -23,6 +23,12 @@ const SP_KEY = [
   ['Henderson', 10, 'Henderson County: 10 lots or fewer, all residential; later expansion to 10+ makes it major', 'https://hendersoncountync.gov/planning/page/subdivision-minor', 60000, 43, 90000, 170],
   ['Polk', 8, 'Polk County: minor = more than 2 and up to 8 lots', 'https://cms4files1.revize.com/polk/docs/planning/subdivision%20ordinance.bocapp.5.3.2021.pdf', null, 0, 48500, 60],
   ['Jackson', 7, 'Jackson County 4.2(c) (2024 amendment text): fewer than 8 lots, access to a state or state-standard road, no new public/community wastewater', 'https://www.planning.jacksonnc.org/pdfs/Planning-Board/2024/07-08-24-ARTICLE_IV._SUBDIVISIONS_TEXT_AMENDMENT.pdf', null, 0, 53000, 39],
+  // Waves 2-3 (Jan 1, 2027). Pad prices: Canopy doesn't cover these counties, so the key shows none here (Land Insights numbers live in Target areas).
+  ['Brunswick', 10, 'Brunswick County: Minor Subdivisions = 1 to 10 lots (road and fee rules are in the UDO)', 'https://brunswickcountync.gov/459/Subdividing-Land', null, 0, null, 0],
+  ['Moore', 4, 'Moore UDO 19.6.A: max 4 lots INCLUDING the parent lot, counting land within 500 ft over 3 years; no new street; each lot on an existing street or a 20-ft+ access easement. Administrator decides within 14 working days', 'https://moorecountync.gov/DocumentCenter/View/494/Chapter-19---Subdivisions-PDF', null, 0, null, 0],
+  ['Wake', 3, 'Wake County: Minor = 3 lots or fewer, no new public road; $200 fee, filed in the Permit Portal', 'https://www.wake.gov/departments-government/zoning-and-subdivision/minor-and-minor-limited-subdivisions', null, 0, null, 0],
+  ['Johnston', 3, 'Johnston County: Minor = 3 or fewer lots from a tract created before September 2000; $250 fee; technical review, then admin final plat review', 'https://johnstonnc.com/planning/content.cfm?pageid=49', null, 0, null, 0],
+  ['New Hanover', '', 'Not found yet (county ordinance files would not open)', 'https://www.nhcgov.com/', null, 0, null, 0],
   ['Transylvania', '', 'County ordinance has no "minor" category; it lists the state exemptions (2 ac / 3 lots, 10 ac+). Bigger splits follow its subdivision steps', 'https://www.transylvaniacounty.org/sites/default/files/departments/planning/docs/MASTER%20Subdivision%20Ordinance%20-%20Revised%206-21-2021.pdf', 70000, 27, 63000, 112],
 ];
 function spKeyMoney(v) { return v ? '$' + Math.round(v / 1000) + 'K' : '—'; }
