@@ -165,7 +165,7 @@ async function vSplit() {
       </details>
       <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
         <label class="small">Keep ${`<select id="spKeep" style="width:auto" onchange="spSet()">${[1, 2].map(v => `<option ${SP.keep == v ? 'selected' : ''}>${v}</option>`).join('')}</select>`} lot(s)</label>
-        <label class="small">Max lots ${`<select id="spMax" style="width:auto" onchange="spSet()">${[3, 4, 5].map(v => `<option ${SP.maxLots == v ? 'selected' : ''}>${v}</option>`).join('')}</select>`}</label>
+        <label class="small">Max lots ${`<select id="spMax" style="width:auto" onchange="spSet()">${[3, 4, 5, 6, 7, 8, 10, 20].map(v => `<option ${SP.maxLots == v ? 'selected' : ''}>${v}</option>`).join('')}</select>`}</label>
         <label class="small">Survey/plat/closing ${num('spCosts', SP.costs, 500)}</label>
         <label class="small">Profit % of lot sales ${num('spGoal', SP.goalPct ?? 30, 1)}</label>
         <label class="small" title="Optional: interest/holding if you fund it yourself">Cushion ${num('spCushion', SP.cushion || 0, 500)}</label>
@@ -184,10 +184,11 @@ async function vSplit() {
         <span class="small muted" id="spCount"></span>
       </div>
     </div>
-    <div class="seg" id="spViews" style="margin:0 0 10px">${[['list', 'List'], ['map', 'Map'], ['spot', 'Spot check']].map(([k, l]) => `<button class="${SP.view === k ? 'on' : ''}" onclick="SP.view='${k}';vSplitDraw()">${l}</button>`).join('')}</div>
+    <div class="seg" id="spViews" style="margin:0 0 10px">${[['list', 'List'], ['map', 'Map'], ['spot', 'Spot check'], ['key', '📘 County key']].map(([k, l]) => `<button class="${SP.view === k ? 'on' : ''}" onclick="SP.view='${k}';vSplitDraw()">${l}</button>`).join('')}</div>
     <div class="card" id="spListWrap" style="padding:0;overflow-x:auto"><table class="ctable" id="spTable"></table></div>
     <div class="card" id="spMapWrap" style="padding:0;display:none"><div id="spMap" style="height:72vh;min-height:420px;border-radius:8px"></div></div>
-    <div id="spSpotWrap" style="display:none"></div>`;
+    <div id="spSpotWrap" style="display:none"></div>
+    <div id="spKeyWrap" style="display:none"></div>`;
   vSplitDraw();
 }
 
@@ -245,10 +246,11 @@ function spBuyers(r) {
 }
 function vSplitDraw() {
   const v = SP.view || 'list';
-  document.querySelectorAll('#spViews button').forEach((b, i) => b.classList.toggle('on', ['list', 'map', 'spot'][i] === v));
-  if ($('spListWrap')) { $('spListWrap').style.display = v === 'list' ? '' : 'none'; $('spMapWrap').style.display = v === 'map' ? '' : 'none'; $('spSpotWrap').style.display = v === 'spot' ? '' : 'none'; }
+  document.querySelectorAll('#spViews button').forEach((b, i) => b.classList.toggle('on', ['list', 'map', 'spot', 'key'][i] === v));
+  if ($('spListWrap')) { $('spListWrap').style.display = v === 'list' ? '' : 'none'; $('spMapWrap').style.display = v === 'map' ? '' : 'none'; $('spSpotWrap').style.display = v === 'spot' ? '' : 'none'; if ($('spKeyWrap')) $('spKeyWrap').style.display = v === 'key' ? '' : 'none'; }
   if (v === 'map') return spDrawMap();
   if (v === 'spot') return spDrawSpot();
+  if (v === 'key') return spDrawKey();
   const t = $('spTable'); if (!t) return;
   const rows = spFiltered();
   const c = $('spCount'); if (c) c.textContent = `${rows.length} clean deals in ${SP.county ? spCountyName({ county: SP.county }) : 'all counties'}`;
@@ -260,7 +262,7 @@ function vSplitDraw() {
       <td>${spPill(m.grade === 'No comp' ? 'No price yet' : m.grade === 'No' ? 'Price: check' : m.grade, m.grade === 'Profit' ? 'good' : m.grade === 'Free lot' ? 'warn' : '')} ${spSewerPill(r)}<div style="margin-top:3px">${spSite(r).map(x => spPill(x[0], x[1])).join(' ')}</div></td>
       <td><b>${esc(r.address || '(no site address)')}</b><div class="small muted">${esc(r.jurisdiction || r.county || '')} · ${esc(r.zoning || '')} · ${esc(r.parcel || '')} · ${r.acres ?? ''} ac</div></td>
       <td>${esc(r.owner_name || '')}<div class="small muted">${esc(r.owner_type || '')}${r.years_held != null ? ' · ' + Math.round(r.years_held) + ' yrs' : ''}${r.out_of_state ? ' · out of state' : ''}</div></td>
-      <td class="right num">${m.lots}</td>
+      <td class="right num">${m.lots}${spExempt(r, m.lots) ? '<div class="small" style="color:#5C2977;font-weight:600" title="2 acres or less, 3 lots, no new road: not a subdivision under NC G.S. 160D-802">⚡ State exempt</div>' : ''}</td>
       <td class="right num">${r.frontage_ft != null ? Math.round(r.frontage_ft) + ' ft' : '—'}</td>
       <td class="right num">${m.maxOffer > 0 ? `<b style="color:${m.pencils ? '#1a7a45' : '#a61b1b'}">${money(m.maxOffer)}</b>` : `<b style="color:#a61b1b">Doesn't pencil</b>`}<div class="small muted">sell ${m.sell} × ${money(m.pad)}</div></td>
       <td class="right num">${r.tax_land_value != null ? money(r.tax_land_value) : '—'}</td>
